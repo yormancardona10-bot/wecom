@@ -1,0 +1,737 @@
+import '@google/model-viewer';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DetailedHTMLProps,
+  type HTMLAttributes,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+} from 'react';
+import {
+  Minus,
+  Moon,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Sun,
+  X,
+} from 'lucide-react';
+import type { Product, ProductHotspot, ProductVariant } from '../types/store';
+import { haptics } from '../utils/haptics';
+import { ResilientImage } from './ResilientImage';
+
+type ModelViewerElementProps = DetailedHTMLProps<
+  HTMLAttributes<HTMLElement>,
+  HTMLElement
+> & {
+  src?: string;
+  alt?: string;
+  poster?: string;
+  loading?: 'auto' | 'lazy' | 'eager';
+  'camera-controls'?: boolean;
+  'auto-rotate'?: boolean;
+  'camera-orbit'?: string;
+  'field-of-view'?: string;
+  'variant-name'?: string;
+  'shadow-intensity'?: string;
+  exposure?: string;
+  ar?: boolean;
+  'ar-modes'?: string;
+  'touch-action'?: string;
+};
+
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'model-viewer': ModelViewerElementProps;
+    }
+  }
+}
+
+type StudioLightingEnv = 'day' | 'warm' | 'night';
+type CameraPresetId = 'front' | 'three-quarter' | 'profile';
+
+interface CameraPreset {
+  id: CameraPresetId;
+  label: string;
+  rotX: number;
+  rotY: number;
+  orbit: string;
+}
+
+const CAMERA_PRESETS: CameraPreset[] = [
+  {
+    id: 'front',
+    label: 'Frente',
+    rotX: 0,
+    rotY: 0,
+    orbit: '0deg 78deg 105%',
+  },
+  {
+    id: 'three-quarter',
+    label: '3/4',
+    rotX: 6,
+    rotY: -18,
+    orbit: '-32deg 72deg 105%',
+  },
+  {
+    id: 'profile',
+    label: 'Perfil',
+    rotX: 2,
+    rotY: 24,
+    orbit: '68deg 78deg 105%',
+  },
+];
+
+const LIGHTING_ENV_OPTIONS: Array<{
+  id: StudioLightingEnv;
+  label: string;
+}> = [
+  { id: 'day', label: 'Estudio Día' },
+  { id: 'warm', label: 'Luz Cálida' },
+  { id: 'night', label: 'Noche' },
+];
+
+interface ProductStage3DProps {
+  product: Product;
+  activeVariant?: ProductVariant;
+  lightingMode: 'day' | 'night';
+  sizeScaleClass: string;
+}
+
+function resolveDefaultLighting(
+  lightingMode: 'day' | 'night',
+  preset?: Product['lightingPreset']
+): StudioLightingEnv {
+  if (lightingMode === 'night') return 'night';
+  if (preset === 'warm') return 'warm';
+  return 'day';
+}
+
+export default function ProductStage3D({
+  product,
+  activeVariant,
+  lightingMode,
+  sizeScaleClass,
+}: ProductStage3DProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const modelViewerRef = useRef<HTMLElement | null>(null);
+  const draggingRef = useRef(false);
+  const lastPointerRef = useRef({ x: 0, y: 0 });
+  const pinchDistanceRef = useRef<number | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(
+    new Map()
+  );
+
+  const reducedMotion = useMemo(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }, []);
+
+  const [rotX, setRotX] = useState(5);
+  const [rotY, setRotY] = useState(-14);
+  const [zoom, setZoom] = useState(1);
+  const [lightPos, setLightPos] = useState({ x: 35, y: 28 });
+  const [hasInteracted, setHasInteracted] = useState(false);
+  const [autoRotate, setAutoRotate] = useState(!reducedMotion);
+  const [activePreset, setActivePreset] =
+    useState<CameraPresetId>('three-quarter');
+  const [studioLighting, setStudioLighting] = useState<StudioLightingEnv>(() =>
+    resolveDefaultLighting(lightingMode, product.lightingPreset)
+  );
+  const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null);
+
+  const hotspots: ProductHotspot[] = useMemo(() => {
+    if (product.hotspots && product.hotspots.length > 0) {
+      return product.hotspots.slice(0, 3);
+    }
+    return product.specs.slice(0, 3).map((spec, idx) => ({
+      id: `${product.id}-auto-hs-${idx}`,
+      label:
+        idx === 0
+          ? 'Arquitectura & Acabado'
+          : idx === 1
+            ? 'Especificación Clave'
+            : 'Calibración & Uso',
+      detail: spec,
+      position:
+        idx === 0
+          ? '-0.12m 0.08m 0.05m'
+          : idx === 1
+            ? '0.12m -0.06m 0.05m'
+            : '0m 0.14m -0.04m',
+      xPct: idx === 0 ? 32 : idx === 1 ? 68 : 50,
+      yPct: idx === 0 ? 36 : idx === 1 ? 64 : 24,
+    }));
+  }, [product]);
+
+  const activeHotspot =
+    hotspots.find((h) => h.id === activeHotspotId) ?? null;
+
+  useEffect(() => {
+    setStudioLighting(
+      resolveDefaultLighting(lightingMode, product.lightingPreset)
+    );
+  }, [lightingMode, product.lightingPreset, product.id]);
+
+  useEffect(() => {
+    setRotX(5);
+    setRotY(-14);
+    setZoom(1);
+    setActivePreset('three-quarter');
+    setAutoRotate(!reducedMotion);
+    setActiveHotspotId(null);
+  }, [product.id, reducedMotion]);
+
+  // Cierre limpio del hotspot con Escape (en captura para no cerrar la ficha padre) o clic fuera
+  useEffect(() => {
+    if (!activeHotspotId) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setActiveHotspotId(null);
+      }
+    };
+
+    const handleDocumentPointerDown = (e: MouseEvent | PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (!target.closest('[data-hotspot-control]')) {
+        setActiveHotspotId(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('pointerdown', handleDocumentPointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('pointerdown', handleDocumentPointerDown);
+    };
+  }, [activeHotspotId]);
+
+  // Suave órbita 360° cuando el auto-giro está activo y no hay reduced-motion
+  useEffect(() => {
+    if (product.model3dUrl || reducedMotion || !autoRotate) return;
+    let rafId = 0;
+    const start = performance.now();
+
+    const animate = (now: number) => {
+      const t = (now - start) / 1000;
+      setRotY(Math.sin(t * 0.85) * 14);
+      setRotX(Math.cos(t * 0.65) * 5.5);
+      setLightPos({
+        x: 50 + Math.sin(t * 0.85) * 24,
+        y: 34 + Math.cos(t * 0.65) * 14,
+      });
+      rafId = window.requestAnimationFrame(animate);
+    };
+
+    rafId = window.requestAnimationFrame(animate);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [product.model3dUrl, reducedMotion, autoRotate]);
+
+  const markInteracted = () => {
+    if (!hasInteracted) setHasInteracted(true);
+  };
+
+  const applyCameraPreset = (preset: CameraPreset) => {
+    markInteracted();
+    haptics.tick();
+    setAutoRotate(false);
+    setActivePreset(preset.id);
+    setRotX(preset.rotX);
+    setRotY(preset.rotY);
+
+    if (modelViewerRef.current) {
+      modelViewerRef.current.setAttribute('camera-orbit', preset.orbit);
+    }
+  };
+
+  const adjustZoom = (delta: number) => {
+    markInteracted();
+    haptics.tick();
+    setZoom((z) =>
+      Math.min(1.8, Math.max(0.85, Number((z + delta).toFixed(2))))
+    );
+  };
+
+  const resetOrientation = () => {
+    markInteracted();
+    haptics.tick();
+    setAutoRotate(false);
+    setActivePreset('front');
+    setRotX(0);
+    setRotY(0);
+    setZoom(1);
+    setLightPos({ x: 35, y: 28 });
+
+    if (modelViewerRef.current) {
+      modelViewerRef.current.setAttribute('camera-orbit', '0deg 78deg 105%');
+    }
+  };
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('[data-hotspot-control]')) {
+      return;
+    }
+    setActiveHotspotId(null);
+    markInteracted();
+    setAutoRotate(false);
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    (e.currentTarget as HTMLDivElement).setPointerCapture?.(e.pointerId);
+
+    if (activePointersRef.current.size === 1) {
+      draggingRef.current = true;
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+    } else if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      pinchDistanceRef.current = Math.hypot(
+        pts[0].x - pts[1].x,
+        pts[0].y - pts[1].y
+      );
+    }
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+      });
+    }
+
+    // Pinch-to-zoom con 2 dedos
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinchDistanceRef.current !== null) {
+        const delta = (dist - pinchDistanceRef.current) * 0.005;
+        setZoom((z) =>
+          Math.min(1.8, Math.max(0.85, Number((z + delta).toFixed(2))))
+        );
+      }
+      pinchDistanceRef.current = dist;
+      return;
+    }
+
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (rect) {
+      const lx = Math.max(
+        5,
+        Math.min(95, ((e.clientX - rect.left) / rect.width) * 100)
+      );
+      const ly = Math.max(
+        5,
+        Math.min(95, ((e.clientY - rect.top) / rect.height) * 100)
+      );
+      setLightPos({ x: lx, y: ly });
+    }
+
+    if (!draggingRef.current) return;
+    const dx = e.clientX - lastPointerRef.current.x;
+    const dy = e.clientY - lastPointerRef.current.y;
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
+
+    setRotY((prev) => Math.max(-28, Math.min(28, prev + dx * 0.35)));
+    setRotX((prev) => Math.max(-22, Math.min(22, prev - dy * 0.3)));
+  };
+
+  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchDistanceRef.current = null;
+    }
+    if (activePointersRef.current.size === 0) {
+      draggingRef.current = false;
+    }
+  };
+
+  const handleWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
+    if (Math.abs(e.deltaY) < 4) return;
+    e.stopPropagation();
+    markInteracted();
+    const step = e.deltaY < 0 ? 0.1 : -0.1;
+    setZoom((z) =>
+      Math.min(1.8, Math.max(0.85, Number((z + step).toFixed(2))))
+    );
+  };
+
+  const isNight = studioLighting === 'night';
+  const isWarm = studioLighting === 'warm';
+  const modelFov = `${Math.round(45 / zoom)}deg`;
+  const activePresetObj = CAMERA_PRESETS.find((p) => p.id === activePreset);
+
+  return (
+    <div className="relative flex flex-col items-center justify-center w-full gap-2.5">
+      {/* Selector superior de 3 ambientes de iluminación reales */}
+      <div
+        data-hotspot-control
+        role="group"
+        aria-label="Ambiente de iluminación del estudio 3D"
+        className="inline-flex items-center rounded-full bg-black/35 backdrop-blur-md border border-white/20 p-0.5 text-[10px] font-mono"
+      >
+        {LIGHTING_ENV_OPTIONS.map((env) => {
+          const isSelected = studioLighting === env.id;
+          return (
+            <button
+              key={env.id}
+              type="button"
+              onClick={() => {
+                markInteracted();
+                haptics.tick();
+                setStudioLighting(env.id);
+              }}
+              aria-pressed={isSelected}
+              className={`min-h-[30px] px-2.5 rounded-full inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                isSelected
+                  ? 'bg-[#F5F1E8] text-[#1C1917] font-bold'
+                  : 'text-white/80 hover:text-white'
+              }`}
+            >
+              {env.id === 'night' ? (
+                <Moon className="w-3 h-3" aria-hidden="true" />
+              ) : (
+                <Sun
+                  className={`w-3 h-3 ${env.id === 'warm' ? 'text-amber-300' : ''}`}
+                  aria-hidden="true"
+                />
+              )}
+              <span>{env.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Escenario 3D con pedestal y sombra de contacto reactiva */}
+      <div
+        ref={stageRef}
+        data-lenis-prevent
+        onPointerDown={product.model3dUrl ? markInteracted : handlePointerDown}
+        onPointerMove={product.model3dUrl ? undefined : handlePointerMove}
+        onPointerUp={product.model3dUrl ? undefined : handlePointerUp}
+        onPointerCancel={product.model3dUrl ? undefined : handlePointerUp}
+        onWheel={product.model3dUrl ? undefined : handleWheel}
+        style={{ perspective: '1150px' }}
+        className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[376px] lg:h-[376px] flex items-center justify-center select-none touch-none ${
+          product.model3dUrl ? '' : 'cursor-grab active:cursor-grabbing'
+        } ${sizeScaleClass} transition-transform duration-300`}
+      >
+        {/* Base / Pedestal de estudio sutil con aro editorial 1px */}
+        <div
+          aria-hidden="true"
+          style={{
+            transform: `rotateX(74deg) rotateZ(${(rotY * 0.4).toFixed(1)}deg) scale(${(
+              1 +
+              (zoom - 1) * 0.08
+            ).toFixed(2)})`,
+          }}
+          className={`pointer-events-none absolute -bottom-2 w-[84%] h-20 rounded-full border transition-colors duration-300 ${
+            isNight
+              ? 'border-white/15 bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.1)_0%,rgba(0,0,0,0.55)_72%,transparent_100%)]'
+              : isWarm
+                ? 'border-amber-200/35 bg-[radial-gradient(ellipse_at_center,rgba(254,243,199,0.22)_0%,rgba(28,25,23,0.2)_72%,transparent_100%)]'
+                : 'border-white/30 bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.22)_0%,rgba(28,25,23,0.18)_72%,transparent_100%)]'
+          }`}
+        />
+
+        {/* Sombra de contacto dinámica que responde al ángulo y zoom */}
+        <div
+          aria-hidden="true"
+          style={{
+            transform: `translate3d(${(-rotY * 1.1).toFixed(1)}px, ${(
+              14 +
+              rotX * 0.45
+            ).toFixed(1)}px, 0) scale(${(1.04 - (zoom - 1) * 0.12).toFixed(2)})`,
+            opacity: isNight ? 0.78 : isWarm ? 0.48 : 0.4,
+            filter: `blur(${Math.round(16 + Math.abs(rotX) * 0.35)}px)`,
+          }}
+          className="pointer-events-none absolute bottom-1 w-3/4 h-9 rounded-full bg-black transition-opacity duration-300"
+        />
+
+        {product.model3dUrl ? (
+          <div className="relative w-full h-full rounded-3xl overflow-hidden border border-white/25 bg-transparent">
+            <model-viewer
+              ref={modelViewerRef}
+              src={product.model3dUrl}
+              alt={product.imageAlt}
+              poster={product.image}
+              loading="eager"
+              camera-controls
+              auto-rotate={autoRotate && !reducedMotion}
+              camera-orbit={activePresetObj?.orbit ?? '0deg 78deg 105%'}
+              field-of-view={modelFov}
+              variant-name={activeVariant?.label}
+              shadow-intensity={isNight ? '1.25' : '1'}
+              exposure={isNight ? '0.68' : isWarm ? '1.14' : '1.02'}
+              ar
+              ar-modes="webxr scene-viewer quick-look"
+              touch-action="none"
+              style={{
+                width: '100%',
+                height: '100%',
+                backgroundColor: 'transparent',
+              }}
+            >
+              {hotspots.map((hs, idx) => {
+                const isOpen = activeHotspotId === hs.id;
+                const pinCode = String(idx + 1).padStart(2, '0');
+                return (
+                  <button
+                    key={hs.id}
+                    type="button"
+                    slot={`hotspot-${hs.id}`}
+                    data-position={hs.position}
+                    data-normal="0m 1m 0m"
+                    data-hotspot-control
+                    onClick={() => {
+                      haptics.tick();
+                      setActiveHotspotId(isOpen ? null : hs.id);
+                    }}
+                    aria-label={`Punto clave ${pinCode}: ${hs.label}`}
+                    className={`w-7 h-7 rounded-full border text-[10px] font-mono font-bold flex items-center justify-center transition-all cursor-pointer ${
+                      isOpen
+                        ? 'bg-[#F5F1E8] text-[#1C1917] border-[#F5F1E8] scale-110'
+                        : 'bg-[#1C1917]/80 text-white border-white/75 hover:scale-110'
+                    }`}
+                  >
+                    {pinCode}
+                  </button>
+                );
+              })}
+            </model-viewer>
+          </div>
+        ) : (
+          /* Showroom 3D Procedural Interactivo */
+          <div
+            style={{
+              transform: `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(
+                2
+              )}deg) scale(${zoom})`,
+              transformStyle: 'preserve-3d',
+            }}
+            className="relative w-full h-full rounded-3xl overflow-hidden border border-white/25 shadow-2xl transition-transform duration-75 ease-out will-change-transform bg-[#1C1917]/30"
+          >
+            <ResilientImage
+              src={product.image}
+              alt={product.imageAlt}
+              fallbackTitle={product.name}
+              className={`w-full h-full object-cover transition-[filter] duration-300 ${
+                isNight
+                  ? 'brightness-[0.74] contrast-[1.14] saturate-[0.9]'
+                  : isWarm
+                    ? 'brightness-[1.04] saturate-[1.1] sepia-[0.08]'
+                    : 'brightness-[1.02] contrast-[1.02]'
+              }`}
+            />
+
+            {/* Halo especular dinámico que sigue al puntero / giro */}
+            <div
+              aria-hidden="true"
+              style={{
+                background: isNight
+                  ? `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(226,232,240,0.3) 0%, rgba(15,23,42,0.44) 55%, rgba(0,0,0,0.68) 100%)`
+                  : isWarm
+                    ? `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(254,243,199,0.4) 0%, rgba(251,191,36,0.08) 46%, rgba(28,25,23,0.22) 100%)`
+                    : `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.05) 48%, rgba(0,0,0,0.14) 100%)`,
+              }}
+              className="pointer-events-none absolute inset-0 transition-opacity duration-200"
+            />
+
+            {/* Reflejo ambiental del acabado / color de variante seleccionada */}
+            {activeVariant && (
+              <div
+                aria-hidden="true"
+                style={{
+                  background: `linear-gradient(135deg, ${activeVariant.colorHex}33 0%, transparent 52%, ${activeVariant.colorHex}1F 100%)`,
+                  boxShadow: `inset 0 0 28px ${activeVariant.colorHex}26`,
+                }}
+                className="pointer-events-none absolute inset-0 mix-blend-soft-light"
+              />
+            )}
+
+            {/* Pines numerados 1px (01, 02, 03) de puntos clave */}
+            {hotspots.map((hs, idx) => {
+              const isOpen = activeHotspotId === hs.id;
+              const pinCode = String(idx + 1).padStart(2, '0');
+              return (
+                <button
+                  key={hs.id}
+                  type="button"
+                  data-hotspot-control
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    markInteracted();
+                    haptics.tick();
+                    setActiveHotspotId(isOpen ? null : hs.id);
+                  }}
+                  onMouseEnter={() => {
+                    if (!hasInteracted) return;
+                    setActiveHotspotId(hs.id);
+                  }}
+                  style={{ left: `${hs.xPct}%`, top: `${hs.yPct}%` }}
+                  aria-label={`Punto clave ${pinCode}: ${hs.label}`}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border text-[10px] font-mono font-bold flex items-center justify-center backdrop-blur-md transition-all cursor-pointer z-20 ${
+                    isOpen
+                      ? 'bg-[#F5F1E8] text-[#1C1917] border-[#F5F1E8] scale-110 shadow-lg'
+                      : 'bg-[#1C1917]/75 text-white border-white/75 hover:bg-white hover:text-[#1C1917] hover:scale-110'
+                  }`}
+                >
+                  {pinCode}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Badge superior izquierdo de estado del estudio */}
+        <div className="pointer-events-none absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-[10px] font-mono uppercase tracking-wider text-white/95 inline-flex items-center gap-1.5">
+          <Sparkles className="w-3 h-3 text-[#FDBA74]" aria-hidden="true" />
+          <span>{product.model3dUrl ? 'Modelo 3D · 360°' : 'Estudio 3D · 360°'}</span>
+        </div>
+
+        {/* Etiqueta viva del acabado seleccionado sobre el visor */}
+        {activeVariant && (
+          <div className="pointer-events-none absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-[10px] font-mono text-white/95 inline-flex items-center gap-1.5 max-w-[155px]">
+            <span
+              className="w-2.5 h-2.5 rounded-full border border-white/50 shrink-0"
+              style={{ backgroundColor: activeVariant.colorHex }}
+              aria-hidden="true"
+            />
+            <span className="truncate">Acabado: {activeVariant.label}</span>
+          </div>
+        )}
+
+        {/* Ficha técnica flotante del punto clave activo */}
+        {activeHotspot && (
+          <div
+            data-hotspot-control
+            role="dialog"
+            aria-label={`Detalle ${activeHotspot.label}`}
+            className="absolute bottom-3 inset-x-3 z-30 rounded-2xl bg-[#1C1917]/95 text-[#F5F1E8] border border-white/25 backdrop-blur-md px-3.5 py-2.5 shadow-xl flex items-start justify-between gap-2.5"
+          >
+            <div className="space-y-0.5 min-w-0">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-[#FDBA74] font-bold">
+                {activeHotspot.label}
+              </p>
+              <p className="font-mono text-[11px] leading-snug text-white/90">
+                {activeHotspot.detail}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveHotspotId(null)}
+              aria-label="Cerrar ficha técnica"
+              className="min-w-[34px] min-h-[34px] rounded-full border border-white/20 flex items-center justify-center hover:bg-white/15 shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Barra inferior 1px discreta de cámara y zoom funcional */}
+      <div
+        data-hotspot-control
+        className="w-full max-w-[396px] rounded-2xl border border-white/20 bg-black/35 backdrop-blur-md px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 text-white"
+      >
+        {/* Ángulos rápidos + Auto-giro */}
+        <div className="flex items-center gap-1">
+          {CAMERA_PRESETS.map((preset) => {
+            const isSelected = !autoRotate && activePreset === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyCameraPreset(preset)}
+                aria-pressed={isSelected}
+                className={`min-h-[30px] px-2 rounded-lg border text-[10px] font-mono transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#F5F1E8] text-[#1C1917] border-[#F5F1E8] font-bold'
+                    : 'border-white/15 text-white/85 hover:bg-white/15'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => {
+              markInteracted();
+              haptics.tick();
+              setAutoRotate((prev) => !prev);
+            }}
+            aria-pressed={autoRotate}
+            className={`min-h-[30px] px-2 rounded-lg border text-[10px] font-mono inline-flex items-center gap-1 transition-colors cursor-pointer ${
+              autoRotate
+                ? 'bg-[#FDBA74] text-[#1C1917] border-[#FDBA74] font-bold'
+                : 'border-white/15 text-white/85 hover:bg-white/15'
+            }`}
+          >
+            {autoRotate ? (
+              <Pause className="w-3 h-3" aria-hidden="true" />
+            ) : (
+              <Play className="w-3 h-3" aria-hidden="true" />
+            )}
+            <span>Auto-giro 360°</span>
+          </button>
+        </div>
+
+        {/* Controles reales de Zoom y Restablecer */}
+        <div className="flex items-center gap-0.5 border-l border-white/15 pl-1.5">
+          <button
+            type="button"
+            onClick={() => adjustZoom(-0.25)}
+            aria-label="Alejar vista 3D"
+            disabled={zoom <= 0.85}
+            className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/15 disabled:opacity-35 cursor-pointer"
+          >
+            <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <span className="font-mono text-[10px] font-semibold tabular-nums px-1 min-w-[36px] text-center">
+            {zoom.toFixed(1)}×
+          </span>
+          <button
+            type="button"
+            onClick={() => adjustZoom(0.25)}
+            aria-label="Acercar vista 3D"
+            disabled={zoom >= 1.8}
+            className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/15 disabled:opacity-35 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={resetOrientation}
+            aria-label="Restablecer vista 3D"
+            title="Restablecer"
+            className="min-h-[28px] px-2 rounded-lg inline-flex items-center gap-1 hover:bg-white/15 border-l border-white/15 ml-0.5 text-[10px] font-mono cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">Restablecer</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Guía discreta que desaparece tras la primera interacción */}
+      <div className="min-h-[20px] flex items-center justify-center">
+        {!hasInteracted && (
+          <p className="font-mono text-[10px] tracking-wide text-white/75 bg-black/25 border border-white/15 px-3 py-0.5 rounded-full">
+            Arrastra para girar · Rueda o pellizco para zoom
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

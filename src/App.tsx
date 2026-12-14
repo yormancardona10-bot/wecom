@@ -1,0 +1,747 @@
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
+import { registerSW } from 'virtual:pwa-register';
+import { useCatalogProducts } from './hooks/useCatalogProducts';
+import { filterCatalogProducts, useStore } from './hooks/useStore';
+import { useGamificationStore } from './hooks/useGamificationStore';
+import { formatCOP } from './data/catalog';
+import { getOfficialStoreById } from './data/officialStores';
+import { ensureCatalogSeeded, wecomDb } from './db/wecomDb';
+import type {
+  CategoryId,
+  OfficialStoreId,
+  PriceLockToken,
+  Product,
+  QuickFilterType,
+} from './types/store';
+import { SmoothScrollProvider } from './components/SmoothScrollProvider';
+import { runViewTransition } from './utils/viewTransition';
+import { haptics } from './utils/haptics';
+import { toggleFavoriteInDb } from './utils/watchlist';
+import { SlimRail } from './components/SlimRail';
+import { CompactHeader } from './components/CompactHeader';
+import { EditorialColumnsGrid } from './components/EditorialColumnsGrid';
+import { OfflineStatusBanner } from './components/PWAInstallButton';
+import { LiveSocialProofToast } from './components/LiveSocialProofToast';
+import { CompareTray } from './components/CompareTray';
+import { PerfDiagnosticsOverlay } from './components/PerfDiagnosticsOverlay';
+import {
+  EditorialToastViewport,
+  pushEditorialToast,
+} from './components/ui/EditorialToast';
+import type { HelpConciergeTab } from './components/HelpConciergeDrawer';
+
+const VelozaFlashGrid = lazy(() =>
+  import('./components/VelozaFlashGrid').then((m) => ({
+    default: m.VelozaFlashGrid,
+  }))
+);
+const CategoryImmersionView = lazy(() =>
+  import('./components/CategoryImmersionView').then((m) => ({
+    default: m.CategoryImmersionView,
+  }))
+);
+const DashboardView = lazy(() =>
+  import('./components/DashboardView').then((m) => ({
+    default: m.DashboardView,
+  }))
+);
+const CommandPaletteModal = lazy(() =>
+  import('./components/CommandPaletteModal').then((m) => ({
+    default: m.CommandPaletteModal,
+  }))
+);
+const GamificationHubModal = lazy(() =>
+  import('./components/GamificationHubModal').then((m) => ({
+    default: m.GamificationHubModal,
+  }))
+);
+const MysteryBoxModal = lazy(() =>
+  import('./components/MysteryBoxModal').then((m) => ({
+    default: m.MysteryBoxModal,
+  }))
+);
+const CartDrawer = lazy(() =>
+  import('./components/CartDrawer').then((m) => ({
+    default: m.CartDrawer,
+  }))
+);
+const CheckoutFlowModal = lazy(() =>
+  import('./components/CheckoutFlowModal').then((m) => ({
+    default: m.CheckoutFlowModal,
+  }))
+);
+const HelpConciergeDrawer = lazy(() =>
+  import('./components/HelpConciergeDrawer').then((m) => ({
+    default: m.HelpConciergeDrawer,
+  }))
+);
+const WelcomeModal = lazy(() =>
+  import('./components/WelcomeModal').then((m) => ({
+    default: m.WelcomeModal,
+  }))
+);
+const CompareModal = lazy(() =>
+  import('./components/CompareModal').then((m) => ({
+    default: m.CompareModal,
+  }))
+);
+const BundleBuilderModal = lazy(() =>
+  import('./components/BundleBuilderModal').then((m) => ({
+    default: m.BundleBuilderModal,
+  }))
+);
+const SellerPublishModal = lazy(() =>
+  import('./components/SellerPublishModal').then((m) => ({
+    default: m.SellerPublishModal,
+  }))
+);
+const WatchlistModal = lazy(() =>
+  import('./components/WatchlistModal').then((m) => ({
+    default: m.WatchlistModal,
+  }))
+);
+const OfficialStoresModal = lazy(() =>
+  import('./components/OfficialStoresModal').then((m) => ({
+    default: m.OfficialStoresModal,
+  }))
+);
+
+function EditorialViewFallback() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Cargando vista WECOM"
+      className="flex-1 min-h-[65vh] bg-[#F5F1E8] border-t border-[#1C1917]/[0.08] flex items-center justify-center px-6"
+    >
+      <div className="px-4 py-2 border border-[#1C1917]/15 rounded-md font-mono text-[11px] uppercase tracking-widest text-[#57534E]">
+        Cargando vista editorial...
+      </div>
+    </div>
+  );
+}
+
+type ViewMode =
+  | { kind: 'store' }
+  | { kind: 'immersion'; categoryId: CategoryId; productId?: string }
+  | { kind: 'dashboard' };
+
+const FILTER_TITLES: Record<QuickFilterType, string> = {
+  all: 'Colección Completa',
+  flash: 'Ofertas Relámpago ⚡',
+  top: 'Top Ventas 🔥',
+  tech: 'Tech & Electro Lab',
+  living: 'Hogar Inteligente & Botánica',
+  under49: 'Esenciales por menos de $49.900',
+};
+
+export default function App() {
+  const { products: catalogProducts, productMap } = useCatalogProducts();
+  const store = useStore(catalogProducts);
+  const gamify = useGamificationStore();
+
+  const [view, setView] = useState<ViewMode>({ kind: 'store' });
+  const [editorialPage, setEditorialPage] = useState<1 | 2>(1);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [quickFilter, setQuickFilter] = useState<QuickFilterType>('all');
+
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isWelcomeOpen, setIsWelcomeOpen] = useState(false);
+  const [isSearchPaletteOpen, setIsSearchPaletteOpen] = useState(false);
+  const [isRewardsHubOpen, setIsRewardsHubOpen] = useState(false);
+  const [isMysteryBoxOpen, setIsMysteryBoxOpen] = useState(false);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [isBundleOpen, setIsBundleOpen] = useState(false);
+  const [bundleInitialProductId, setBundleInitialProductId] = useState<
+    string | undefined
+  >(undefined);
+  const [isPublishOpen, setIsPublishOpen] = useState(false);
+  const [isWatchlistOpen, setIsWatchlistOpen] = useState(false);
+  const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
+  const [isOfficialStoresOpen, setIsOfficialStoresOpen] = useState(false);
+  const [selectedStoreId, setSelectedStoreId] = useState<OfficialStoreId | null>(
+    null
+  );
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [helpInitialTab, setHelpInitialTab] = useState<HelpConciergeTab>('faq');
+
+  const dbFavorites = useLiveQuery(() => wecomDb.favorites.toArray(), [], []);
+  const activeWishlistIds = useMemo(
+    () => dbFavorites.map((f) => f.productId),
+    [dbFavorites]
+  );
+
+  const handleToggleFavorite = (product: Product) => {
+    void toggleFavoriteInDb(product).then(({ saved }) => {
+      pushEditorialToast({
+        title: saved ? 'Guardado en Favoritos' : 'Retirado de Favoritos',
+        description: product.shortLabel,
+        tone: saved ? 'success' : 'info',
+        actionLabel: saved ? 'Ver Favoritos' : undefined,
+        onAction: saved ? () => setIsWatchlistOpen(true) : undefined,
+      });
+    });
+  };
+
+  const handleApplyCoupon = (rawCode: string) => {
+    const res = store.validateAndApplyCoupon(rawCode);
+    pushEditorialToast({
+      title: res.ok ? `Cupón ${rawCode.trim().toUpperCase()}` : 'Cupón no válido',
+      description: res.message,
+      tone: res.ok ? 'success' : 'warning',
+    });
+    return res;
+  };
+
+  const handleLockPrice = (token: PriceLockToken) => {
+    store.lockPrice(token);
+    pushEditorialToast({
+      title: 'Precio protegido por 15 min',
+      description: `${token.tokenId} · ${formatCOP(token.lockedUnitPriceCop)} (-${token.discountPct}%)`,
+      tone: 'warning',
+    });
+  };
+
+  const handleAddBundleToCart = (
+    selectedProducts: Product[],
+    couponCode: string
+  ) => {
+    for (const prod of selectedProducts) {
+      const availableVar =
+        prod.variants.find((v) => store.getRemainingStock(prod.id, v.id) > 0) ??
+        prod.variants[0];
+      if (availableVar) {
+        store.addToCart(prod.id, availableVar.id, 1);
+      }
+    }
+    store.validateAndApplyCoupon(couponCode);
+    pushEditorialToast({
+      title: `Set de ${selectedProducts.length} piezas agregado`,
+      description: `Cupón ${couponCode} (-12% editorial) aplicado`,
+      tone: 'success',
+    });
+    setIsCartOpen(true);
+  };
+
+  // Seed IndexedDB local y registrar Service Worker PWA
+  useEffect(() => {
+    void ensureCatalogSeeded();
+    try {
+      registerSW({ immediate: true });
+    } catch {
+      // Ignorar si el navegador bloquea Service Workers en modo privado
+    }
+  }, []);
+
+  // Atajo global Ctrl+K / Cmd+K para abrir Command Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const isFilteredMode =
+    quickFilter !== 'all' ||
+    searchQuery.trim().length > 0 ||
+    selectedStoreId !== null;
+
+  const filteredProducts = useMemo(
+    () =>
+      filterCatalogProducts(
+        searchQuery,
+        quickFilter,
+        catalogProducts,
+        selectedStoreId
+      ),
+    [searchQuery, quickFilter, catalogProducts, selectedStoreId]
+  );
+
+  const compareProducts = useMemo<Product[]>(
+    () =>
+      store.compareIds
+        .map((id) => productMap.get(id))
+        .filter((p): p is Product => p !== undefined),
+    [store.compareIds, productMap]
+  );
+
+  const openCategoryImmersion = (
+    categoryId: CategoryId,
+    productId?: string
+  ) => {
+    setView({ kind: 'immersion', categoryId, productId });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const resetToEditorialHome = () => {
+    runViewTransition(() => {
+      setSearchQuery('');
+      setQuickFilter('all');
+      setSelectedStoreId(null);
+      setView({ kind: 'store' });
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <LazyMotion features={domAnimation}>
+      <MotionConfig reducedMotion="user">
+        <SmoothScrollProvider>
+          <div className="min-h-screen bg-[#F5F1E8] text-[#1A1816] md:pl-14 flex flex-col">
+            {/* Barra Lateral Izquierda Fija 56px (Desktop) + Menú de Herramientas */}
+            <SlimRail
+              cartCount={store.totalItems}
+              favoritesCount={activeWishlistIds.length}
+              activeView={
+                view.kind === 'dashboard'
+                  ? 'dashboard'
+                  : view.kind === 'immersion'
+                    ? 'immersion'
+                    : 'store'
+              }
+              isToolsOpen={isToolsMenuOpen}
+              onToolsOpenChange={setIsToolsMenuOpen}
+              onGoHome={resetToEditorialHome}
+              onSelectCategory={(catId) => openCategoryImmersion(catId)}
+              onOpenFlashDeals={() => {
+                setView({ kind: 'store' });
+                setSelectedStoreId(null);
+                setQuickFilter('flash');
+                setSearchQuery('');
+              }}
+              onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
+              onOpenWatchlist={() => setIsWatchlistOpen(true)}
+              onOpenBundleBuilder={() => {
+                setBundleInitialProductId(undefined);
+                setIsBundleOpen(true);
+              }}
+              onOpenRewardsHub={() => setIsRewardsHubOpen(true)}
+              onOpenWelcomeModal={() => setIsWelcomeOpen(true)}
+              onOpenCart={() => setIsCartOpen(true)}
+              onOpenDashboard={() => setView({ kind: 'dashboard' })}
+              onOpenPublish={() => setIsPublishOpen(true)}
+              onOpenHelp={() => {
+                setHelpInitialTab('faq');
+                setIsHelpOpen(true);
+              }}
+            />
+
+            {/* Cabecera Compacta de 2 Niveles (<= 98px, Smart Hide-on-Scroll) */}
+            <CompactHeader
+              query={searchQuery}
+              quickFilter={quickFilter}
+              selectedStoreId={selectedStoreId}
+              isCategoryContext={view.kind === 'immersion' || isFilteredMode}
+              points={gamify.points}
+              cartCount={store.totalItems}
+              subtotal={store.subtotal}
+              onGoHome={resetToEditorialHome}
+              onOpenToolsMenu={() => setIsToolsMenuOpen(true)}
+              onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
+              onOpenSearchPalette={() => setIsSearchPaletteOpen(true)}
+              onOpenRewardsHub={() => setIsRewardsHubOpen(true)}
+              onOpenProfile={() => setIsWelcomeOpen(true)}
+              onOpenCart={() => setIsCartOpen(true)}
+              onFilterChange={(f) => {
+                haptics.tick();
+                runViewTransition(() => {
+                  setSelectedStoreId(null);
+                  setQuickFilter(f);
+                  if (f === 'all') setSearchQuery('');
+                  if (view.kind !== 'store') setView({ kind: 'store' });
+                });
+              }}
+            />
+
+            {/* Área Principal */}
+            <main className="flex-1 flex flex-col">
+              {view.kind === 'dashboard' ? (
+                <Suspense fallback={<EditorialViewFallback />}>
+                  <DashboardView
+                    onBackToStore={resetToEditorialHome}
+                    onInspectProduct={(catId, prodId) =>
+                      openCategoryImmersion(catId, prodId)
+                    }
+                    onOpenPublish={() => setIsPublishOpen(true)}
+                  />
+                </Suspense>
+              ) : view.kind === 'immersion' ? (
+                <Suspense fallback={<EditorialViewFallback />}>
+                  <CategoryImmersionView
+                    categoryId={view.categoryId}
+                    initialProductId={view.productId}
+                    catalogProducts={catalogProducts}
+                    wishlist={activeWishlistIds}
+                    compareIds={store.compareIds}
+                    getRemainingStock={store.getRemainingStock}
+                    getActivePriceLock={store.getActivePriceLock}
+                    onLockPrice={handleLockPrice}
+                    onToggleCompare={store.toggleCompare}
+                    onOpenBundleBuilder={(prodId) => {
+                      setBundleInitialProductId(prodId);
+                      setIsBundleOpen(true);
+                    }}
+                    onBack={() => setView({ kind: 'store' })}
+                    onAddToCart={store.addToCart}
+                    onToggleWishlist={handleToggleFavorite}
+                    onOpenCart={() => setIsCartOpen(true)}
+                  />
+                </Suspense>
+              ) : isFilteredMode ? (
+                <Suspense fallback={<EditorialViewFallback />}>
+                    <VelozaFlashGrid
+                      products={filteredProducts}
+                      catalogProducts={catalogProducts}
+                      selectedStoreId={selectedStoreId}
+                      compareIds={store.compareIds}
+                      wishlist={activeWishlistIds}
+                      onClearStoreFilter={() =>
+                        runViewTransition(() => setSelectedStoreId(null))
+                      }
+                      onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
+                      onToggleCompare={store.toggleCompare}
+                      onToggleWishlist={handleToggleFavorite}
+                      activeLabel={
+                        searchQuery.trim()
+                          ? `Resultados para “${searchQuery.trim()}”`
+                          : selectedStoreId
+                            ? (getOfficialStoreById(selectedStoreId)?.name ?? 'Tienda Oficial')
+                            : FILTER_TITLES[quickFilter]
+                      }
+                      onSelectProduct={(catId, prodId) =>
+                        openCategoryImmersion(catId, prodId || undefined)
+                      }
+                      onQuickAdd={(prodId, varId) => {
+                        store.addToCart(prodId, varId, 1);
+                        const addedProd = productMap.get(prodId);
+                        pushEditorialToast({
+                          title: '¡Agregado a Tu Selección!',
+                          description: addedProd?.shortLabel ?? 'Pieza añadida',
+                          tone: 'success',
+                          actionLabel: 'Ver bolsa',
+                          onAction: () => setIsCartOpen(true),
+                        });
+                      }}
+                      onResetToEditorial={resetToEditorialHome}
+                    />
+                  </Suspense>
+              ) : (
+                <EditorialColumnsGrid
+                  page={editorialPage}
+                  catalogProducts={catalogProducts}
+                  wishlist={activeWishlistIds}
+                  compareIds={store.compareIds}
+                  onToggleWishlist={handleToggleFavorite}
+                  onToggleCompare={store.toggleCompare}
+                  onPageChange={(nextPage) => {
+                    if (nextPage === editorialPage) return;
+                    haptics.tick();
+                    runViewTransition(() => setEditorialPage(nextPage));
+                  }}
+                  onExploreCategory={(catId, prodId) =>
+                    openCategoryImmersion(catId, prodId)
+                  }
+                />
+              )}
+            </main>
+
+            {/* Command Palette (Ctrl+K) */}
+            {isSearchPaletteOpen && (
+              <Suspense fallback={null}>
+                <CommandPaletteModal
+                  isOpen={isSearchPaletteOpen}
+                  catalogProducts={catalogProducts}
+                  recentSearches={gamify.recentSearches}
+                  unlockedCoupons={gamify.unlockedCoupons}
+                  onClose={() => setIsSearchPaletteOpen(false)}
+                  onSelectSearch={(term) => {
+                    gamify.addRecentSearch(term);
+                    setSearchQuery(term);
+                    setView({ kind: 'store' });
+                  }}
+                  onSelectProduct={(catId, prodId) =>
+                    openCategoryImmersion(catId, prodId)
+                  }
+                  onSelectCategory={(catId) => openCategoryImmersion(catId)}
+                  onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
+                  onApplyCoupon={(code) => {
+                    handleApplyCoupon(code);
+                    setIsCartOpen(true);
+                  }}
+                />
+              </Suspense>
+            )}
+
+            {/* Hub de Gamificación (Ruleta Veloza, Atrapa Cupones, Raspa y Gana, Racha 7 Días, Mis Premios) */}
+            {isRewardsHubOpen && (
+              <Suspense fallback={null}>
+                <GamificationHubModal
+                  isOpen={isRewardsHubOpen}
+                  points={gamify.points}
+                  streakCount={gamify.streakCount}
+                  hasCheckedInToday={gamify.hasCheckedInToday}
+                  hasScratchedToday={gamify.hasScratchedToday}
+                  lastScratchPrize={gamify.lastScratchPrize}
+                  hasPlayedFlashToday={gamify.hasPlayedFlashToday}
+                  hasSpunWheelToday={gamify.hasSpunWheelToday}
+                  lastWheelPrize={gamify.lastWheelPrize}
+                  catchBestScore={gamify.catchBestScore}
+                  cartSubtotal={store.subtotal}
+                  unlockedCoupons={gamify.unlockedCoupons}
+                  activeCouponCode={store.activeCoupon?.code ?? null}
+                  onClose={() => setIsRewardsHubOpen(false)}
+                  onClaimCheckIn={gamify.claimDailyCheckIn}
+                  onCompleteScratch={gamify.completeScratch}
+                  onFinishFlashGame={gamify.completeFlashGame}
+                  onCompleteWheelSpin={gamify.completeWheelSpin}
+                  onApplyCoupon={(code) => {
+                    handleApplyCoupon(code);
+                    setIsCartOpen(true);
+                  }}
+                />
+              </Suspense>
+            )}
+
+            {/* Caja Misteriosa (Hito 3 >= $250.000 o Racha Día 3+) */}
+            {isMysteryBoxOpen && (
+              <Suspense fallback={null}>
+                <MysteryBoxModal
+                  isOpen={isMysteryBoxOpen}
+                  alreadyClaimed={gamify.mysteryBoxClaimed}
+                  claimedGiftName={gamify.mysteryGiftName}
+                  onClose={() => setIsMysteryBoxOpen(false)}
+                  onClaimBox={gamify.claimMysteryBox}
+                  onApplyCoupon={(code) => {
+                    handleApplyCoupon(code);
+                    setIsCartOpen(true);
+                  }}
+                />
+              </Suspense>
+            )}
+
+            {/* Drawer "Tu Selección" con Barra Escalonada */}
+            {isCartOpen && (
+              <Suspense fallback={null}>
+                <CartDrawer
+                  isOpen={isCartOpen}
+                  cart={store.cart}
+                  subtotal={store.subtotal}
+                  discountAmount={store.discountAmount}
+                  tier2DiscountAmount={store.tier2DiscountAmount}
+                  shippingCost={store.shippingCost}
+                  total={store.total}
+                  totalSavings={store.totalSavings}
+                  activeCoupon={store.activeCoupon}
+                  couponEligible={store.couponEligible}
+                  streakCount={gamify.streakCount}
+                  mysteryBoxClaimed={gamify.mysteryBoxClaimed}
+                  mysteryGiftName={gamify.mysteryGiftName}
+                  getRemainingStock={store.getRemainingStock}
+                  onClose={() => setIsCartOpen(false)}
+                  onUpdateQuantity={store.updateQuantity}
+                  onRemoveItem={store.removeFromCart}
+                  onQuickAddAddon={(prodId, varId) =>
+                    store.addToCart(prodId, varId, 1)
+                  }
+                  onApplyCoupon={handleApplyCoupon}
+                  onRemoveCoupon={store.removeCoupon}
+                  onSubmitOrder={store.submitOrder}
+                  onTierCrossed={gamify.markTierCelebrated}
+                  onOpenMysteryBox={() => setIsMysteryBoxOpen(true)}
+                  onOpenCheckout={() => setIsCheckoutOpen(true)}
+                />
+              </Suspense>
+            )}
+
+            {/* Checkout Progresivo en 2 Pasos (Baymard UX) */}
+            {isCheckoutOpen && (
+              <Suspense fallback={null}>
+                <CheckoutFlowModal
+                  isOpen={isCheckoutOpen}
+                  cart={store.cart}
+                  subtotal={store.subtotal}
+                  discountAmount={store.discountAmount}
+                  tier2DiscountAmount={store.tier2DiscountAmount}
+                  activeCoupon={store.activeCoupon}
+                  couponEligible={store.couponEligible}
+                  mysteryBoxClaimed={gamify.mysteryBoxClaimed}
+                  mysteryGiftName={gamify.mysteryGiftName}
+                  defaultUserName={store.userName}
+                  defaultUserCity={store.userCity}
+                  onClose={() => setIsCheckoutOpen(false)}
+                  onBackToCart={() => setIsCartOpen(true)}
+                  onSubmitOrder={store.submitOrder}
+                  onOpenEscrowOrders={() => {
+                    setHelpInitialTab('orders');
+                    setIsHelpOpen(true);
+                  }}
+                />
+              </Suspense>
+            )}
+
+            {/* Concierge de Ayuda y Mediación In-App (Cero WhatsApp Externo) */}
+            {isHelpOpen && (
+              <Suspense fallback={null}>
+                <HelpConciergeDrawer
+                  isOpen={isHelpOpen}
+                  initialTab={helpInitialTab}
+                  onClose={() => setIsHelpOpen(false)}
+                  onApplyCoupon={(code) => {
+                    handleApplyCoupon(code);
+                    setIsCartOpen(true);
+                  }}
+                />
+              </Suspense>
+            )}
+
+            {/* Modal "Bienvenido a WECOM" */}
+            {isWelcomeOpen && (
+              <Suspense fallback={null}>
+                <WelcomeModal
+                  isOpen={isWelcomeOpen}
+                  userName={store.userName}
+                  userCity={store.userCity}
+                  onClose={() => setIsWelcomeOpen(false)}
+                  onUpdateProfile={store.updateProfile}
+                  onOpenDashboard={() => setView({ kind: 'dashboard' })}
+                />
+              </Suspense>
+            )}
+
+            {/* Bandeja + Tabla Comparadora Editorial 1px */}
+            <CompareTray
+              products={compareProducts}
+              onOpenCompare={() => setIsCompareOpen(true)}
+              onRemoveProduct={store.toggleCompare}
+              onClear={store.clearCompare}
+            />
+
+            {isCompareOpen && (
+              <Suspense fallback={null}>
+                <CompareModal
+                  isOpen={isCompareOpen}
+                  products={compareProducts}
+                  onClose={() => setIsCompareOpen(false)}
+                  onRemoveProduct={store.toggleCompare}
+                  onDropInBasket={(prodId, varId) => {
+                    store.addToCart(prodId, varId, 1);
+                    const prod = productMap.get(prodId);
+                    pushEditorialToast({
+                      title: '¡Agregado desde Comparador!',
+                      description: prod?.shortLabel ?? 'Pieza añadida',
+                      tone: 'success',
+                    });
+                    setIsCompareOpen(false);
+                    setIsCartOpen(true);
+                  }}
+                />
+              </Suspense>
+            )}
+
+            {/* Armador de Bundles Editorial (-12%) */}
+            {isBundleOpen && (
+              <Suspense fallback={null}>
+                <BundleBuilderModal
+                  isOpen={isBundleOpen}
+                  catalogProducts={catalogProducts}
+                  initialProductId={bundleInitialProductId}
+                  getRemainingStock={store.getRemainingStock}
+                  onAddBundleToCart={handleAddBundleToCart}
+                  onClose={() => setIsBundleOpen(false)}
+                />
+              </Suspense>
+            )}
+
+            {/* Publicador Local Snap-to-List */}
+            {isPublishOpen && (
+              <Suspense fallback={null}>
+                <SellerPublishModal
+                  isOpen={isPublishOpen}
+                  catalogProducts={catalogProducts}
+                  onPublished={(newProd) => {
+                    pushEditorialToast({
+                      title: 'Pieza publicada en catálogo',
+                      description: `${newProd.shortLabel} · ${formatCOP(newProd.price)}`,
+                      tone: 'success',
+                    });
+                    openCategoryImmersion(newProd.categoryId, newProd.id);
+                  }}
+                  onClose={() => setIsPublishOpen(false)}
+                />
+              </Suspense>
+            )}
+
+            {/* Watchlist de Favoritos con Alertas de Bajada de Precio */}
+            {isWatchlistOpen && (
+              <Suspense fallback={null}>
+                <WatchlistModal
+                  isOpen={isWatchlistOpen}
+                  catalogProducts={catalogProducts}
+                  activeCouponCode={store.activeCoupon?.code ?? null}
+                  getActivePriceLock={store.getActivePriceLock}
+                  onInspectProduct={(catId, prodId) =>
+                    openCategoryImmersion(catId, prodId)
+                  }
+                  onDropInBasket={(prodId, varId) => {
+                    store.addToCart(prodId, varId, 1);
+                    const prod = productMap.get(prodId);
+                    pushEditorialToast({
+                      title: '¡Agregado desde Favoritos!',
+                      description: prod?.shortLabel ?? 'Pieza añadida',
+                      tone: 'success',
+                    });
+                    setIsCartOpen(true);
+                  }}
+                  onClose={() => setIsWatchlistOpen(false)}
+                />
+              </Suspense>
+            )}
+
+            {/* Directorio de Tiendas Oficiales Verificadas (Envío 24-48h) */}
+            {isOfficialStoresOpen && (
+              <Suspense fallback={null}>
+                <OfficialStoresModal
+                  isOpen={isOfficialStoresOpen}
+                  catalogProducts={catalogProducts}
+                  selectedStoreId={selectedStoreId}
+                  onSelectStore={(storeId) => {
+                    haptics.tick();
+                    runViewTransition(() => {
+                      setSelectedStoreId(storeId);
+                      setQuickFilter('all');
+                      setSearchQuery('');
+                      setView({ kind: 'store' });
+                    });
+                  }}
+                  onClose={() => setIsOfficialStoresOpen(false)}
+                />
+              </Suspense>
+            )}
+
+            {/* Prueba Social Discreta */}
+            <LiveSocialProofToast
+              onSelectEvent={(catId, prodId) =>
+                openCategoryImmersion(catId, prodId)
+              }
+            />
+
+            {/* Bus Unificado de Notificaciones Editoriales */}
+            <EditorialToastViewport />
+
+            {/* Aviso discreto de modo offline */}
+            <OfflineStatusBanner />
+
+            {/* Diagnóstico ?perf=1 */}
+            <PerfDiagnosticsOverlay />
+          </div>
+        </SmoothScrollProvider>
+      </MotionConfig>
+    </LazyMotion>
+  );
+}

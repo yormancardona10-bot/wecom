@@ -1,0 +1,355 @@
+import { useRef, useState, type WheelEvent as ReactWheelEvent } from 'react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+} from 'lucide-react';
+import { m } from 'motion/react';
+import { CATEGORIES, PRODUCTS } from '../data/catalog';
+import type { CategoryId, Product } from '../types/store';
+import { haptics } from '../utils/haptics';
+import { prefetchProductImage } from '../utils/prefetch';
+import { ResilientImage } from './ResilientImage';
+import { ActionButton } from './ui/ActionButton';
+
+interface EditorialColumnsGridProps {
+  page: 1 | 2;
+  catalogProducts?: Product[];
+  wishlist?: string[];
+  compareIds?: string[];
+  onToggleWishlist?: (product: Product) => void;
+  onToggleCompare?: (productId: string) => void;
+  onPageChange: (page: 1 | 2) => void;
+  onExploreCategory: (categoryId: CategoryId, productId?: string) => void;
+}
+
+export function EditorialColumnsGrid({
+  page,
+  catalogProducts = PRODUCTS,
+  wishlist = [],
+  compareIds = [],
+  onToggleWishlist,
+  onToggleCompare,
+  onPageChange,
+  onExploreCategory,
+}: EditorialColumnsGridProps) {
+  const [hoveredId, setHoveredId] = useState<CategoryId | null>(null);
+  const wheelLockRef = useRef(0);
+
+  const visibleCategories = CATEGORIES.filter((cat) => cat.page === page);
+
+  const handleWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
+    const dominantDelta =
+      Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(dominantDelta) < 24) return;
+
+    const now = Date.now();
+    if (now - wheelLockRef.current < 520) return;
+
+    // En pantallas compactas donde las tarjetas apiladas generan scroll vertical,
+    // permitir bajar/subir hasta los bordes antes de cambiar de sección.
+    const docEl = document.documentElement;
+    const hasVerticalOverflow = docEl.scrollHeight > window.innerHeight + 24;
+    if (hasVerticalOverflow) {
+      const atBottom =
+        window.scrollY + window.innerHeight >= docEl.scrollHeight - 24;
+      const atTop = window.scrollY <= 24;
+      if (dominantDelta > 0 && !atBottom) return;
+      if (dominantDelta < 0 && !atTop) return;
+    }
+
+    if (dominantDelta > 0 && page === 1) {
+      wheelLockRef.current = now;
+      haptics.tick();
+      onPageChange(2);
+      if (hasVerticalOverflow) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } else if (dominantDelta < 0 && page === 2) {
+      wheelLockRef.current = now;
+      haptics.tick();
+      onPageChange(1);
+    }
+  };
+
+  return (
+    <div onWheel={handleWheel} className="relative flex-1 flex flex-col">
+      <div className="relative flex-1 min-h-[calc(100vh-156px)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#1C1917]/[0.08]">
+        {visibleCategories.map((cat) => {
+          const isHovered = hoveredId === cat.id;
+          const categoryItems = catalogProducts.filter(
+            (p) => p.categoryId === cat.id
+          );
+          const heroProduct =
+            categoryItems.find((p) => p.image === cat.heroImage) ??
+            categoryItems[0];
+          const isSaved = heroProduct ? wishlist.includes(heroProduct.id) : false;
+          const isCompared = heroProduct
+            ? compareIds.includes(heroProduct.id)
+            : false;
+
+          return (
+            <article
+              key={cat.id}
+              data-active={isHovered ? 'true' : 'false'}
+              onMouseEnter={() => {
+                setHoveredId(cat.id);
+                prefetchProductImage(heroProduct?.image ?? cat.heroImage);
+              }}
+              onMouseLeave={() => setHoveredId(null)}
+              onFocusCapture={() => {
+                setHoveredId(cat.id);
+                prefetchProductImage(heroProduct?.image ?? cat.heroImage);
+              }}
+              onBlurCapture={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) {
+                  setHoveredId(null);
+                }
+              }}
+              style={{
+                backgroundColor: isHovered ? cat.bgColor : '#F5F1E8',
+              }}
+              className="editorial-column relative flex flex-col justify-between p-6 sm:p-8 min-h-[380px] lg:min-h-[calc(100vh-156px)] transition-colors duration-300 ease-out motion-reduce:transition-none overflow-hidden group select-none"
+            >
+              {/* Cabecera superior de columna: Watermark + máx 2 micro-acciones hermanas en z-10 (sin anidamiento) */}
+              <div className="relative z-10 flex items-start justify-between gap-2">
+                <div
+                  className={`pointer-events-none select-none font-extrabold text-[4.5rem] leading-none tracking-tighter uppercase transition-opacity duration-300 motion-reduce:transition-none ${
+                    isHovered ? 'opacity-[0.08] text-white' : 'opacity-0'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {cat.watermarkWord}
+                </div>
+
+                {heroProduct && (onToggleWishlist || onToggleCompare) && (
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {onToggleWishlist && (
+                      <ActionButton
+                        variant="ghost"
+                        size="icon"
+                        surface={isHovered ? 'dark' : 'light'}
+                        onClick={() => {
+                          haptics.tick();
+                          onToggleWishlist(heroProduct);
+                        }}
+                        aria-pressed={isSaved}
+                        aria-label={`Guardar ${heroProduct.shortLabel} en Favoritos`}
+                        title="Guardar en Favoritos"
+                        className={
+                          isSaved
+                            ? isHovered
+                              ? 'bg-white/20 text-[#FCA5A5]'
+                              : 'bg-[#1C1917]/10 text-[#9E1B32]'
+                            : ''
+                        }
+                      >
+                        <Heart
+                          className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </ActionButton>
+                    )}
+
+                    {onToggleCompare && (
+                      <ActionButton
+                        variant="ghost"
+                        size="icon"
+                        surface={isHovered ? 'dark' : 'light'}
+                        onClick={() => {
+                          haptics.tick();
+                          onToggleCompare(heroProduct.id);
+                        }}
+                        aria-pressed={isCompared}
+                        aria-label={`Comparar ${heroProduct.shortLabel}`}
+                        title={isCompared ? 'Quitar de comparación' : '± Comparar'}
+                        className={
+                          isCompared
+                            ? isHovered
+                              ? 'bg-white text-[#1C1917]'
+                              : 'bg-[#1C1917] text-[#F5F1E8]'
+                            : ''
+                        }
+                      >
+                        <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+                      </ActionButton>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Tarjeta flotante cuadrada con vista previa difuminada en reposo y nitidez total en hover/focus */}
+              <div className="my-auto flex items-center justify-center py-4 pointer-events-none">
+                <m.div
+                  layoutId={heroProduct ? `product-card-${heroProduct.id}` : undefined}
+                  transition={{ type: 'spring', stiffness: 320, damping: 30, mass: 0.8 }}
+                  className={`editorial-preview-card relative w-48 h-48 sm:w-56 sm:h-56 rounded-2xl overflow-hidden border bg-white/80 pointer-events-none ${
+                    isHovered
+                      ? 'shadow-2xl border-white/25'
+                      : 'shadow-md border-[#1C1917]/10'
+                  }`}
+                >
+                  <ResilientImage
+                    src={cat.heroImage}
+                    alt={cat.name}
+                    fallbackTitle={cat.name}
+                    className="w-full h-full object-cover"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className={`absolute inset-0 bg-[#F5F1E8]/35 transition-opacity duration-300 motion-reduce:transition-none ${
+                      isHovered ? 'opacity-0' : 'opacity-100'
+                    }`}
+                  />
+                </m.div>
+              </div>
+
+              {/* Bloque inferior: Número, Título, Subtítulo, Descuento y Explorar (stretched link real) */}
+              <div className="space-y-4 pt-4">
+                <div className="relative z-10 pointer-events-none flex items-center justify-between gap-2">
+                  <span
+                    className={`font-mono text-xs font-semibold tabular-nums transition-colors duration-200 motion-reduce:transition-none ${
+                      isHovered ? 'text-white/85' : 'text-[#57534E]'
+                    }`}
+                  >
+                    {cat.number}
+                  </span>
+
+                  <span
+                    className={`text-[11px] font-bold tracking-wide px-2.5 py-0.5 rounded-full tabular-nums transition-colors duration-200 motion-reduce:transition-none ${
+                      isHovered
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[#9E1B32]/10 text-[#9E1B32]'
+                    }`}
+                  >
+                    -{cat.maxDiscountPercent}% HOY
+                  </span>
+                </div>
+
+                <div className="relative z-10 pointer-events-none space-y-1">
+                  <h2
+                    className={`text-2xl sm:text-[1.75rem] font-semibold tracking-tight leading-tight transition-colors duration-200 motion-reduce:transition-none ${
+                      isHovered ? 'text-white' : 'text-[#1C1917]'
+                    }`}
+                  >
+                    {cat.name}
+                  </h2>
+                  <p
+                    className={`text-xs sm:text-sm transition-colors duration-200 motion-reduce:transition-none ${
+                      isHovered ? 'text-white/85' : 'text-[#57534E]'
+                    }`}
+                  >
+                    {cat.subtitle}
+                  </p>
+                </div>
+
+                <div className="pt-1 flex items-center justify-between gap-2">
+                  <ActionButton
+                    variant="secondary"
+                    surface={isHovered ? 'dark' : 'light'}
+                    size="md"
+                    onClick={() => {
+                      haptics.tap();
+                      onExploreCategory(cat.id, heroProduct?.id);
+                    }}
+                    aria-label={`Explorar ${cat.number} ${cat.name}: ${cat.subtitle}`}
+                    className={`static after:content-[''] after:absolute after:inset-0 after:z-0 ${
+                      isHovered
+                        ? 'bg-white text-[#1A1816] border-white hover:bg-[#F5F1E8] hover:border-[#F5F1E8]'
+                        : ''
+                    }`}
+                  >
+                    <span>Explorar</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </ActionButton>
+
+                  {categoryItems.length > 3 && (
+                    <span
+                      className={`relative z-10 pointer-events-none font-mono text-[10px] tabular-nums ${
+                        isHovered ? 'text-white/85' : 'text-[#57534E]'
+                      }`}
+                    >
+                      {categoryItems.length} piezas
+                    </span>
+                  )}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+
+        {/* Paginador minimalista 01 / 02 con área táctil 44x44px y gap-2 */}
+        <div className="fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2 bg-[#F5F1E8]/92 backdrop-blur-sm border border-[#1C1917]/12 rounded-full p-1.5 shadow-md">
+          <ActionButton
+            variant={page === 1 ? 'primary' : 'ghost'}
+            size="icon"
+            onClick={() => onPageChange(1)}
+            aria-label="Página 1 (Colecciones 01 a 04)"
+            title="Página 01"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          </ActionButton>
+
+          <ActionButton
+            variant="ghost"
+            size="icon"
+            onClick={() => onPageChange(page === 1 ? 2 : 1)}
+            className="font-mono text-[11px] font-semibold text-[#1A1816] flex-col gap-0 hover:no-underline rounded-full"
+            title="Alternar página 01 / 02"
+            aria-label="Alternar página 01 o 02"
+          >
+            <span>{page === 1 ? '01' : '02'}</span>
+            <span className="text-[#57534E] text-[9px] leading-none mt-0.5">
+              /02
+            </span>
+          </ActionButton>
+
+          <ActionButton
+            variant={page === 2 ? 'primary' : 'ghost'}
+            size="icon"
+            onClick={() => onPageChange(2)}
+            aria-label="Página 2 (Colecciones 05 a 08)"
+            title="Página 02"
+            className="rounded-full"
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+          </ActionButton>
+        </div>
+      </div>
+
+      {/* Pie editorial 1px para cambiar de colecciones de forma intencional (sin secuestrar scroll) */}
+      <div className="border-t border-[#1C1917]/[0.08] bg-[#F5F1E8] px-5 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <p className="font-mono text-[11px] text-[#57534E] tabular-nums">
+          {page === 1
+            ? 'Mostrando colecciones 01–04 de 08'
+            : 'Mostrando colecciones 05–08 de 08'}
+        </p>
+
+        <ActionButton
+          variant="secondary"
+          size="sm"
+          onClick={() => onPageChange(page === 1 ? 2 : 1)}
+          aria-label={
+            page === 1
+              ? 'Ver colecciones 05 a 08'
+              : 'Volver a colecciones 01 a 04'
+          }
+        >
+          {page === 1 ? (
+            <>
+              <span>Ver colecciones 05–08</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Volver a colecciones 01–04</span>
+            </>
+          )}
+        </ActionButton>
+      </div>
+    </div>
+  );
+}

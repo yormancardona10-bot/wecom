@@ -1,0 +1,1020 @@
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Box,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Heart,
+  Layers,
+  Lock,
+  MessageSquare,
+  Minus,
+  Moon,
+  Plus,
+  ScanFace,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  Sun,
+  Truck,
+  X,
+} from 'lucide-react';
+import { m } from 'motion/react';
+import { CATEGORIES, formatCOP, PRODUCTS } from '../data/catalog';
+import { getOfficialStoreForProduct } from '../data/officialStores';
+import type { CategoryId, PriceLockToken, Product } from '../types/store';
+import { trackEvent } from '../utils/analytics';
+import { formatEditorialTitle } from '../utils/catalogFormatters';
+import { haptics } from '../utils/haptics';
+import { formatRemainingCountdown, isPriceLockValid } from '../utils/negotiation';
+import { recordProductInteraction } from '../utils/recommender';
+import { OpticalLoupe } from './OpticalLoupe';
+import { ProductReviewsSection } from './ProductReviewsSection';
+import { ResilientImage } from './ResilientImage';
+import { ActionButton } from './ui/ActionButton';
+import { pushEditorialToast } from './ui/EditorialToast';
+
+const ProductStage3D = lazy(() => import('./ProductStage3D'));
+const TryOnModal = lazy(() => import('./TryOnModal'));
+const NegotiationDrawer = lazy(() =>
+  import('./NegotiationDrawer').then((mod) => ({
+    default: mod.NegotiationDrawer,
+  }))
+);
+
+interface CategoryImmersionViewProps {
+  categoryId: CategoryId;
+  initialProductId?: string;
+  catalogProducts?: Product[];
+  wishlist: string[];
+  compareIds?: string[];
+  getRemainingStock: (productId: string, variantId: string) => number;
+  getActivePriceLock?: (
+    productId: string,
+    variantId: string
+  ) => PriceLockToken | null;
+  onLockPrice?: (token: PriceLockToken) => void;
+  onToggleCompare?: (productId: string) => void;
+  onOpenBundleBuilder?: (productId: string) => void;
+  onBack: () => void;
+  onAddToCart: (productId: string, variantId: string, quantity: number) => void;
+  onToggleWishlist: (product: Product) => void;
+  onOpenCart: () => void;
+}
+
+const ANGLE_FRAMES = [
+  { id: 'front', label: 'Vista frontal', imgClass: 'object-center scale-100' },
+  { id: 'detail', label: 'Detalle macro', imgClass: 'object-center scale-125' },
+  { id: 'profile', label: 'Perfil editorial', imgClass: 'object-top scale-110 -rotate-2' },
+];
+
+const SELECTOR_PAGE_SIZE = 5;
+
+export function CategoryImmersionView({
+  categoryId,
+  initialProductId,
+  catalogProducts = PRODUCTS,
+  wishlist,
+  compareIds = [],
+  getRemainingStock,
+  getActivePriceLock,
+  onLockPrice,
+  onToggleCompare,
+  onOpenBundleBuilder,
+  onBack,
+  onAddToCart,
+  onToggleWishlist,
+  onOpenCart,
+}: CategoryImmersionViewProps) {
+  const category =
+    CATEGORIES.find((c) => c.id === categoryId) ?? CATEGORIES[0];
+  const categoryProducts = useMemo(
+    () => catalogProducts.filter((p) => p.categoryId === category.id),
+    [catalogProducts, category.id]
+  );
+
+  const [selectedProductId, setSelectedProductId] = useState<string>(() => {
+    if (
+      initialProductId &&
+      categoryProducts.some((p) => p.id === initialProductId)
+    ) {
+      return initialProductId;
+    }
+    return categoryProducts[2]?.id ?? categoryProducts[0]?.id ?? '';
+  });
+
+  const activeProduct =
+    categoryProducts.find((p) => p.id === selectedProductId) ??
+    categoryProducts[0];
+
+  const [selectedVariantId, setSelectedVariantId] = useState<string>('');
+  const [quantity, setQuantity] = useState(1);
+  const [angleIndex, setAngleIndex] = useState(0);
+  const [stageMode, setStageMode] = useState<'photos' | '3d'>('photos');
+  const [lightingMode, setLightingMode] = useState<'day' | 'night'>('day');
+  const [loupeActive, setLoupeActive] = useState(false);
+  const [isTryOnOpen, setIsTryOnOpen] = useState(false);
+  const [isNegotiationOpen, setIsNegotiationOpen] = useState(false);
+  const [activeInfoTab, setActiveInfoTab] = useState<
+    'specs' | 'reviews' | 'bundle'
+  >('specs');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [selectorPage, setSelectorPage] = useState(0);
+
+  useEffect(() => {
+    if (
+      initialProductId &&
+      categoryProducts.some((p) => p.id === initialProductId)
+    ) {
+      setSelectedProductId(initialProductId);
+    }
+  }, [initialProductId, categoryId, categoryProducts]);
+
+  useEffect(() => {
+    const idx = categoryProducts.findIndex((p) => p.id === activeProduct?.id);
+    if (idx >= 0) {
+      setSelectorPage(Math.floor(idx / SELECTOR_PAGE_SIZE));
+    }
+  }, [activeProduct?.id, categoryProducts.length]);
+
+  useEffect(() => {
+    if (!activeProduct) return;
+    const available =
+      activeProduct.variants.find(
+        (v) => getRemainingStock(activeProduct.id, v.id) > 0
+      ) ?? activeProduct.variants[0];
+    setSelectedVariantId(available?.id ?? '');
+    setQuantity(1);
+    setAngleIndex(0);
+    setLoupeActive(false);
+    setLightingMode(activeProduct.lightingPreset === 'night' ? 'night' : 'day');
+    setIsTryOnOpen(false);
+    setIsNegotiationOpen(false);
+    setActiveInfoTab('specs');
+
+    trackEvent({
+      type: 'view_product',
+      productId: activeProduct.id,
+      category: activeProduct.categoryId,
+      amountCop: activeProduct.price,
+    });
+
+    const openedAt = performance.now();
+    return () => {
+      const dwellMs = Math.max(500, Math.round(performance.now() - openedAt));
+      recordProductInteraction(activeProduct, dwellMs);
+    };
+  }, [activeProduct?.id]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Cierre limpio con Escape en la ficha cuando no hay sub-modales abiertos
+  useEffect(() => {
+    if (isTryOnOpen || isNegotiationOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onBack();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isTryOnOpen, isNegotiationOpen, onBack]);
+
+  if (!activeProduct) return null;
+
+  const activeVariant =
+    activeProduct.variants.find((v) => v.id === selectedVariantId) ??
+    activeProduct.variants[0];
+
+  const remaining = activeVariant
+    ? getRemainingStock(activeProduct.id, activeVariant.id)
+    : 0;
+  const clampedQty = Math.min(Math.max(1, quantity), Math.max(1, remaining));
+  const listUnitPrice = activeProduct.price + (activeVariant?.priceDelta ?? 0);
+  const activeLock =
+    activeVariant && getActivePriceLock
+      ? getActivePriceLock(activeProduct.id, activeVariant.id)
+      : null;
+  const validLock = isPriceLockValid(activeLock, nowMs) ? activeLock : null;
+  const unitPrice = validLock ? validLock.lockedUnitPriceCop : listUnitPrice;
+  const unitOriginal =
+    activeProduct.originalPrice + (activeVariant?.priceDelta ?? 0);
+  const dynamicTotal = unitPrice * clampedQty;
+
+  const variantIdx = activeProduct.variants.findIndex(
+    (v) => v.id === activeVariant?.id
+  );
+  const sizeScaleClass =
+    variantIdx === 1
+      ? 'scale-[1.03]'
+      : variantIdx >= 2
+        ? 'scale-[1.06]'
+        : 'scale-100';
+
+  const isWishlisted = wishlist.includes(activeProduct.id);
+  const isCompared = compareIds.includes(activeProduct.id);
+  const officialStore = getOfficialStoreForProduct(activeProduct);
+  const { cleanTitle, internalRef } = formatEditorialTitle(activeProduct.name);
+  const supportsTryOn =
+    (activeProduct.categoryId === 'optics-film' &&
+      !activeProduct.id.includes('estuche')) ||
+    activeProduct.id.startsWith('tech-studio-anc');
+
+  const selectorTotalPages = Math.max(
+    1,
+    Math.ceil(categoryProducts.length / SELECTOR_PAGE_SIZE)
+  );
+  const safeSelectorPage = Math.min(selectorPage, selectorTotalPages - 1);
+  const visibleCategoryProducts = categoryProducts.slice(
+    safeSelectorPage * SELECTOR_PAGE_SIZE,
+    safeSelectorPage * SELECTOR_PAGE_SIZE + SELECTOR_PAGE_SIZE
+  );
+
+  const handleDropInBasket = () => {
+    if (!activeVariant || remaining <= 0) return;
+    haptics.success();
+    onAddToCart(activeProduct.id, activeVariant.id, clampedQty);
+    trackEvent({
+      type: 'add_to_cart',
+      productId: activeProduct.id,
+      category: activeProduct.categoryId,
+      amountCop: unitPrice * clampedQty,
+    });
+    pushEditorialToast({
+      title: '¡Agregado a Tu Selección!',
+      description: `${clampedQty}× ${activeProduct.shortLabel} (${activeVariant.label})`,
+      tone: 'success',
+      actionLabel: 'Ver bolsa',
+      onAction: onOpenCart,
+    });
+  };
+
+  return (
+    <section
+      style={{ backgroundColor: category.bgColor }}
+      className="relative min-h-[calc(100vh-88px)] text-white px-5 sm:px-10 lg:px-14 pt-5 pb-24 md:py-8 flex flex-col justify-between overflow-x-clip transition-colors duration-500"
+    >
+      {/* Filtro ambiental sutil cuando el modo de luz está en NOCHE */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${
+          lightingMode === 'night'
+            ? 'bg-[radial-gradient(circle_at_50%_45%,rgba(0,0,0,0.08)_0%,rgba(0,0,0,0.46)_100%)] opacity-100'
+            : 'opacity-0'
+        }`}
+      />
+
+      {/* Marca de agua gigante de fondo */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute inset-x-0 top-12 text-center font-extrabold text-[15vw] lg:text-[13rem] leading-none tracking-tight text-white/[0.08] uppercase whitespace-nowrap overflow-hidden"
+      >
+        {category.watermarkWord}
+      </div>
+
+      {/* ZONA 1: Cabecera de Utilidades (Favoritos, ± Comparar, Cerrar Esc) */}
+      <div className="relative z-10 flex items-center justify-between gap-3">
+        <ActionButton
+          variant="ghost"
+          surface="dark"
+          size="sm"
+          onClick={onBack}
+          aria-label="Volver a WECOM"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">Volver a WECOM</span>
+          <span className="sm:hidden">Volver</span>
+        </ActionButton>
+
+        <div className="hidden md:flex items-center gap-2.5 text-xs text-white/80">
+          <span className="font-mono">{category.number}</span>
+          <span aria-hidden="true">/</span>
+          <span className="font-semibold text-white">{category.name}</span>
+          {categoryProducts.length > 3 && (
+            <span className="font-mono text-[10px] text-white/75 tabular-nums">
+              · {categoryProducts.length} piezas
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <ActionButton
+            variant="ghost"
+            surface="dark"
+            size="icon"
+            onClick={() => onToggleWishlist(activeProduct)}
+            aria-label={
+              isWishlisted ? 'Quitar de Favoritos' : 'Guardar en Favoritos'
+            }
+            aria-pressed={isWishlisted}
+            title={isWishlisted ? 'En tus Favoritos' : 'Guardar en Favoritos'}
+          >
+            <Heart
+              className={`w-4 h-4 ${
+                isWishlisted ? 'fill-[#FB7185] text-[#FB7185]' : 'text-white'
+              }`}
+              aria-hidden="true"
+            />
+          </ActionButton>
+
+          {onToggleCompare && (
+            <ActionButton
+              variant="ghost"
+              surface="dark"
+              size="icon"
+              onClick={() => {
+                haptics.tick();
+                onToggleCompare(activeProduct.id);
+              }}
+              aria-pressed={isCompared}
+              aria-label={
+                isCompared
+                  ? 'Quitar de comparación'
+                  : `Comparar ${activeProduct.shortLabel}`
+              }
+              title={isCompared ? 'En tabla comparadora' : '± Comparar'}
+              className={isCompared ? 'bg-white text-[#1C1917] border-white' : ''}
+            >
+              <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+            </ActionButton>
+          )}
+
+          <ActionButton
+            variant="ghost"
+            surface="dark"
+            size="icon"
+            onClick={onBack}
+            aria-label="Cerrar ficha (Esc)"
+            title="Cerrar ficha (Esc)"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </ActionButton>
+        </div>
+      </div>
+
+      {/* Contenido Principal de 3 Columnas */}
+      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center my-auto py-6 sm:py-8">
+        {/* Columna Izquierda: Info Técnica + Precio + Urgencia */}
+        <div className="lg:col-span-4 space-y-4 sm:space-y-5 order-2 lg:order-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-mono text-xs font-semibold text-white/75">
+              {activeProduct.code}
+            </span>
+            <span className="font-mono text-[11px] font-bold text-[#FDBA74] inline-flex items-center gap-1">
+              <Flame className="w-3 h-3" aria-hidden="true" />
+              {remaining > 0
+                ? `¡Solo quedan ${remaining} unidades!`
+                : 'Variante agotada'}
+            </span>
+          </div>
+
+          <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight leading-[1.12] text-white">
+            {cleanTitle}
+          </h1>
+
+          <div className="flex flex-wrap items-baseline gap-3 tabular-nums">
+            <span className="text-3xl font-bold text-white">
+              {formatCOP(unitPrice)}
+            </span>
+            <span className="text-sm text-white/55 line-through">
+              {formatCOP(validLock ? listUnitPrice : unitOriginal)}
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#C84B28] text-white text-xs font-bold">
+              {validLock
+                ? `Precio protegido -${validLock.discountPct}%`
+                : `-${activeProduct.discountPercent}% HOY`}
+            </span>
+          </div>
+
+          {/* Píldora compacta de confianza */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-white/95 bg-white/10 border border-white/15 rounded-xl px-3 py-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#86EFAC] shrink-0" aria-hidden="true" />
+            <span>
+              <strong>{officialStore.name}</strong> · Tienda Oficial ·{' '}
+              <span className="inline-flex items-center gap-1">
+                <Truck className="w-3 h-3 inline" aria-hidden="true" />
+                Envío {officialStore.dispatchSla}
+              </span>{' '}
+              · Garantía WECOM
+            </span>
+          </div>
+
+          {validLock && (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#1E3528] border border-white/20 text-[11px] text-[#A7F3D0]">
+              <Lock className="w-3 h-3" aria-hidden="true" />
+              <span>
+                Precio protegido · expira en{' '}
+                {formatRemainingCountdown(validLock.expiresAt, nowMs)}
+              </span>
+            </div>
+          )}
+
+          <p className="text-sm leading-relaxed text-white/85 max-w-[44ch] line-clamp-3">
+            {activeProduct.description}
+          </p>
+
+          {/* Divulgación Progresiva: 3 pestañas editoriales 1px (1 activa a la vez) */}
+          <div className="pt-2 border-t border-white/15 space-y-3">
+            <div
+              role="tablist"
+              aria-label="Detalles del producto"
+              className="grid grid-cols-3 border border-white/20 rounded-xl overflow-hidden bg-black/20 divide-x divide-white/15"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeInfoTab === 'specs'}
+                onClick={() => {
+                  haptics.tick();
+                  setActiveInfoTab('specs');
+                }}
+                className={`min-h-[38px] px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer truncate ${
+                  activeInfoTab === 'specs'
+                    ? 'bg-[#F5F1E8] text-[#1A1816]'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                Especificaciones
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeInfoTab === 'reviews'}
+                onClick={() => {
+                  haptics.tick();
+                  setActiveInfoTab('reviews');
+                }}
+                className={`min-h-[38px] px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer truncate ${
+                  activeInfoTab === 'reviews'
+                    ? 'bg-[#F5F1E8] text-[#1A1816]'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                Reseñas y Preguntas
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeInfoTab === 'bundle'}
+                onClick={() => {
+                  haptics.tick();
+                  setActiveInfoTab('bundle');
+                }}
+                className={`min-h-[38px] px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer truncate ${
+                  activeInfoTab === 'bundle'
+                    ? 'bg-[#F5F1E8] text-[#1A1816]'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                Armar Set (-12%)
+              </button>
+            </div>
+
+            {activeInfoTab === 'specs' && (
+              <div role="tabpanel" className="pt-1">
+                <ul className="space-y-1.5 text-xs text-white/80">
+                  {activeProduct.specs.map((spec) => (
+                    <li key={spec} className="flex items-start gap-2">
+                      <span aria-hidden="true">—</span>
+                      <span>{spec}</span>
+                    </li>
+                  ))}
+                  {internalRef && (
+                    <li className="flex items-start gap-2 font-mono text-[11px] text-white/65">
+                      <span aria-hidden="true">—</span>
+                      <span>Ref. técnica bodega: {internalRef}</span>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
+
+            {activeInfoTab === 'reviews' && (
+              <div role="tabpanel">
+                <ProductReviewsSection
+                  product={activeProduct}
+                  onOpenQuestion={() => {
+                    haptics.tap();
+                    setIsNegotiationOpen(true);
+                  }}
+                />
+              </div>
+            )}
+
+            {activeInfoTab === 'bundle' && (
+              <div
+                role="tabpanel"
+                className="p-3.5 rounded-xl bg-black/20 border border-white/15 space-y-2.5"
+              >
+                <p className="text-xs font-semibold text-white">
+                  Combina 2 o 3 piezas de distintas colecciones y ahorra 12% extra
+                </p>
+                <p className="text-[11px] text-white/80 leading-relaxed">
+                  Preseleccionamos <strong>{activeProduct.shortLabel}</strong> para que armes tu set curado con envío protegido.
+                </p>
+                {onOpenBundleBuilder && (
+                  <ActionButton
+                    variant="secondary"
+                    surface="dark"
+                    size="sm"
+                    onClick={() => {
+                      haptics.tap();
+                      onOpenBundleBuilder(activeProduct.id);
+                    }}
+                  >
+                    <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Abrir Armador de Set (-12%)</span>
+                  </ActionButton>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ZONA 2: Visor + Barra de Inspección Contextual (Progressive Disclosure) */}
+        <div className="lg:col-span-5 flex flex-col items-center justify-center order-1 lg:order-2 gap-4">
+          {stageMode === '3d' ? (
+            <Suspense
+              fallback={
+                <div
+                  className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[376px] lg:h-[376px] rounded-3xl overflow-hidden bg-white/10 border border-white/20 shadow-2xl ${sizeScaleClass}`}
+                >
+                  <ResilientImage
+                    src={activeProduct.image}
+                    alt={activeProduct.imageAlt}
+                    fallbackTitle={activeProduct.name}
+                    className="w-full h-full object-cover opacity-80"
+                  />
+                  <div className="absolute inset-x-0 bottom-3 flex justify-center">
+                    <span className="font-mono text-[10px] uppercase tracking-wider px-3 py-1 rounded-full bg-black/55 text-white border border-white/20">
+                      Cargando visor 3D...
+                    </span>
+                  </div>
+                </div>
+              }
+            >
+              <ProductStage3D
+                product={activeProduct}
+                activeVariant={activeVariant}
+                lightingMode={lightingMode}
+                sizeScaleClass={sizeScaleClass}
+              />
+            </Suspense>
+          ) : (
+            <m.div
+              layoutId={`product-card-${activeProduct.id}`}
+              transition={{ type: 'spring', stiffness: 320, damping: 30, mass: 0.8 }}
+              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[360px] lg:h-[360px] rounded-3xl overflow-hidden bg-white/10 border border-white/20 shadow-2xl transition-transform duration-300 ${sizeScaleClass}`}
+            >
+              <OpticalLoupe
+                src={activeProduct.image}
+                active={stageMode === 'photos' && loupeActive}
+                nightMode={lightingMode === 'night'}
+              >
+                <ResilientImage
+                  src={activeProduct.image}
+                  alt={activeProduct.imageAlt}
+                  fallbackTitle={activeProduct.name}
+                  className={`w-full h-full object-cover transition-all duration-300 ${
+                    ANGLE_FRAMES[angleIndex]?.imgClass ?? 'object-center'
+                  } ${lightingMode === 'night' ? 'brightness-[0.82] contrast-[1.08]' : ''}`}
+                />
+              </OpticalLoupe>
+            </m.div>
+          )}
+
+          {/* Segmented Control (Fotos | Vista 3D / 360°) + Utilidades Ghost Suaves */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <div
+              role="group"
+              aria-label="Modo de visualización"
+              className="inline-flex items-center rounded-md bg-black/20 backdrop-blur-md p-1 gap-1"
+            >
+              <ActionButton
+                variant="ghost"
+                surface="dark"
+                size="sm"
+                aria-pressed={stageMode === 'photos'}
+                onClick={() => {
+                  haptics.tick();
+                  setStageMode('photos');
+                }}
+                className={`hover:no-underline ${
+                  stageMode === 'photos'
+                    ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816]'
+                    : 'text-white/80 hover:text-white'
+                }`}
+              >
+                <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Fotos</span>
+              </ActionButton>
+
+              <ActionButton
+                variant="ghost"
+                surface="dark"
+                size="sm"
+                aria-pressed={stageMode === '3d'}
+                onClick={() => {
+                  haptics.tap();
+                  setLoupeActive(false);
+                  setStageMode('3d');
+                }}
+                className={`hover:no-underline ${
+                  stageMode === '3d'
+                    ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816]'
+                    : 'text-white/80 hover:text-white'
+                }`}
+              >
+                <Box className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Vista 3D / 360°</span>
+              </ActionButton>
+            </div>
+
+            {/* Progressive Disclosure: Lupa 2.2x SOLO en Fotos */}
+            {stageMode === 'photos' && (
+              <ActionButton
+                variant="ghost"
+                surface="dark"
+                size="sm"
+                aria-pressed={loupeActive}
+                onClick={() => {
+                  haptics.tick();
+                  setLoupeActive((prev) => !prev);
+                }}
+                className={
+                  loupeActive
+                    ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816] hover:no-underline'
+                    : ''
+                }
+              >
+                <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Lupa 2.2×</span>
+              </ActionButton>
+            )}
+
+            {/* Progressive Disclosure: Luz Día/Noche SOLO en Vista 3D / 360° */}
+            {stageMode === '3d' && (
+              <ActionButton
+                variant="ghost"
+                surface="dark"
+                size="sm"
+                onClick={() => {
+                  haptics.tick();
+                  setLightingMode((mode) => (mode === 'day' ? 'night' : 'day'));
+                }}
+                aria-label="Alternar iluminación Día o Noche"
+              >
+                {lightingMode === 'day' ? (
+                  <Sun className="w-3.5 h-3.5 text-[#FDBA74]" aria-hidden="true" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5 text-[#93C5FD]" aria-hidden="true" />
+                )}
+                <span>Luz: {lightingMode === 'day' ? 'Día' : 'Noche'}</span>
+              </ActionButton>
+            )}
+
+            {/* Progressive Disclosure: Probar en vivo SOLO en categorías compatibles */}
+            {supportsTryOn && (
+              <ActionButton
+                variant="ghost"
+                surface="dark"
+                size="sm"
+                onClick={() => {
+                  haptics.tap();
+                  setIsTryOnOpen(true);
+                  trackEvent({
+                    type: 'tryon_used',
+                    productId: activeProduct.id,
+                    category: activeProduct.categoryId,
+                  });
+                }}
+              >
+                <ScanFace className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Probar en vivo</span>
+              </ActionButton>
+            )}
+          </div>
+        </div>
+
+        {/* ZONA 3: Bloque de Decisión / Compra (Desktop + Ángulos + Cantidad) */}
+        <div className="lg:col-span-3 flex flex-col items-start lg:items-end gap-5 order-3">
+          {/* Miniaturas de ángulo (solo en modo FOTOS) */}
+          {stageMode === 'photos' && (
+            <div className="space-y-2 w-full lg:w-auto">
+              <p className="text-[11px] font-medium text-white/75 lg:text-right">
+                Ángulos del producto
+              </p>
+              <div className="flex items-center lg:justify-end gap-2">
+                {ANGLE_FRAMES.map((frame, idx) => (
+                  <m.button
+                    key={frame.id}
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => {
+                      haptics.tick();
+                      setAngleIndex(idx);
+                    }}
+                    aria-label={frame.label}
+                    className={`w-12 h-12 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                      angleIndex === idx
+                        ? 'border-white scale-105 shadow-lg'
+                        : 'border-white/20 opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    <ResilientImage
+                      src={activeProduct.image}
+                      alt={frame.label}
+                      fallbackTitle={frame.label}
+                      className={`w-full h-full object-cover ${frame.imgClass}`}
+                    />
+                  </m.button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Selector numérico de cantidad (targets >= 44x44px) */}
+          <div className="flex items-center gap-3 w-full lg:w-auto lg:justify-end">
+            <span className="text-xs text-white/75">Cantidad:</span>
+            <div className="inline-flex items-center rounded-full bg-white/10 border border-white/20 p-0.5 gap-1">
+              <ActionButton
+                variant="ghost"
+                surface="dark"
+                size="icon"
+                disabled={clampedQty <= 1 || remaining <= 0}
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                aria-label="Restar cantidad"
+                className="rounded-full hover:no-underline"
+              >
+                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+              </ActionButton>
+              <span className="w-7 text-center text-sm font-bold tabular-nums">
+                {remaining > 0 ? clampedQty : 0}
+              </span>
+              <ActionButton
+                variant="ghost"
+                surface="dark"
+                size="icon"
+                disabled={clampedQty >= remaining || remaining <= 0}
+                onClick={() => setQuantity((q) => Math.min(remaining, q + 1))}
+                aria-label="Aumentar cantidad"
+                className="rounded-full hover:no-underline"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              </ActionButton>
+            </div>
+          </div>
+
+          {/* Precio Total + Exactamente 2 botones juntos en Desktop (Primary + Secondary suave) */}
+          <div className="hidden md:block w-full lg:w-80 space-y-3 lg:text-right">
+            <div>
+              <p className="text-[11px] text-white/70">Total seleccionado</p>
+              <p className="text-2xl font-bold tabular-nums text-white">
+                {formatCOP(dynamicTotal)}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <ActionButton
+                variant="primary"
+                surface="dark"
+                size="md"
+                disabled={remaining <= 0}
+                onClick={handleDropInBasket}
+                className="flex-1"
+              >
+                <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {remaining <= 0 ? 'Sin stock' : 'Agregar a tu bolsa'}
+                </span>
+              </ActionButton>
+
+              <ActionButton
+                variant="secondary"
+                surface="dark"
+                size="md"
+                onClick={() => {
+                  haptics.tap();
+                  setIsNegotiationOpen(true);
+                }}
+              >
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{validLock ? 'Oferta activa' : 'Hacer oferta'}</span>
+              </ActionButton>
+            </div>
+
+            {onOpenBundleBuilder && (
+              <ActionButton
+                variant="ghost"
+                surface="dark"
+                size="sm"
+                fullWidth
+                onClick={() => {
+                  haptics.tick();
+                  onOpenBundleBuilder(activeProduct.id);
+                }}
+              >
+                <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Combinar en Set (-12%)</span>
+              </ActionButton>
+            )}
+          </div>
+
+          {/* En móvil: acceso discreto a Combinar en Set arriba de la barra sticky */}
+          {onOpenBundleBuilder && (
+            <div className="w-full md:hidden">
+              <ActionButton
+                variant="ghost"
+                surface="dark"
+                size="sm"
+                fullWidth
+                onClick={() => {
+                  haptics.tick();
+                  onOpenBundleBuilder(activeProduct.id);
+                }}
+              >
+                <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Combinar en Set (-12%)</span>
+              </ActionButton>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Controles Inferiores: Selector Paginado de Productos + Variantes */}
+      <div className="relative z-10 flex flex-col items-center gap-3 pt-2">
+        <div className="flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-full bg-black/20 backdrop-blur-md border border-white/15">
+          {selectorTotalPages > 1 && (
+            <ActionButton
+              variant="ghost"
+              surface="dark"
+              size="icon"
+              disabled={safeSelectorPage <= 0}
+              onClick={() => setSelectorPage((p) => Math.max(0, p - 1))}
+              aria-label="Productos anteriores de la categoría"
+              className="rounded-full hover:no-underline"
+            >
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            </ActionButton>
+          )}
+
+          {visibleCategoryProducts.map((prod) => {
+            const active = prod.id === activeProduct.id;
+            return (
+              <ActionButton
+                key={prod.id}
+                variant="pill-filter"
+                surface="dark"
+                active={active}
+                onClick={() => {
+                  haptics.tick();
+                  setSelectedProductId(prod.id);
+                }}
+                className={!active ? 'bg-transparent hover:bg-white/12' : ''}
+              >
+                {prod.shortLabel}
+              </ActionButton>
+            );
+          })}
+
+          {selectorTotalPages > 1 && (
+            <ActionButton
+              variant="ghost"
+              surface="dark"
+              size="icon"
+              disabled={safeSelectorPage >= selectorTotalPages - 1}
+              onClick={() =>
+                setSelectorPage((p) => Math.min(selectorTotalPages - 1, p + 1))
+              }
+              aria-label="Siguientes productos de la categoría"
+              className="rounded-full hover:no-underline"
+            >
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            </ActionButton>
+          )}
+        </div>
+
+        {/* Selector de variantes */}
+        <div className="flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-full bg-black/20 backdrop-blur-md border border-white/10">
+          {activeProduct.variants.map((variant) => {
+            const active = variant.id === activeVariant?.id;
+            const vStock = getRemainingStock(activeProduct.id, variant.id);
+            return (
+              <ActionButton
+                key={variant.id}
+                variant="pill-filter"
+                surface="dark"
+                active={active}
+                onClick={() => {
+                  haptics.tick();
+                  setSelectedVariantId(variant.id);
+                  setQuantity(1);
+                }}
+                className={!active ? 'bg-transparent hover:bg-white/12' : ''}
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full border border-white/40"
+                  style={{ backgroundColor: variant.colorHex }}
+                  aria-hidden="true"
+                />
+                <span>{variant.label}</span>
+                <span className="opacity-70 tabular-nums">({vStock})</span>
+              </ActionButton>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ZONA 3 MÓVIL: Barra Sticky en Zona del Pulgar con aire/padding cómodo */}
+      <div className="md:hidden sticky bottom-0 z-30 -mx-5 mt-5 px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] bg-[#F5F1E8]/95 backdrop-blur-sm border-t border-[#1A1816]/12 text-[#1A1816] shadow-[0_-8px_24px_rgba(28,25,23,0.12)]">
+        <div className="flex items-center gap-2.5">
+          <div className="pr-1 shrink-0 tabular-nums">
+            <p className="text-[10px] font-mono text-[#57534E]">Total</p>
+            <p className="text-sm font-bold text-[#1A1816]">
+              {formatCOP(dynamicTotal)}
+            </p>
+          </div>
+
+          <ActionButton
+            variant="primary"
+            surface="light"
+            size="md"
+            disabled={remaining <= 0}
+            onClick={handleDropInBasket}
+            className="flex-1"
+          >
+            <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{remaining <= 0 ? 'Sin stock' : 'Agregar a tu bolsa'}</span>
+          </ActionButton>
+
+          <ActionButton
+            variant="secondary"
+            surface="light"
+            size="md"
+            onClick={() => {
+              haptics.tap();
+              setIsNegotiationOpen(true);
+            }}
+          >
+            <span>{validLock ? 'Oferta' : 'Ofertar'}</span>
+          </ActionButton>
+        </div>
+      </div>
+
+      {/* Drawer de Negociación Escrow (Lazy-loaded) */}
+      {isNegotiationOpen && activeVariant && (
+        <Suspense fallback={null}>
+          <NegotiationDrawer
+            isOpen={isNegotiationOpen}
+            product={activeProduct}
+            variant={activeVariant}
+            unitPriceCop={listUnitPrice}
+            activeToken={validLock}
+            onLockPrice={(token) => onLockPrice?.(token)}
+            onAcceptAndAdd={(token) => {
+              onLockPrice?.(token);
+              setIsNegotiationOpen(false);
+              if (remaining > 0) {
+                onAddToCart(activeProduct.id, activeVariant.id, clampedQty);
+                pushEditorialToast({
+                  title: '¡Oferta bloqueada y agregada!',
+                  description: `${clampedQty}× ${activeProduct.shortLabel} · ${formatCOP(token.lockedUnitPriceCop)}`,
+                  tone: 'success',
+                  actionLabel: 'Ver bolsa',
+                  onAction: onOpenCart,
+                });
+              }
+            }}
+            onClose={() => setIsNegotiationOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Modal Probador Virtual 2.5D (Lazy-loaded) */}
+      {isTryOnOpen && (
+        <Suspense fallback={null}>
+          <TryOnModal
+            isOpen={isTryOnOpen}
+            product={activeProduct}
+            activeVariant={activeVariant}
+            remainingStock={remaining}
+            onSelectVariant={(variantId) => {
+              setSelectedVariantId(variantId);
+              setQuantity(1);
+            }}
+            onDropInBasket={handleDropInBasket}
+            onClose={() => setIsTryOnOpen(false)}
+          />
+        </Suspense>
+      )}
+    </section>
+  );
+}
