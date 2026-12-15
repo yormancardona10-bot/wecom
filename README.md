@@ -34,7 +34,7 @@ El repositorio incluye configuración lista para las 3 plataformas principales:
 1. **GitHub Pages (automático con GitHub Actions):**
    - Sube el proyecto a tu repositorio (`main` o `master`).
    - En GitHub ve a **Settings → Pages → Source** y selecciona **GitHub Actions**.
-   - El flujo `.github/workflows/deploy.yml` ejecuta pruebas, compila con la ruta base del repositorio y publica la URL de vista previa automáticamente.
+   - El flujo `.github/workflows/static.yml` ejecuta `npm ci`, pruebas, compila con la ruta base del repositorio y publica la URL de vista previa automáticamente.
 2. **Vercel (recomendado para enlace instantáneo):**
    - Importa el repositorio en Vercel (`vercel.json` ya configura SPA + cabeceras PWA).
 3. **Netlify:**
