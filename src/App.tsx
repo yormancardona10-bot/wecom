@@ -16,6 +16,7 @@ import type {
   QuickFilterType,
 } from './types/store';
 import { SmoothScrollProvider } from './components/SmoothScrollProvider';
+import { resolveSkuDeepLink } from './utils/promoAudioSynth';
 import { runViewTransition } from './utils/viewTransition';
 import { haptics } from './utils/haptics';
 import { toggleFavoriteInDb } from './utils/watchlist';
@@ -107,6 +108,11 @@ const OfficialStoresModal = lazy(() =>
     default: m.OfficialStoresModal,
   }))
 );
+const PromoStudioModal = lazy(() =>
+  import('./components/PromoStudioModal').then((m) => ({
+    default: m.PromoStudioModal,
+  }))
+);
 
 function EditorialViewFallback() {
   return (
@@ -166,6 +172,10 @@ export default function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [helpInitialTab, setHelpInitialTab] = useState<HelpConciergeTab>('faq');
+  const [promoTargetProduct, setPromoTargetProduct] = useState<Product | null>(
+    null
+  );
+  const [skuHandled, setSkuHandled] = useState(false);
 
   const dbFavorites = useLiveQuery(() => wecomDb.favorites.toArray(), [], []);
   const activeWishlistIds = useMemo(
@@ -235,6 +245,20 @@ export default function App() {
     }
   }, []);
 
+  // Deep-link automático por parámetro ?sku=<id> desde Flyers QR / Reels compartidos
+  useEffect(() => {
+    if (skuHandled || typeof window === 'undefined') return;
+    const matched = resolveSkuDeepLink(window.location.search, catalogProducts);
+    if (matched) {
+      setView({
+        kind: 'immersion',
+        categoryId: matched.categoryId,
+        productId: matched.id,
+      });
+      setSkuHandled(true);
+    }
+  }, [catalogProducts, skuHandled]);
+
   // Atajo global Ctrl+K / Cmd+K para abrir Command Palette
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -298,6 +322,7 @@ export default function App() {
             <SlimRail
               cartCount={store.totalItems}
               favoritesCount={activeWishlistIds.length}
+              points={gamify.points}
               activeView={
                 view.kind === 'dashboard'
                   ? 'dashboard'
@@ -369,6 +394,7 @@ export default function App() {
                       openCategoryImmersion(catId, prodId)
                     }
                     onOpenPublish={() => setIsPublishOpen(true)}
+                    onOpenPromoStudio={(prod) => setPromoTargetProduct(prod)}
                   />
                 </Suspense>
               ) : view.kind === 'immersion' ? (
@@ -387,6 +413,7 @@ export default function App() {
                       setBundleInitialProductId(prodId);
                       setIsBundleOpen(true);
                     }}
+                    onOpenPromoStudio={(prod) => setPromoTargetProduct(prod)}
                     onBack={() => setView({ kind: 'store' })}
                     onAddToCart={store.addToCart}
                     onToggleWishlist={handleToggleFavorite}
@@ -435,10 +462,6 @@ export default function App() {
                 <EditorialColumnsGrid
                   page={editorialPage}
                   catalogProducts={catalogProducts}
-                  wishlist={activeWishlistIds}
-                  compareIds={store.compareIds}
-                  onToggleWishlist={handleToggleFavorite}
-                  onToggleCompare={store.toggleCompare}
                   onPageChange={(nextPage) => {
                     if (nextPage === editorialPage) return;
                     haptics.tick();
@@ -672,7 +695,19 @@ export default function App() {
                     });
                     openCategoryImmersion(newProd.categoryId, newProd.id);
                   }}
+                  onOpenPromoStudio={(prod) => setPromoTargetProduct(prod)}
                   onClose={() => setIsPublishOpen(false)}
+                />
+              </Suspense>
+            )}
+
+            {/* Estudio Publicitario en 1 Clic (Reel MP4 8s + Flyer QR) */}
+            {promoTargetProduct && (
+              <Suspense fallback={null}>
+                <PromoStudioModal
+                  isOpen={Boolean(promoTargetProduct)}
+                  product={promoTargetProduct}
+                  onClose={() => setPromoTargetProduct(null)}
                 />
               </Suspense>
             )}

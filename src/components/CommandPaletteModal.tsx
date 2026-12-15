@@ -80,6 +80,8 @@ export function CommandPaletteModal({
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const workerRef = useRef<Worker | null>(null);
+  const previewObjectUrlRef = useRef<string | null>(null);
+  const searchSeqRef = useRef(0);
 
   useDialogA11y(isOpen, onClose, inputRef);
 
@@ -93,8 +95,24 @@ export function CommandPaletteModal({
     return () => {
       workerRef.current?.terminate();
       workerRef.current = null;
+      if (previewObjectUrlRef.current?.startsWith('blob:')) {
+        URL.revokeObjectURL(previewObjectUrlRef.current);
+        previewObjectUrlRef.current = null;
+      }
     };
   }, []);
+
+  const clearVisualSearch = () => {
+    searchSeqRef.current += 1;
+    if (previewObjectUrlRef.current?.startsWith('blob:')) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+      previewObjectUrlRef.current = null;
+    }
+    setVisualMatches(null);
+    setVisualPreviewUrl(null);
+    setVisualError(null);
+    setVisualLoading(false);
+  };
 
   const runVisualSearchFile = (file: File) => {
     if (!file.type.startsWith('image/')) {
@@ -103,19 +121,19 @@ export function CommandPaletteModal({
     }
 
     haptics.tap();
+    const reqSeq = ++searchSeqRef.current;
     setVisualError(null);
     setVisualMatches(null);
     setVisualLoading(true);
     setVisualProgress(8);
     setVisualStage('Preparando imagen en Worker local...');
 
-    const previewReader = new FileReader();
-    previewReader.onload = () => {
-      if (typeof previewReader.result === 'string') {
-        setVisualPreviewUrl(previewReader.result);
-      }
-    };
-    previewReader.readAsDataURL(file);
+    if (previewObjectUrlRef.current?.startsWith('blob:')) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+    }
+    const previewUrl = URL.createObjectURL(file);
+    previewObjectUrlRef.current = previewUrl;
+    setVisualPreviewUrl(previewUrl);
 
     if (!workerRef.current) {
       workerRef.current = new Worker(
@@ -126,6 +144,7 @@ export function CommandPaletteModal({
 
     const worker = workerRef.current;
     worker.onmessage = (event: MessageEvent<VisualSearchResponse>) => {
+      if (searchSeqRef.current !== reqSeq) return;
       const msg = event.data;
       if (msg.type === 'PROGRESS') {
         setVisualProgress(msg.progress);
@@ -235,7 +254,7 @@ export function CommandPaletteModal({
       } else if (e.key === 'Enter') {
         if (inputValue.trim() && matchingProducts[activeIndex]) {
           const prod = matchingProducts[activeIndex];
-          onSelectSearch(inputValue.trim());
+          trackSearchLog(inputValue.trim(), 'text', matchingProducts.length);
           onSelectProduct(prod.categoryId, prod.id);
           onClose();
         } else if (inputValue.trim()) {
@@ -402,12 +421,7 @@ export function CommandPaletteModal({
                 <ActionButton
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setVisualMatches(null);
-                    setVisualPreviewUrl(null);
-                    setVisualError(null);
-                    setVisualLoading(false);
-                  }}
+                  onClick={clearVisualSearch}
                 >
                   Limpiar
                 </ActionButton>
@@ -493,7 +507,9 @@ export function CommandPaletteModal({
                       <button
                         type="button"
                         onClick={() => {
-                          if (inputValue.trim()) onSelectSearch(inputValue.trim());
+                          if (inputValue.trim()) {
+                            trackSearchLog(inputValue.trim(), 'text', matchingProducts.length);
+                          }
                           onSelectProduct(prod.categoryId, prod.id);
                           onClose();
                         }}

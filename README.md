@@ -8,8 +8,9 @@
   - Estudio 3D interactivo (`ProductStage3D`) con 3 ambientes de iluminación (`Estudio Día`, `Luz Cálida`, `Noche`), cámara (`Frente`, `3/4`, `Perfil`, `Auto-giro 360°`), zoom y pines técnicos `01–03`.
   - Probador Virtual 2.5D (`TryOnModal`) con `@mediapipe/tasks-vision` (478 puntos faciales, WebGPU/WASM con respaldo manual).
   - Búsqueda Visual por foto en Web Worker (`@huggingface/transformers` CLIP con respaldo cromático local).
-- **Ecosistema de Juegos & Recompensas:**
-  - Centro de Recompensas (`GamificationHubModal`) con rango del comprador, **Ruleta Veloza**, **Atrapa Cupones** (60 FPS), **Raspa y Gana** en `<canvas>`, **Racha 7 Días**, **Caja Misteriosa** y billetera **Mis Premios** conectada a *"Tu Selección"*.
+- **Ecosistema de Juegos & Recompensas 3D:**
+  - Centro de Recompensas (`GamificationHubModal`) con rango del comprador, **Gira & Gana 3D**, **Atrapa Cupones 3D** (físicas Rapier), **Raspa y Gana 3D**, **Racha 7 Días**, **Caja Misteriosa 3D** y billetera **Mis Premios** conectada a *"Tu Selección"* (con respaldo 2D accesible).
+- **Documentación Maestra:** Consulta `WECOM_VELOZA_MASTER.md` para la arquitectura completa por dentro y por fuera, contratos exactos, tipos y especificaciones técnicas.
 - **Marketplace, Escrow & Escala:**
   - Chat de negociación (`NegotiationDrawer`) con filtro DLP anti-evasión y tokens `PriceLockToken` de 15 minutos compatibles con cupones.
   - Seguimiento de custodia **Escrow** (`OrderEscrowTracker`) con estados en español claro, PIN de 6 dígitos y código QR SVG determinístico.

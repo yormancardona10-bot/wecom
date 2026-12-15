@@ -200,49 +200,68 @@ export function CompactHeader({
         </div>
       </div>
 
-      {/* NIVEL 2: Categorías principales + único acceso a Tiendas Oficiales (42px, Smart Hide-on-Scroll) */}
+      {/* NIVEL 2: Barra de Categorías Extendida + Tiendas Oficiales (Smart Hide-on-Scroll) */}
       <div
-        className={`relative z-10 h-[42px] bg-[#F5F1E8]/94 backdrop-blur-md border-b border-[#E2DBD0] px-3 sm:px-6 flex items-center transition-all duration-200 ease-out will-change-transform ${
+        className={`relative z-10 min-h-[54px] py-1.5 bg-[#F5F1E8]/94 backdrop-blur-md border-b border-[#E2DBD0] px-3 sm:px-6 lg:px-8 flex items-center transition-all duration-200 ease-out will-change-transform ${
           isHidden
             ? '-translate-y-full opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100'
         }`}
       >
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x w-full">
-          {visibleFilterOptions.map((opt) => {
-            const active =
-              quickFilter === opt.id && !query.trim() && !selectedStoreId;
-            return (
-              <m.button
-                key={opt.id}
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={() => onFilterChange(opt.id)}
-                className={`snap-start min-h-[44px] sm:h-8 sm:min-h-[32px] px-3.5 rounded-full text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
-                  active
-                    ? 'bg-[#1A1816] text-[#F5F1E8]'
-                    : 'bg-[#E8E1D3] text-[#1A1816] hover:bg-[#DED5C3]'
-                }`}
-              >
-                {opt.label}
-              </m.button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={onOpenOfficialStores}
-            className={`snap-start ml-auto min-h-[44px] sm:h-8 sm:min-h-[32px] px-3.5 rounded-full text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
-              activeStore
-                ? 'bg-[#045743] text-[#F5F1E8]'
-                : 'bg-[#E8E1D3] text-[#1A1816] hover:bg-[#DED5C3] hover:text-[#045743]'
+        <div className="flex items-center justify-between gap-3 sm:gap-5 w-full">
+          <nav
+            aria-label="Filtros rápidos de catálogo"
+            className={`flex-1 min-w-0 flex items-center gap-2 sm:gap-3 lg:gap-4 overflow-x-auto no-scrollbar snap-x py-0.5 ${
+              isCategoryContext
+                ? 'justify-start'
+                : 'lg:justify-between lg:max-w-5xl'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              {activeStore ? activeStore.name : 'Tiendas Oficiales'}
-            </span>
-          </button>
+            {visibleFilterOptions.map((opt) => {
+              const active =
+                quickFilter === opt.id && !query.trim() && !selectedStoreId;
+              return (
+                <m.button
+                  key={opt.id}
+                  type="button"
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.97 }}
+                  aria-pressed={active}
+                  onClick={() => onFilterChange(opt.id)}
+                  className={`snap-start min-h-[44px] sm:min-h-[38px] px-4 sm:px-5 rounded-lg text-[13px] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+                    active
+                      ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816] font-semibold shadow-xs'
+                      : 'bg-transparent text-[#57534E] border-transparent font-medium hover:text-[#1A1816] hover:bg-[#E8E1D3]/75'
+                  }`}
+                >
+                  {opt.label}
+                </m.button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+            <span
+              aria-hidden="true"
+              className="hidden sm:block h-5 w-px bg-[#1A1816]/12 shrink-0"
+            />
+            <m.button
+              type="button"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onOpenOfficialStores}
+              className={`min-h-[44px] sm:min-h-[38px] px-4 sm:px-5 rounded-lg text-[13px] font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+                activeStore
+                  ? 'bg-[#045743] text-[#F5F1E8] border-[#045743] shadow-xs'
+                  : 'bg-white/60 text-[#1A1816] border-[#1A1816]/12 hover:bg-[#ECE6DA] hover:border-[#045743]/35 hover:text-[#045743]'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {activeStore ? activeStore.name : 'Tiendas Oficiales'}
+              </span>
+            </m.button>
+          </div>
         </div>
       </div>
     </header>

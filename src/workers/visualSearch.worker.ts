@@ -1,4 +1,5 @@
-import { cos_sim, env, pipeline, RawImage, type ImageFeatureExtractionPipeline } from '@huggingface/transformers';
+import type { ImageFeatureExtractionPipeline } from '@huggingface/transformers';
+import { resolveCatalogImageUrl } from '../utils/visualSearchUrl';
 
 export interface CatalogVisualItem {
   id: string;
@@ -36,11 +37,20 @@ export type VisualSearchResponse =
     };
 
 const MODEL_ID = 'Xenova/clip-vit-base-patch32';
+let transformersModulePromise: Promise<typeof import('@huggingface/transformers')> | null =
+  null;
 let extractorPromise: Promise<{
   extractor: ImageFeatureExtractionPipeline;
   backend: 'webgpu' | 'wasm';
 }> | null = null;
 const cachedEmbeddings = new Map<string, number[]>();
+
+function loadTransformers() {
+  if (!transformersModulePromise) {
+    transformersModulePromise = import('@huggingface/transformers');
+  }
+  return transformersModulePromise;
+}
 
 function postMessageTyped(msg: VisualSearchResponse): void {
   self.postMessage(msg);
@@ -119,8 +129,12 @@ async function loadNeuralExtractor(): Promise<{
   if (extractorPromise) return extractorPromise;
 
   extractorPromise = (async () => {
+    const { env, pipeline } = await loadTransformers();
     env.allowLocalModels = false;
     env.useBrowserCache = true;
+    if (env.backends?.onnx?.wasm) {
+      env.backends.onnx.wasm.numThreads = 1;
+    }
 
     const hasWebGpu =
       typeof navigator !== 'undefined' &&
@@ -145,12 +159,12 @@ async function loadNeuralExtractor(): Promise<{
       try {
         const extractor = await pipeline('image-feature-extraction', MODEL_ID, {
           device: 'webgpu',
-          dtype: 'q8',
+          dtype: 'fp32',
           progress_callback: onProgress,
         });
         return { extractor, backend: 'webgpu' as const };
       } catch {
-        // Fallback automático a WASM SIMD
+        // Fallback automático a WASM SIMD q8
       }
     }
 
@@ -186,7 +200,8 @@ async function runHeuristicSearch(
   await Promise.all(
     uniqueUrls.map(async (relUrl) => {
       try {
-        const fullUrl = relUrl.startsWith('http') ? relUrl : `${origin}${relUrl}`;
+        const fullUrl = resolveCatalogImageUrl(relUrl, origin);
+        if (!fullUrl) return;
         const res = await fetch(fullUrl);
         if (!res.ok) return;
         const blob = await res.blob();
@@ -236,6 +251,7 @@ self.addEventListener('message', (event: MessageEvent<VisualSearchRequest>) => {
         timeoutPromise,
       ]);
 
+      const { cos_sim, RawImage } = await loadTransformers();
       const queryImg = await RawImage.fromBlob(payload.imageBlob);
       const queryTensor = await extractor(queryImg, { pool: true });
       const queryVec = normalizeVector(
@@ -255,9 +271,8 @@ self.addEventListener('message', (event: MessageEvent<VisualSearchRequest>) => {
 
       for (const relUrl of uniqueUrls) {
         if (cachedEmbeddings.has(relUrl)) continue;
-        const fullUrl = relUrl.startsWith('http')
-          ? relUrl
-          : `${payload.origin}${relUrl}`;
+        const fullUrl = resolveCatalogImageUrl(relUrl, payload.origin);
+        if (!fullUrl) continue;
         const raw = await RawImage.fromURL(fullUrl);
         const tensor = await extractor(raw, { pool: true });
         cachedEmbeddings.set(

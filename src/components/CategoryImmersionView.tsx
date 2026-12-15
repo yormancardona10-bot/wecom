@@ -10,6 +10,7 @@ import {
   Heart,
   Layers,
   Lock,
+  Megaphone,
   MessageSquare,
   Minus,
   Moon,
@@ -25,12 +26,24 @@ import {
 import { m } from 'motion/react';
 import { CATEGORIES, formatCOP, PRODUCTS } from '../data/catalog';
 import { getOfficialStoreForProduct } from '../data/officialStores';
-import type { CategoryId, PriceLockToken, Product } from '../types/store';
+import type {
+  CategoryId,
+  PriceLockToken,
+  Product,
+  ProductDerivedView,
+} from '../types/store';
 import { trackEvent } from '../utils/analytics';
 import { formatEditorialTitle } from '../utils/catalogFormatters';
 import { haptics } from '../utils/haptics';
+import {
+  buildFallbackMultiViews,
+  generateMultiViewsFromImage,
+  hasVerifiedRealRear,
+  PRODUCT_TRUTH_REAR_HINT,
+} from '../utils/multiViewGenerator';
 import { formatRemainingCountdown, isPriceLockValid } from '../utils/negotiation';
 import { recordProductInteraction } from '../utils/recommender';
+import { InteractiveDepth25DView } from './InteractiveDepth25DView';
 import { OpticalLoupe } from './OpticalLoupe';
 import { ProductReviewsSection } from './ProductReviewsSection';
 import { ResilientImage } from './ResilientImage';
@@ -59,17 +72,20 @@ interface CategoryImmersionViewProps {
   onLockPrice?: (token: PriceLockToken) => void;
   onToggleCompare?: (productId: string) => void;
   onOpenBundleBuilder?: (productId: string) => void;
+  onOpenPromoStudio?: (product: Product) => void;
   onBack: () => void;
   onAddToCart: (productId: string, variantId: string, quantity: number) => void;
   onToggleWishlist: (product: Product) => void;
   onOpenCart: () => void;
 }
 
-const ANGLE_FRAMES = [
-  { id: 'front', label: 'Vista frontal', imgClass: 'object-center scale-100' },
-  { id: 'detail', label: 'Detalle macro', imgClass: 'object-center scale-125' },
-  { id: 'profile', label: 'Perfil editorial', imgClass: 'object-top scale-110 -rotate-2' },
-];
+const ANGLE_SHORT_LABELS: Record<ProductDerivedView['id'], string> = {
+  front: 'Frontal',
+  'left-34': '3/4 Izq',
+  'right-34': '3/4 Der',
+  rear: 'Atrás',
+  macro: 'Macro',
+};
 
 const SELECTOR_PAGE_SIZE = 5;
 
@@ -84,6 +100,7 @@ export function CategoryImmersionView({
   onLockPrice,
   onToggleCompare,
   onOpenBundleBuilder,
+  onOpenPromoStudio,
   onBack,
   onAddToCart,
   onToggleWishlist,
@@ -116,6 +133,21 @@ export function CategoryImmersionView({
   const [stageMode, setStageMode] = useState<'photos' | '3d'>('photos');
   const [lightingMode, setLightingMode] = useState<'day' | 'night'>('day');
   const [loupeActive, setLoupeActive] = useState(false);
+  const [relief25D, setRelief25D] = useState(false);
+  const [derivedViews, setDerivedViews] = useState<ProductDerivedView[]>(() => {
+    if (!activeProduct) return [];
+    const realRear = activeProduct.galleryViews?.find(
+      (v) =>
+        v.id === 'rear' &&
+        v.image &&
+        v.image !== activeProduct.image &&
+        v.sourceBadge !== 'Vista 3D · 1 Foto'
+    )?.image;
+    if (activeProduct.galleryViews && activeProduct.galleryViews.length >= 5) {
+      return activeProduct.galleryViews;
+    }
+    return buildFallbackMultiViews(activeProduct.image, realRear);
+  });
   const [isTryOnOpen, setIsTryOnOpen] = useState(false);
   const [isNegotiationOpen, setIsNegotiationOpen] = useState(false);
   const [activeInfoTab, setActiveInfoTab] = useState<
@@ -142,6 +174,37 @@ export function CategoryImmersionView({
 
   useEffect(() => {
     if (!activeProduct) return;
+    const realRear = activeProduct.galleryViews?.find(
+      (v) =>
+        v.id === 'rear' &&
+        v.image &&
+        v.image !== activeProduct.image &&
+        v.sourceBadge !== 'Vista 3D · 1 Foto'
+    )?.image;
+
+    if (activeProduct.galleryViews && activeProduct.galleryViews.length >= 5) {
+      setDerivedViews(activeProduct.galleryViews);
+      return;
+    }
+
+    setDerivedViews(buildFallbackMultiViews(activeProduct.image, realRear));
+    let cancelled = false;
+    void generateMultiViewsFromImage(
+      activeProduct.image,
+      realRear,
+      activeProduct.shortLabel
+    ).then((views) => {
+      if (!cancelled && views.length > 0) {
+        setDerivedViews(views);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProduct?.id, activeProduct?.image, activeProduct?.galleryViews, activeProduct?.shortLabel]);
+
+  useEffect(() => {
+    if (!activeProduct) return;
     const available =
       activeProduct.variants.find(
         (v) => getRemainingStock(activeProduct.id, v.id) > 0
@@ -150,6 +213,7 @@ export function CategoryImmersionView({
     setQuantity(1);
     setAngleIndex(0);
     setLoupeActive(false);
+    setRelief25D(false);
     setLightingMode(activeProduct.lightingPreset === 'night' ? 'night' : 'day');
     setIsTryOnOpen(false);
     setIsNegotiationOpen(false);
@@ -169,10 +233,21 @@ export function CategoryImmersionView({
     };
   }, [activeProduct?.id]);
 
+  const activeVariant =
+    activeProduct?.variants.find((v) => v.id === selectedVariantId) ??
+    activeProduct?.variants[0];
+
+  const activeLock =
+    activeProduct && activeVariant && getActivePriceLock
+      ? getActivePriceLock(activeProduct.id, activeVariant.id)
+      : null;
+
   useEffect(() => {
+    if (!activeLock) return;
+    setNowMs(Date.now());
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [activeLock]);
 
   // Cierre limpio con Escape en la ficha cuando no hay sub-modales abiertos
   useEffect(() => {
@@ -188,19 +263,11 @@ export function CategoryImmersionView({
 
   if (!activeProduct) return null;
 
-  const activeVariant =
-    activeProduct.variants.find((v) => v.id === selectedVariantId) ??
-    activeProduct.variants[0];
-
   const remaining = activeVariant
     ? getRemainingStock(activeProduct.id, activeVariant.id)
     : 0;
   const clampedQty = Math.min(Math.max(1, quantity), Math.max(1, remaining));
   const listUnitPrice = activeProduct.price + (activeVariant?.priceDelta ?? 0);
-  const activeLock =
-    activeVariant && getActivePriceLock
-      ? getActivePriceLock(activeProduct.id, activeVariant.id)
-      : null;
   const validLock = isPriceLockValid(activeLock, nowMs) ? activeLock : null;
   const unitPrice = validLock ? validLock.lockedUnitPriceCop : listUnitPrice;
   const unitOriginal =
@@ -568,6 +635,15 @@ export function CategoryImmersionView({
                 sizeScaleClass={sizeScaleClass}
               />
             </Suspense>
+          ) : relief25D ? (
+            <div className="w-full max-w-[360px] flex justify-center">
+              <InteractiveDepth25DView
+                imageSrc={activeProduct.image}
+                alt={activeProduct.imageAlt}
+                depthMap={activeProduct.depthMap}
+                surface="dark"
+              />
+            </div>
           ) : (
             <m.div
               layoutId={`product-card-${activeProduct.id}`}
@@ -575,17 +651,17 @@ export function CategoryImmersionView({
               className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[360px] lg:h-[360px] rounded-3xl overflow-hidden bg-white/10 border border-white/20 shadow-2xl transition-transform duration-300 ${sizeScaleClass}`}
             >
               <OpticalLoupe
-                src={activeProduct.image}
+                src={derivedViews[angleIndex]?.image ?? activeProduct.image}
                 active={stageMode === 'photos' && loupeActive}
                 nightMode={lightingMode === 'night'}
               >
                 <ResilientImage
-                  src={activeProduct.image}
-                  alt={activeProduct.imageAlt}
+                  src={derivedViews[angleIndex]?.image ?? activeProduct.image}
+                  alt={derivedViews[angleIndex]?.label ?? activeProduct.imageAlt}
                   fallbackTitle={activeProduct.name}
                   className={`w-full h-full object-cover transition-all duration-300 ${
-                    ANGLE_FRAMES[angleIndex]?.imgClass ?? 'object-center'
-                  } ${lightingMode === 'night' ? 'brightness-[0.82] contrast-[1.08]' : ''}`}
+                    lightingMode === 'night' ? 'brightness-[0.82] contrast-[1.08]' : ''
+                  }`}
                 />
               </OpticalLoupe>
             </m.div>
@@ -638,26 +714,49 @@ export function CategoryImmersionView({
               </ActionButton>
             </div>
 
-            {/* Progressive Disclosure: Lupa 2.2x SOLO en Fotos */}
+            {/* Progressive Disclosure: Lupa 2.2x y Relieve 2.5D SOLO en Fotos */}
             {stageMode === 'photos' && (
-              <ActionButton
-                variant="ghost"
-                surface="dark"
-                size="sm"
-                aria-pressed={loupeActive}
-                onClick={() => {
-                  haptics.tick();
-                  setLoupeActive((prev) => !prev);
-                }}
-                className={
-                  loupeActive
-                    ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816] hover:no-underline'
-                    : ''
-                }
-              >
-                <Search className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Lupa 2.2×</span>
-              </ActionButton>
+              <>
+                <ActionButton
+                  variant="ghost"
+                  surface="dark"
+                  size="sm"
+                  aria-pressed={loupeActive}
+                  onClick={() => {
+                    haptics.tick();
+                    setRelief25D(false);
+                    setLoupeActive((prev) => !prev);
+                  }}
+                  className={
+                    loupeActive
+                      ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816] hover:no-underline'
+                      : ''
+                  }
+                >
+                  <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Lupa 2.2×</span>
+                </ActionButton>
+
+                <ActionButton
+                  variant="ghost"
+                  surface="dark"
+                  size="sm"
+                  aria-pressed={relief25D}
+                  onClick={() => {
+                    haptics.tap();
+                    setLoupeActive(false);
+                    setRelief25D((prev) => !prev);
+                  }}
+                  className={
+                    relief25D
+                      ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816] hover:no-underline'
+                      : ''
+                  }
+                >
+                  <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Relieve 2.5D</span>
+                </ActionButton>
+              </>
             )}
 
             {/* Progressive Disclosure: Luz Día/Noche SOLO en Vista 3D / 360° */}
@@ -706,37 +805,62 @@ export function CategoryImmersionView({
 
         {/* ZONA 3: Bloque de Decisión / Compra (Desktop + Ángulos + Cantidad) */}
         <div className="lg:col-span-3 flex flex-col items-start lg:items-end gap-5 order-3">
-          {/* Miniaturas de ángulo (solo en modo FOTOS) */}
+          {/* Puntos de vista (5 ángulos completos desde 1 foto + badge discreto) */}
           {stageMode === 'photos' && (
             <div className="space-y-2 w-full lg:w-auto">
-              <p className="text-[11px] font-medium text-white/75 lg:text-right">
-                Ángulos del producto
-              </p>
-              <div className="flex items-center lg:justify-end gap-2">
-                {ANGLE_FRAMES.map((frame, idx) => (
-                  <m.button
-                    key={frame.id}
-                    type="button"
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => {
-                      haptics.tick();
-                      setAngleIndex(idx);
-                    }}
-                    aria-label={frame.label}
-                    className={`w-12 h-12 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
-                      angleIndex === idx
-                        ? 'border-white scale-105 shadow-lg'
-                        : 'border-white/20 opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <ResilientImage
-                      src={activeProduct.image}
-                      alt={frame.label}
-                      fallbackTitle={frame.label}
-                      className={`w-full h-full object-cover ${frame.imgClass}`}
-                    />
-                  </m.button>
-                ))}
+              <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
+                <span
+                  title={
+                    hasVerifiedRealRear(activeProduct)
+                      ? 'Fotografía trasera real verificada'
+                      : PRODUCT_TRUTH_REAR_HINT
+                  }
+                  className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-white/20 bg-black/25 text-[#FDE68A]"
+                >
+                  {hasVerifiedRealRear(activeProduct)
+                    ? 'Foto Real Verificada'
+                    : 'Vista 3D · 1 Foto'}
+                </span>
+                <p className="text-[11px] font-medium text-white/75 lg:text-right">
+                  Puntos de vista ({derivedViews.length})
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center lg:justify-end gap-1.5">
+                {derivedViews.map((frame, idx) => {
+                  const isActive = !relief25D && angleIndex === idx;
+                  return (
+                    <m.button
+                      key={frame.id}
+                      type="button"
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => {
+                        haptics.tick();
+                        setRelief25D(false);
+                        setAngleIndex(idx);
+                      }}
+                      aria-pressed={isActive}
+                      aria-label={frame.label}
+                      title={frame.label}
+                      className={`w-12 rounded-xl overflow-hidden border-2 transition-all cursor-pointer bg-black/20 ${
+                        isActive
+                          ? 'border-white scale-105 shadow-lg'
+                          : 'border-white/20 opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <div className="w-full h-11 overflow-hidden">
+                        <ResilientImage
+                          src={frame.image}
+                          alt={frame.label}
+                          fallbackTitle={frame.label}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <span className="block text-[9px] font-medium text-white/90 py-0.5 text-center truncate px-0.5">
+                        {ANGLE_SHORT_LABELS[frame.id]}
+                      </span>
+                    </m.button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -826,24 +950,57 @@ export function CategoryImmersionView({
                 <span>Combinar en Set (-12%)</span>
               </ActionButton>
             )}
-          </div>
 
-          {/* En móvil: acceso discreto a Combinar en Set arriba de la barra sticky */}
-          {onOpenBundleBuilder && (
-            <div className="w-full md:hidden">
+            {onOpenPromoStudio && (
               <ActionButton
                 variant="ghost"
                 surface="dark"
                 size="sm"
                 fullWidth
                 onClick={() => {
-                  haptics.tick();
-                  onOpenBundleBuilder(activeProduct.id);
+                  haptics.tap();
+                  onOpenPromoStudio(activeProduct);
                 }}
               >
-                <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Combinar en Set (-12%)</span>
+                <Megaphone className="w-3.5 h-3.5 text-[#FDBA74]" aria-hidden="true" />
+                <span>Crear Publicidad (Reel + Flyer QR)</span>
               </ActionButton>
+            )}
+          </div>
+
+          {/* En móvil: acceso discreto a Combinar en Set y Crear Publicidad arriba de la barra sticky */}
+          {(onOpenBundleBuilder || onOpenPromoStudio) && (
+            <div className="w-full md:hidden space-y-1.5">
+              {onOpenBundleBuilder && (
+                <ActionButton
+                  variant="ghost"
+                  surface="dark"
+                  size="sm"
+                  fullWidth
+                  onClick={() => {
+                    haptics.tick();
+                    onOpenBundleBuilder(activeProduct.id);
+                  }}
+                >
+                  <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Combinar en Set (-12%)</span>
+                </ActionButton>
+              )}
+              {onOpenPromoStudio && (
+                <ActionButton
+                  variant="ghost"
+                  surface="dark"
+                  size="sm"
+                  fullWidth
+                  onClick={() => {
+                    haptics.tap();
+                    onOpenPromoStudio(activeProduct);
+                  }}
+                >
+                  <Megaphone className="w-3.5 h-3.5 text-[#FDBA74]" aria-hidden="true" />
+                  <span>Crear Publicidad (Reel + Flyer QR)</span>
+                </ActionButton>
+              )}
             </div>
           )}
         </div>

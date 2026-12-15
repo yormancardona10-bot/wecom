@@ -1,15 +1,15 @@
-import '@google/model-viewer';
 import {
+  Suspense,
+  lazy,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type DetailedHTMLProps,
-  type HTMLAttributes,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from 'react';
 import {
+  Layers,
   Minus,
   Moon,
   Pause,
@@ -22,38 +22,17 @@ import {
 } from 'lucide-react';
 import type { Product, ProductHotspot, ProductVariant } from '../types/store';
 import { haptics } from '../utils/haptics';
+import {
+  hasVerifiedRealRear,
+  PRODUCT_TRUTH_REAR_HINT,
+} from '../utils/multiViewGenerator';
+import { InteractiveDepth25DView } from './InteractiveDepth25DView';
 import { ResilientImage } from './ResilientImage';
 
-type ModelViewerElementProps = DetailedHTMLProps<
-  HTMLAttributes<HTMLElement>,
-  HTMLElement
-> & {
-  src?: string;
-  alt?: string;
-  poster?: string;
-  loading?: 'auto' | 'lazy' | 'eager';
-  'camera-controls'?: boolean;
-  'auto-rotate'?: boolean;
-  'camera-orbit'?: string;
-  'field-of-view'?: string;
-  'variant-name'?: string;
-  'shadow-intensity'?: string;
-  exposure?: string;
-  ar?: boolean;
-  'ar-modes'?: string;
-  'touch-action'?: string;
-};
-
-declare module 'react' {
-  namespace JSX {
-    interface IntrinsicElements {
-      'model-viewer': ModelViewerElementProps;
-    }
-  }
-}
+const ModelViewerStage = lazy(() => import('./ModelViewerStage'));
 
 type StudioLightingEnv = 'day' | 'warm' | 'night';
-type CameraPresetId = 'front' | 'three-quarter' | 'profile';
+type CameraPresetId = 'front' | 'three-quarter' | 'profile' | 'rear';
 
 interface CameraPreset {
   id: CameraPresetId;
@@ -75,17 +54,30 @@ const CAMERA_PRESETS: CameraPreset[] = [
     id: 'three-quarter',
     label: '3/4',
     rotX: 6,
-    rotY: -18,
+    rotY: -24,
     orbit: '-32deg 72deg 105%',
   },
   {
     id: 'profile',
     label: 'Perfil',
     rotX: 2,
-    rotY: 24,
+    rotY: 62,
     orbit: '68deg 78deg 105%',
   },
+  {
+    id: 'rear',
+    label: 'Atrás',
+    rotX: 4,
+    rotY: 180,
+    orbit: '180deg 78deg 105%',
+  },
 ];
+
+function normalizeYawDeg(deg: number): number {
+  let wrapped = ((deg + 180) % 360 + 360) % 360 - 180;
+  if (wrapped === -180 && deg > 0) wrapped = 180;
+  return wrapped;
+}
 
 const LIGHTING_ENV_OPTIONS: Array<{
   id: StudioLightingEnv;
@@ -148,7 +140,48 @@ export default function ProductStage3D({
   const [studioLighting, setStudioLighting] = useState<StudioLightingEnv>(() =>
     resolveDefaultLighting(lightingMode, product.lightingPreset)
   );
+  const hasVerifiedRear = useMemo(
+    () => hasVerifiedRealRear(product),
+    [product]
+  );
+  const [depthReliefOn, setDepthReliefOn] = useState(true);
+  const rearImage = useMemo(() => {
+    const storedRear = product.galleryViews?.find((v) => v.id === 'rear');
+    return storedRear?.image && storedRear.image !== product.image
+      ? storedRear.image
+      : null;
+  }, [product.galleryViews, product.image]);
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null);
+
+  const rearHotspots: ProductHotspot[] = useMemo(
+    () => [
+      {
+        id: `${product.id}-rear-hs-01`,
+        label: '01 · Material y Acabado',
+        detail: `${activeVariant?.label ?? 'Acabado de estudio'} · Color sellado con relieve PBR`,
+        position: '-0.12m 0.08m -0.05m',
+        xPct: 28,
+        yPct: 34,
+      },
+      {
+        id: `${product.id}-rear-hs-02`,
+        label: '02 · Garantía WECOM 30 días',
+        detail: 'Compra protegida en custodia Escrow hasta confirmar satisfacción.',
+        position: '0.12m 0m -0.05m',
+        xPct: 72,
+        yPct: 50,
+      },
+      {
+        id: `${product.id}-rear-hs-03`,
+        label: '03 · Envío 24–48h Colombia',
+        detail: 'Despacho nacional prioritario asegurado con guía verificada.',
+        position: '0m -0.14m -0.05m',
+        xPct: 38,
+        yPct: 72,
+      },
+    ],
+    [product.id, activeVariant?.label]
+  );
 
   const hotspots: ProductHotspot[] = useMemo(() => {
     if (product.hotspots && product.hotspots.length > 0) {
@@ -175,7 +208,8 @@ export default function ProductStage3D({
   }, [product]);
 
   const activeHotspot =
-    hotspots.find((h) => h.id === activeHotspotId) ?? null;
+    [...hotspots, ...rearHotspots].find((h) => h.id === activeHotspotId) ??
+    null;
 
   useEffect(() => {
     setStudioLighting(
@@ -219,16 +253,19 @@ export default function ProductStage3D({
     };
   }, [activeHotspotId]);
 
-  // Suave órbita 360° cuando el auto-giro está activo y no hay reduced-motion
+  // Órbita continua 360° real habilitada para todo el catálogo (incluyendo 1 sola foto)
   useEffect(() => {
     if (product.model3dUrl || reducedMotion || !autoRotate) return;
     let rafId = 0;
-    const start = performance.now();
+    let prevTime = performance.now();
 
     const animate = (now: number) => {
-      const t = (now - start) / 1000;
-      setRotY(Math.sin(t * 0.85) * 14);
-      setRotX(Math.cos(t * 0.65) * 5.5);
+      const dt = Math.min(0.08, (now - prevTime) / 1000);
+      prevTime = now;
+      const t = now / 1000;
+
+      setRotY((prev) => normalizeYawDeg(prev + dt * 28));
+      setRotX(Math.cos(t * 0.7) * 5.5);
       setLightPos({
         x: 50 + Math.sin(t * 0.85) * 24,
         y: 34 + Math.cos(t * 0.65) * 14,
@@ -342,8 +379,8 @@ export default function ProductStage3D({
     const dy = e.clientY - lastPointerRef.current.y;
     lastPointerRef.current = { x: e.clientX, y: e.clientY };
 
-    setRotY((prev) => Math.max(-28, Math.min(28, prev + dx * 0.35)));
-    setRotX((prev) => Math.max(-22, Math.min(22, prev - dy * 0.3)));
+    setRotY((prev) => normalizeYawDeg(prev + dx * 0.6));
+    setRotX((prev) => Math.max(-24, Math.min(24, prev - dy * 0.3)));
   };
 
   const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -459,59 +496,40 @@ export default function ProductStage3D({
         />
 
         {product.model3dUrl ? (
-          <div className="relative w-full h-full rounded-3xl overflow-hidden border border-white/25 bg-transparent">
-            <model-viewer
-              ref={modelViewerRef}
-              src={product.model3dUrl}
-              alt={product.imageAlt}
-              poster={product.image}
-              loading="eager"
-              camera-controls
-              auto-rotate={autoRotate && !reducedMotion}
-              camera-orbit={activePresetObj?.orbit ?? '0deg 78deg 105%'}
-              field-of-view={modelFov}
-              variant-name={activeVariant?.label}
-              shadow-intensity={isNight ? '1.25' : '1'}
-              exposure={isNight ? '0.68' : isWarm ? '1.14' : '1.02'}
-              ar
-              ar-modes="webxr scene-viewer quick-look"
-              touch-action="none"
-              style={{
-                width: '100%',
-                height: '100%',
-                backgroundColor: 'transparent',
-              }}
-            >
-              {hotspots.map((hs, idx) => {
-                const isOpen = activeHotspotId === hs.id;
-                const pinCode = String(idx + 1).padStart(2, '0');
-                return (
-                  <button
-                    key={hs.id}
-                    type="button"
-                    slot={`hotspot-${hs.id}`}
-                    data-position={hs.position}
-                    data-normal="0m 1m 0m"
-                    data-hotspot-control
-                    onClick={() => {
-                      haptics.tick();
-                      setActiveHotspotId(isOpen ? null : hs.id);
-                    }}
-                    aria-label={`Punto clave ${pinCode}: ${hs.label}`}
-                    className={`w-7 h-7 rounded-full border text-[10px] font-mono font-bold flex items-center justify-center transition-all cursor-pointer ${
-                      isOpen
-                        ? 'bg-[#F5F1E8] text-[#1C1917] border-[#F5F1E8] scale-110'
-                        : 'bg-[#1C1917]/80 text-white border-white/75 hover:scale-110'
-                    }`}
-                  >
-                    {pinCode}
-                  </button>
-                );
-              })}
-            </model-viewer>
-          </div>
+          <Suspense
+            fallback={
+              <div className="relative w-full h-full rounded-3xl overflow-hidden border border-white/25 bg-[#1C1917]/30">
+                <ResilientImage
+                  src={product.image}
+                  alt={product.imageAlt}
+                  fallbackTitle={product.name}
+                  className="w-full h-full object-cover opacity-80"
+                />
+                <div className="absolute inset-x-0 bottom-3 flex justify-center">
+                  <span className="font-mono text-[10px] uppercase tracking-wider px-3 py-1 rounded-full bg-black/60 text-white border border-white/20">
+                    Cargando modelo 3D...
+                  </span>
+                </div>
+              </div>
+            }
+          >
+            <ModelViewerStage
+              modelViewerRef={modelViewerRef}
+              product={product}
+              activeVariant={activeVariant}
+              hotspots={hotspots}
+              activeHotspotId={activeHotspotId}
+              autoRotate={autoRotate && !reducedMotion}
+              cameraOrbit={activePresetObj?.orbit ?? '0deg 78deg 105%'}
+              fieldOfView={modelFov}
+              studioLighting={studioLighting}
+              onToggleHotspot={(id) =>
+                setActiveHotspotId((prev) => (prev === id ? null : id))
+              }
+            />
+          </Suspense>
         ) : (
-          /* Showroom 3D Procedural Interactivo */
+          /* Showroom 3D Doble Cara Extruido 360° (Frontal + Cantos + Posterior 180°) */
           <div
             style={{
               transform: `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(
@@ -519,84 +537,241 @@ export default function ProductStage3D({
               )}deg) scale(${zoom})`,
               transformStyle: 'preserve-3d',
             }}
-            className="relative w-full h-full rounded-3xl overflow-hidden border border-white/25 shadow-2xl transition-transform duration-75 ease-out will-change-transform bg-[#1C1917]/30"
+            className="relative w-full h-full rounded-3xl transition-transform duration-75 ease-out will-change-transform"
           >
-            <ResilientImage
-              src={product.image}
-              alt={product.imageAlt}
-              fallbackTitle={product.name}
-              className={`w-full h-full object-cover transition-[filter] duration-300 ${
-                isNight
-                  ? 'brightness-[0.74] contrast-[1.14] saturate-[0.9]'
-                  : isWarm
-                    ? 'brightness-[1.04] saturate-[1.1] sepia-[0.08]'
-                    : 'brightness-[1.02] contrast-[1.02]'
-              }`}
-            />
-
-            {/* Halo especular dinámico que sigue al puntero / giro */}
+            {/* Cantos laterales PBR cerrados para volumen real al girar */}
             <div
               aria-hidden="true"
               style={{
-                background: isNight
-                  ? `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(226,232,240,0.3) 0%, rgba(15,23,42,0.44) 55%, rgba(0,0,0,0.68) 100%)`
-                  : isWarm
-                    ? `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(254,243,199,0.4) 0%, rgba(251,191,36,0.08) 46%, rgba(28,25,23,0.22) 100%)`
-                    : `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.05) 48%, rgba(0,0,0,0.14) 100%)`,
+                width: '16px',
+                transform: 'translateX(-8px) rotateY(-90deg)',
+                backgroundColor: activeVariant?.colorHex ?? '#2B2623',
               }}
-              className="pointer-events-none absolute inset-0 transition-opacity duration-200"
+              className="pointer-events-none absolute inset-y-4 left-0 opacity-90 border-y border-[#C49A45]/45"
+            />
+            <div
+              aria-hidden="true"
+              style={{
+                width: '16px',
+                transform: 'translateX(8px) rotateY(90deg)',
+                backgroundColor: activeVariant?.colorHex ?? '#2B2623',
+              }}
+              className="pointer-events-none absolute inset-y-4 right-0 opacity-90 border-y border-[#C49A45]/45"
             />
 
-            {/* Reflejo ambiental del acabado / color de variante seleccionada */}
-            {activeVariant && (
+            {/* Cara Frontal (0° a ±90°) */}
+            <div
+              style={{
+                backfaceVisibility: 'hidden',
+                WebkitBackfaceVisibility: 'hidden',
+                transform: 'translateZ(8px)',
+              }}
+              className="absolute inset-0 rounded-3xl overflow-hidden border border-white/25 shadow-2xl bg-[#1C1917]/30"
+            >
+              {depthReliefOn ? (
+                <InteractiveDepth25DView
+                  imageSrc={product.image}
+                  alt={product.imageAlt}
+                  depthMap={product.depthMap}
+                  externalTiltX={rotX}
+                  externalTiltY={rotY}
+                  bare
+                  className={`transition-[filter] duration-300 ${
+                    isNight
+                      ? 'brightness-[0.74] contrast-[1.14] saturate-[0.9]'
+                      : isWarm
+                        ? 'brightness-[1.04] saturate-[1.1] sepia-[0.08]'
+                        : 'brightness-[1.02] contrast-[1.02]'
+                  }`}
+                />
+              ) : (
+                <ResilientImage
+                  src={product.image}
+                  alt={product.imageAlt}
+                  fallbackTitle={product.name}
+                  className={`w-full h-full object-cover transition-[filter] duration-300 ${
+                    isNight
+                      ? 'brightness-[0.74] contrast-[1.14] saturate-[0.9]'
+                      : isWarm
+                        ? 'brightness-[1.04] saturate-[1.1] sepia-[0.08]'
+                        : 'brightness-[1.02] contrast-[1.02]'
+                  }`}
+                />
+              )}
+
+              {/* Halo especular dinámico que sigue al puntero / giro */}
               <div
                 aria-hidden="true"
                 style={{
-                  background: `linear-gradient(135deg, ${activeVariant.colorHex}33 0%, transparent 52%, ${activeVariant.colorHex}1F 100%)`,
-                  boxShadow: `inset 0 0 28px ${activeVariant.colorHex}26`,
+                  background: isNight
+                    ? `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(226,232,240,0.3) 0%, rgba(15,23,42,0.44) 55%, rgba(0,0,0,0.68) 100%)`
+                    : isWarm
+                      ? `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(254,243,199,0.4) 0%, rgba(251,191,36,0.08) 46%, rgba(28,25,23,0.22) 100%)`
+                      : `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.05) 48%, rgba(0,0,0,0.14) 100%)`,
                 }}
-                className="pointer-events-none absolute inset-0 mix-blend-soft-light"
+                className="pointer-events-none absolute inset-0 transition-opacity duration-200"
               />
-            )}
 
-            {/* Pines numerados 1px (01, 02, 03) de puntos clave */}
-            {hotspots.map((hs, idx) => {
-              const isOpen = activeHotspotId === hs.id;
-              const pinCode = String(idx + 1).padStart(2, '0');
-              return (
-                <button
-                  key={hs.id}
-                  type="button"
-                  data-hotspot-control
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    markInteracted();
-                    haptics.tick();
-                    setActiveHotspotId(isOpen ? null : hs.id);
+              {/* Reflejo ambiental del acabado / color de variante seleccionada */}
+              {activeVariant && (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    background: `linear-gradient(135deg, ${activeVariant.colorHex}33 0%, transparent 52%, ${activeVariant.colorHex}1F 100%)`,
+                    boxShadow: `inset 0 0 28px ${activeVariant.colorHex}26`,
                   }}
-                  onMouseEnter={() => {
-                    if (!hasInteracted) return;
-                    setActiveHotspotId(hs.id);
-                  }}
-                  style={{ left: `${hs.xPct}%`, top: `${hs.yPct}%` }}
-                  aria-label={`Punto clave ${pinCode}: ${hs.label}`}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border text-[10px] font-mono font-bold flex items-center justify-center backdrop-blur-md transition-all cursor-pointer z-20 ${
-                    isOpen
-                      ? 'bg-[#F5F1E8] text-[#1C1917] border-[#F5F1E8] scale-110 shadow-lg'
-                      : 'bg-[#1C1917]/75 text-white border-white/75 hover:bg-white hover:text-[#1C1917] hover:scale-110'
-                  }`}
-                >
-                  {pinCode}
-                </button>
-              );
-            })}
+                  className="pointer-events-none absolute inset-0 mix-blend-soft-light"
+                />
+              )}
+
+              {/* Pines numerados 1px (01, 02, 03) de puntos clave */}
+              {hotspots.map((hs, idx) => {
+                const isOpen = activeHotspotId === hs.id;
+                const pinCode = String(idx + 1).padStart(2, '0');
+                return (
+                  <button
+                    key={hs.id}
+                    type="button"
+                    data-hotspot-control
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      markInteracted();
+                      haptics.tick();
+                      setActiveHotspotId(isOpen ? null : hs.id);
+                    }}
+                    onMouseEnter={() => {
+                      if (!hasInteracted) return;
+                      setActiveHotspotId(hs.id);
+                    }}
+                    style={{ left: `${hs.xPct}%`, top: `${hs.yPct}%` }}
+                    aria-label={`Punto clave ${pinCode}: ${hs.label}`}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border text-[10px] font-mono font-bold flex items-center justify-center backdrop-blur-md transition-all cursor-pointer z-20 ${
+                      isOpen
+                        ? 'bg-[#F5F1E8] text-[#1C1917] border-[#F5F1E8] scale-110 shadow-lg'
+                        : 'bg-[#1C1917]/75 text-white border-white/75 hover:bg-white hover:text-[#1C1917] hover:scale-110'
+                    }`}
+                  >
+                    {pinCode}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Cara Posterior 180° (Foto Real Verificada o Reverso Volumétrico PBR con 3 pines) */}
+            <div
+              style={{
+                backfaceVisibility: 'hidden',
+                WebkitBackfaceVisibility: 'hidden',
+                transform: 'rotateY(180deg) translateZ(8px)',
+              }}
+              className="absolute inset-0 rounded-3xl overflow-hidden border border-[#C49A45]/55 shadow-2xl bg-[#1A1816]"
+            >
+              {hasVerifiedRear && rearImage ? (
+                <>
+                  <ResilientImage
+                    src={rearImage}
+                    alt={`${product.name} · Vista posterior 180°`}
+                    fallbackTitle={`${product.name} (Atrás)`}
+                    className={`w-full h-full object-cover transition-[filter] duration-300 ${
+                      isNight
+                        ? 'brightness-[0.72] contrast-[1.12] saturate-[0.88]'
+                        : isWarm
+                          ? 'brightness-[0.98] saturate-[1.05] sepia-[0.06]'
+                          : 'brightness-[0.96] contrast-[1.03]'
+                    }`}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/25"
+                  />
+                  <div className="pointer-events-none absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-black/65 border border-[#C49A45]/45 text-[10px] font-mono text-white/95">
+                    Foto Real Verificada · 180°
+                  </div>
+                </>
+              ) : (
+                <div className="relative w-full h-full flex flex-col justify-between p-5 bg-[#1A1816] text-[#F5F1E8]">
+                  {/* Relieve sutil posterior del contorno + tono material PBR + borde dorado */}
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      background: `radial-gradient(circle at 50% 44%, ${
+                        activeVariant?.colorHex ?? '#C84B28'
+                      }38 0%, rgba(26,24,22,0.92) 72%)`,
+                      boxShadow: 'inset 0 0 0 1px rgba(196, 154, 69, 0.42)',
+                    }}
+                    className="pointer-events-none absolute inset-2.5 rounded-2xl"
+                  />
+                  <img
+                    src={product.image}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-8 w-[calc(100%-4rem)] h-[calc(100%-4rem)] object-cover rounded-2xl opacity-[0.14] scale-x-[-1] contrast-125 grayscale"
+                  />
+
+                  <div className="relative z-10 flex items-center justify-between gap-2 text-[10px] font-mono">
+                    <span className="px-2.5 py-1 rounded-full bg-[#C49A45]/20 border border-[#C49A45]/45 text-[#FDE68A]">
+                      Vista 3D · 1 Foto
+                    </span>
+                    <span className="text-[#F5F1E8]/75">180° Completo</span>
+                  </div>
+
+                  <div className="relative z-10 text-center space-y-1 my-auto px-2">
+                    <p className="text-xs font-bold text-[#F5F1E8] truncate">
+                      {product.shortLabel}
+                    </p>
+                    <p className="text-[11px] text-[#F5F1E8]/75">
+                      Acabado {activeVariant?.label ?? 'Estudio'} · Garantía Escrow
+                    </p>
+                  </div>
+
+                  {/* 3 pines interactivos tipo Temu sobre el reverso 180° */}
+                  {rearHotspots.map((pin, idx) => {
+                    const isOpen = activeHotspotId === pin.id;
+                    const pinCode = String(idx + 1).padStart(2, '0');
+                    return (
+                      <button
+                        key={pin.id}
+                        type="button"
+                        data-hotspot-control
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          markInteracted();
+                          haptics.tick();
+                          setActiveHotspotId(isOpen ? null : pin.id);
+                        }}
+                        style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
+                        aria-label={pin.label}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 px-2 py-1 rounded-full border text-[10px] font-mono font-bold inline-flex items-center gap-1 transition-all cursor-pointer z-20 ${
+                          isOpen
+                            ? 'bg-[#F5F1E8] text-[#1A1816] border-[#F5F1E8] scale-105'
+                            : 'bg-[#1A1816]/85 text-[#FDE68A] border-[#C49A45]/60 hover:bg-[#C49A45] hover:text-[#1A1816]'
+                        }`}
+                      >
+                        <span>{pinCode}</span>
+                      </button>
+                    );
+                  })}
+
+                  <div className="relative z-10 flex items-center justify-between text-[10px] text-[#F5F1E8]/75 border-t border-white/10 pt-2">
+                    <span>Garantía WECOM 30 días</span>
+                    <span className="text-[#C49A45]">Envío 24–48h Colombia</span>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
         {/* Badge superior izquierdo de estado del estudio */}
         <div className="pointer-events-none absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-[10px] font-mono uppercase tracking-wider text-white/95 inline-flex items-center gap-1.5">
           <Sparkles className="w-3 h-3 text-[#FDBA74]" aria-hidden="true" />
-          <span>{product.model3dUrl ? 'Modelo 3D · 360°' : 'Estudio 3D · 360°'}</span>
+          <span>
+            {product.model3dUrl
+              ? 'Modelo 3D · 360°'
+              : Math.abs(rotY) > 90
+                ? 'Estudio 3D · Vista Atrás'
+                : 'Estudio 3D · 360°'}
+          </span>
         </div>
 
         {/* Etiqueta viva del acabado seleccionado sobre el visor */}
@@ -652,15 +827,16 @@ export default function ProductStage3D({
               <button
                 key={preset.id}
                 type="button"
+                title={preset.label}
                 onClick={() => applyCameraPreset(preset)}
                 aria-pressed={isSelected}
-                className={`min-h-[30px] px-2 rounded-lg border text-[10px] font-mono transition-colors cursor-pointer ${
+                className={`min-h-[30px] px-2 rounded-lg border text-[10px] font-mono inline-flex items-center gap-1 transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-[#F5F1E8] text-[#1C1917] border-[#F5F1E8] font-bold'
                     : 'border-white/15 text-white/85 hover:bg-white/15'
                 }`}
               >
-                {preset.label}
+                <span>{preset.label}</span>
               </button>
             );
           })}
@@ -686,6 +862,26 @@ export default function ProductStage3D({
             )}
             <span>Auto-giro 360°</span>
           </button>
+
+          {!product.model3dUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                markInteracted();
+                haptics.tick();
+                setDepthReliefOn((prev) => !prev);
+              }}
+              aria-pressed={depthReliefOn}
+              className={`min-h-[30px] px-2 rounded-lg border text-[10px] font-mono inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                depthReliefOn
+                  ? 'bg-[#F5F1E8] text-[#1C1917] border-[#F5F1E8] font-bold'
+                  : 'border-white/15 text-white/85 hover:bg-white/15'
+              }`}
+            >
+              <Layers className="w-3 h-3" aria-hidden="true" />
+              <span>2.5D</span>
+            </button>
+          )}
         </div>
 
         {/* Controles reales de Zoom y Restablecer */}
@@ -724,8 +920,13 @@ export default function ProductStage3D({
         </div>
       </div>
 
-      {/* Guía discreta que desaparece tras la primera interacción */}
-      <div className="min-h-[20px] flex items-center justify-center">
+      {/* Estado discreto (1 Foto vs Foto Real Verificada) y guía de órbita */}
+      <div className="min-h-[20px] flex flex-col items-center justify-center gap-1 text-center">
+        <p className="text-[11px] font-medium text-white/75">
+          {hasVerifiedRear
+            ? 'Foto Real Verificada · Rotación 360° completa'
+            : PRODUCT_TRUTH_REAR_HINT}
+        </p>
         {!hasInteracted && (
           <p className="font-mono text-[10px] tracking-wide text-white/75 bg-black/25 border border-white/15 px-3 py-0.5 rounded-full">
             Arrastra para girar · Rueda o pellizco para zoom

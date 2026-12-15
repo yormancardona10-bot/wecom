@@ -12,7 +12,7 @@ import {
   Star,
   Truck,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { CATEGORIES, formatCOP, PRODUCTS } from '../data/catalog';
 import {
@@ -71,9 +71,18 @@ export function VelozaFlashGrid({
   onResetToEditorial,
 }: VelozaFlashGridProps) {
   const [addedId, setAddedId] = useState<string | null>(null);
+  const addedTimerRef = useRef<number | null>(null);
   const [page, setPage] = useState(1);
   const [activeSubfilter, setActiveSubfilter] = useState<SubfilterId>('all');
   const [sortBy, setSortBy] = useState<SortOptionId>('curated');
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
 
   const facets = useMemo(() => buildDynamicSubfilters(products), [products]);
 
@@ -117,7 +126,13 @@ export function VelozaFlashGrid({
     haptics.success();
     onQuickAdd(product.id, firstVar.id);
     setAddedId(product.id);
-    window.setTimeout(() => setAddedId(null), 1100);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => {
+      setAddedId(null);
+      addedTimerRef.current = null;
+    }, 1100);
   };
 
   const changePage = (nextPage: number) => {

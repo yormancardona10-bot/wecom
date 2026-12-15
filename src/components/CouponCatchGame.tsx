@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -21,7 +23,14 @@ import {
 import { fireEditorialConfetti } from '../hooks/useGamificationStore';
 import { haptics } from '../utils/haptics';
 import { soundFx } from '../utils/soundFx';
+import {
+  probeWebGLCapabilities,
+  useReducedMotionPreference,
+} from '../utils/webglSupport';
+import type { Catch3DItem } from './three/CouponCatch3DCanvas';
 import { ActionButton } from './ui/ActionButton';
+
+const CouponCatch3DCanvas = lazy(() => import('./three/CouponCatch3DCanvas'));
 
 type CatchItemKind = 'ticket' | 'bolt' | 'crate';
 
@@ -57,15 +66,9 @@ export function CouponCatchGame({
   onFinishGame,
   onApplyCoupon,
 }: CouponCatchGameProps) {
-  const reducedMotion = useMemo(() => {
-    if (
-      typeof window === 'undefined' ||
-      typeof window.matchMedia !== 'function'
-    ) {
-      return false;
-    }
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }, []);
+  const reducedMotion = useReducedMotionPreference();
+  const webgl = useMemo(() => probeWebGLCapabilities(), []);
+  const use3D = webgl.supported && !reducedMotion;
 
   const [phase, setPhase] = useState<'welcome' | 'countdown' | 'playing' | 'done'>(
     'welcome'
@@ -77,6 +80,7 @@ export function CouponCatchGame({
   const [basketX, setBasketX] = useState(50);
   const [basketPulse, setBasketPulse] = useState(false);
   const [items, setItems] = useState<FallingItem[]>([]);
+  const [items3D, setItems3D] = useState<Catch3DItem[]>([]);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
   const [localBest, setLocalBest] = useState(bestScore);
   const [lastWonCode, setLastWonCode] = useState<string | null>(null);
@@ -96,10 +100,27 @@ export function CouponCatchGame({
   });
   const onFinishRef = useRef(onFinishGame);
   onFinishRef.current = onFinishGame;
+  const timersRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     setLocalBest((prev) => Math.max(prev, bestScore));
   }, [bestScore]);
+
+  useEffect(() => {
+    const activeTimers = timersRef.current;
+    return () => {
+      activeTimers.forEach((id) => window.clearTimeout(id));
+      activeTimers.clear();
+    };
+  }, []);
+
+  const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
+    const tid = window.setTimeout(() => {
+      timersRef.current.delete(tid);
+      fn();
+    }, ms);
+    timersRef.current.add(tid);
+  }, []);
 
   const moveBasketTo = useCallback((nextX: number) => {
     const clamped = Math.max(10, Math.min(90, nextX));
@@ -111,11 +132,11 @@ export function CouponCatchGame({
     (xPct: number, yPct: number, text: string, tone: FloatingFeedback['tone']) => {
       const id = Date.now() + Math.random();
       setFeedbacks((prev) => [...prev.slice(-4), { id, xPct, yPct, text, tone }]);
-      window.setTimeout(() => {
+      scheduleTimeout(() => {
         setFeedbacks((prev) => prev.filter((f) => f.id !== id));
       }, 720);
     },
-    []
+    [scheduleTimeout]
   );
 
   // Cuenta regresiva 3 · 2 · 1 · ¡YA!
@@ -173,7 +194,43 @@ export function CouponCatchGame({
     };
   }, [phase]);
 
-  // Game Loop 60 FPS independiente de Hz (delta-time)
+  const handleCollectKind = useCallback(
+    (kind: CatchItemKind, xPct: number) => {
+      const now = performance.now();
+      setBasketPulse(true);
+      scheduleTimeout(() => setBasketPulse(false), 120);
+
+      if (kind === 'ticket') {
+        const pts = 15 * multiplierRef.current;
+        scoreRef.current += pts;
+        comboStreakRef.current += 1;
+        setScore(scoreRef.current);
+        haptics.tick();
+        soundFx.playCatchCombo(comboStreakRef.current);
+        pushFeedback(xPct, 74, `+${pts}`, 'gold');
+      } else if (kind === 'bolt') {
+        multiplierRef.current = 2;
+        boostUntilRef.current = now + 5000;
+        comboStreakRef.current += 1;
+        setMultiplier(2);
+        haptics.tap();
+        soundFx.playCatchCombo(comboStreakRef.current + 2);
+        pushFeedback(xPct, 72, '¡COMBO x2!', 'boost');
+      } else {
+        scoreRef.current = Math.max(0, scoreRef.current - 10);
+        multiplierRef.current = 1;
+        comboStreakRef.current = 0;
+        setScore(scoreRef.current);
+        setMultiplier(1);
+        haptics.tap();
+        soundFx.playPenalty();
+        pushFeedback(xPct, 74, '-10', 'danger');
+      }
+    },
+    [pushFeedback, scheduleTimeout]
+  );
+
+  // Game Loop 60 FPS independiente de Hz (2D fallback o sincronizador de reloj + spawner 3D)
   useEffect(() => {
     if (phase !== 'playing') return;
 
@@ -211,69 +268,54 @@ export function CouponCatchGame({
         const roll = Math.random();
         const kind: CatchItemKind =
           roll < 0.62 ? 'ticket' : roll < 0.8 ? 'bolt' : 'crate';
-        itemsRef.current.push({
-          id: nextItemIdRef.current++,
-          xPct: 12 + Math.random() * 76,
-          yPct: -6,
-          speedPerSec:
-            kind === 'bolt' ? 48 : kind === 'crate' ? 42 : 36 + Math.random() * 14,
-          kind,
-        });
+        const nextId = nextItemIdRef.current++;
+        const xPct = 12 + Math.random() * 76;
+        if (use3D) {
+          setItems3D((prev) => [
+            ...prev.slice(-14),
+            { id: nextId, xPct, kind, spinSeed: Math.random() * Math.PI },
+          ]);
+        } else {
+          itemsRef.current.push({
+            id: nextId,
+            xPct,
+            yPct: -6,
+            speedPerSec:
+              kind === 'bolt' ? 48 : kind === 'crate' ? 42 : 36 + Math.random() * 14,
+            kind,
+          });
+        }
       }
 
-      // Avance y colisión con la canasta
-      const surviving: FallingItem[] = [];
-      for (const item of itemsRef.current) {
-        const nextY = item.yPct + item.speedPerSec * dt;
-        const inCatchBand = nextY >= 77 && nextY <= 92;
-        const hitsBasket = Math.abs(item.xPct - basketXRef.current) <= 11.5;
+      if (!use3D) {
+        // Avance y colisión 2D cuando WebGL está deshabilitado o en reduced-motion
+        const surviving: FallingItem[] = [];
+        for (const item of itemsRef.current) {
+          const nextY = item.yPct + item.speedPerSec * dt;
+          const inCatchBand = nextY >= 77 && nextY <= 92;
+          const hitsBasket = Math.abs(item.xPct - basketXRef.current) <= 11.5;
 
-        if (inCatchBand && hitsBasket) {
-          setBasketPulse(true);
-          window.setTimeout(() => setBasketPulse(false), 120);
-
-          if (item.kind === 'ticket') {
-            const pts = 15 * multiplierRef.current;
-            scoreRef.current += pts;
-            comboStreakRef.current += 1;
-            setScore(scoreRef.current);
-            haptics.tick();
-            soundFx.playCatchCombo(comboStreakRef.current);
-            pushFeedback(item.xPct, 74, `+${pts}`, 'gold');
-          } else if (item.kind === 'bolt') {
-            multiplierRef.current = 2;
-            boostUntilRef.current = now + 5000;
-            comboStreakRef.current += 1;
-            setMultiplier(2);
-            haptics.tap();
-            soundFx.playCatchCombo(comboStreakRef.current + 2);
-            pushFeedback(item.xPct, 72, '¡COMBO x2!', 'boost');
-          } else {
-            scoreRef.current = Math.max(0, scoreRef.current - 10);
-            multiplierRef.current = 1;
-            comboStreakRef.current = 0;
-            setScore(scoreRef.current);
-            setMultiplier(1);
-            haptics.tap();
-            soundFx.playPenalty();
-            pushFeedback(item.xPct, 74, '-10', 'danger');
+          if (inCatchBand && hitsBasket) {
+            handleCollectKind(item.kind, item.xPct);
+            continue;
           }
-          continue;
+
+          if (nextY < 104) {
+            surviving.push({ ...item, yPct: nextY });
+          }
         }
 
-        if (nextY < 104) {
-          surviving.push({ ...item, yPct: nextY });
-        }
+        itemsRef.current = surviving;
+        setItems([...surviving]);
       }
-
-      itemsRef.current = surviving;
-      setItems([...surviving]);
 
       if (remaining <= 0) {
         const finalScore = scoreRef.current;
         const wonCode = finalScore >= COUPON_UNLOCK_SCORE ? 'FLASH25' : null;
         setLocalBest((prev) => Math.max(prev, finalScore));
         setLastWonCode(wonCode);
+        setItems([]);
+        setItems3D([]);
         setPhase('done');
         if (wonCode) {
           haptics.reward();
@@ -292,7 +334,7 @@ export function CouponCatchGame({
 
     rafId = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(rafId);
-  }, [phase, moveBasketTo, pushFeedback]);
+  }, [phase, use3D, moveBasketTo, handleCollectKind]);
 
   const startRound = () => {
     haptics.tap();
@@ -301,6 +343,7 @@ export function CouponCatchGame({
     multiplierRef.current = 1;
     comboStreakRef.current = 0;
     setItems([]);
+    setItems3D([]);
     setFeedbacks([]);
     setScore(0);
     setMultiplier(1);
@@ -358,12 +401,14 @@ export function CouponCatchGame({
         </div>
       </div>
 
-      {/* Tablero de Juego 60 FPS */}
+      {/* Tablero de Juego 60 FPS (3D Rapier en GPU o 2D accesible) */}
       <div
         ref={arenaRef}
         onPointerDown={handleArenaPointer}
         onPointerMove={handleArenaPointer}
-        className="relative h-64 rounded-2xl overflow-hidden bg-[#ECE6DA] border border-[#1C1917]/15 select-none touch-none flex items-center justify-center"
+        className={`relative rounded-2xl overflow-hidden bg-[#ECE6DA] border border-[#1C1917]/15 select-none touch-none flex items-center justify-center ${
+          phase === 'playing' && use3D ? 'min-h-[320px] sm:min-h-[380px]' : 'h-64'
+        }`}
       >
         {phase === 'welcome' && (
           <div className="w-full h-full p-4 flex flex-col justify-between bg-[#F5F1E8]/95">
@@ -393,7 +438,7 @@ export function CouponCatchGame({
               </div>
 
               <div className="p-2.5 rounded-xl bg-white border border-[#1C1917]/12 flex items-start gap-2">
-                <span className="w-7 h-7 rounded-lg bg-[#2F5E4E]/15 text-[#2F5E4E] flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-lg bg-[#C84B28]/15 text-[#C84B28] flex items-center justify-center shrink-0">
                   <Zap className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <div>
@@ -401,13 +446,13 @@ export function CouponCatchGame({
                     Destello Relámpago
                   </p>
                   <p className="text-[10px] text-[#57534E] leading-tight">
-                    Activa Combo x2 durante 5 segundos.
+                    Activa Combo ×2 durante 5 segundos.
                   </p>
                 </div>
               </div>
 
               <div className="p-2.5 rounded-xl bg-white border border-[#1C1917]/12 flex items-start gap-2">
-                <span className="w-7 h-7 rounded-lg bg-[#C84B28]/15 text-[#C84B28] flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-lg bg-[#D9381E]/15 text-[#D9381E] flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <div>
@@ -415,7 +460,7 @@ export function CouponCatchGame({
                     Caja Dañada
                   </p>
                   <p className="text-[10px] text-[#57534E] leading-tight">
-                    -10 pts y rompe tu multiplicador. ¡Evítala!
+                    -10 pts y rompe tu combo. ¡Evítalo!
                   </p>
                 </div>
               </div>
@@ -443,9 +488,73 @@ export function CouponCatchGame({
           </div>
         )}
 
-        {phase === 'playing' && (
+        {phase === 'playing' && use3D && (
+          <div className="w-full">
+            <Suspense
+              fallback={
+                <div className="h-[320px] sm:h-[380px] rounded-2xl bg-[#1A1816] text-[#F5F1E8] flex items-center justify-center font-mono text-xs">
+                  Iniciando físicas 3D...
+                </div>
+              }
+            >
+              <CouponCatch3DCanvas
+                items={items3D}
+                basketXPct={basketX}
+                multiplier={multiplier}
+                basketPulse={basketPulse}
+                onMoveBasketPct={moveBasketTo}
+                onItemHitBasket={(hit) => {
+                  setItems3D((prev) => prev.filter((it) => it.id !== hit.id));
+                  handleCollectKind(hit.kind, hit.xPct);
+                }}
+                onItemOutOfBounds={(id) => {
+                  setItems3D((prev) => prev.filter((it) => it.id !== id));
+                }}
+                overlay={
+                  <div className="w-full h-full relative">
+                    <span className="absolute top-3 left-3 font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-md bg-black/55 text-[#F5F1E8] border border-white/15">
+                      Arena 3D · Rapier
+                    </span>
+                    {feedbacks.map((fb) => (
+                      <span
+                        key={fb.id}
+                        aria-hidden="true"
+                        style={{ left: `${fb.xPct}%`, top: `${fb.yPct}%` }}
+                        className={`pointer-events-none absolute -translate-x-1/2 font-mono text-xs font-extrabold px-1.5 py-0.5 rounded bg-white/95 border border-[#1C1917]/15 shadow-xs ${
+                          fb.tone === 'boost'
+                            ? 'text-[#2F5E4E]'
+                            : fb.tone === 'danger'
+                              ? 'text-[#C84B28]'
+                              : 'text-[#8F6B1E]'
+                        }`}
+                      >
+                        {fb.text}
+                      </span>
+                    ))}
+                  </div>
+                }
+                fallback2d={
+                  <div className="relative h-64 w-full bg-[#ECE6DA]">
+                    {items.map((item) => (
+                      <div
+                        key={item.id}
+                        aria-hidden="true"
+                        style={{ left: `${item.xPct}%`, top: `${item.yPct}%` }}
+                        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-xl border bg-[#C49A45] text-[#1A1816] flex items-center justify-center"
+                      >
+                        <Ticket className="w-4 h-4" />
+                      </div>
+                    ))}
+                  </div>
+                }
+              />
+            </Suspense>
+          </div>
+        )}
+
+        {phase === 'playing' && !use3D && (
           <>
-            {/* Objetos cayendo */}
+            {/* Objetos cayendo (modo 2D accesible / sin WebGL) */}
             {items.map((item) => (
               <div
                 key={item.id}

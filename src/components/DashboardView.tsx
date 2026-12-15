@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
   Layers,
+  Megaphone,
   PackageCheck,
   Plus,
   Receipt,
@@ -31,7 +32,7 @@ import {
   seedScaledCatalog200,
   wecomDb,
 } from '../db/wecomDb';
-import type { CategoryId } from '../types/store';
+import type { CategoryId, Product } from '../types/store';
 import { formatPaymentMethodLabel } from '../utils/checkout';
 import { formatEscrowStatusLabel } from '../utils/escrowLabels';
 import { haptics } from '../utils/haptics';
@@ -46,6 +47,7 @@ interface DashboardViewProps {
   onBackToStore: () => void;
   onInspectProduct: (categoryId: CategoryId, productId: string) => void;
   onOpenPublish: () => void;
+  onOpenPromoStudio?: (product: Product) => void;
 }
 
 const WEEK_DAYS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -54,6 +56,7 @@ export function DashboardView({
   onBackToStore,
   onInspectProduct,
   onOpenPublish,
+  onOpenPromoStudio,
 }: DashboardViewProps) {
   const [busyAction, setBusyAction] = useState<
     'seed' | 'clear' | 'scale200' | 'restore24' | 'export' | 'import' | null
@@ -496,11 +499,11 @@ export function DashboardView({
             {topProducts.map(({ prod, views, adds }) => {
               const cat = CATEGORIES.find((c) => c.id === prod.categoryId);
               return (
-                <li key={prod.id}>
+                <li key={prod.id} className="py-2 flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => onInspectProduct(prod.categoryId, prod.id)}
-                    className="w-full min-h-[56px] py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#F5F1E8]/60 px-2 rounded-xl transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                    className="flex-1 min-w-0 min-h-[52px] py-1 flex items-center justify-between gap-3 text-left hover:bg-[#F5F1E8]/60 px-2 rounded-xl transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#EFECE4] shrink-0">
@@ -534,6 +537,22 @@ export function DashboardView({
                       />
                     </div>
                   </button>
+
+                  {onOpenPromoStudio && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptics.tap();
+                        onOpenPromoStudio(prod);
+                      }}
+                      title={`Crear publicidad para ${prod.shortLabel}`}
+                      aria-label={`Crear publicidad para ${prod.shortLabel}`}
+                      className="shrink-0 min-h-[36px] px-2.5 rounded-lg border border-[#1C1917]/15 bg-[#F5F1E8] hover:bg-[#ECE6DA] text-[11px] font-semibold text-[#1C1917] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Megaphone className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+                      <span className="hidden sm:inline">Publicidad</span>
+                    </button>
+                  )}
                 </li>
               );
             })}

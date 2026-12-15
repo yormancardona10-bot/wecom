@@ -324,6 +324,20 @@ export default function TryOnModal({
 
   const draggingManualRef = useRef(false);
   const lastDragRef = useRef({ x: 0, y: 0 });
+  const faceDetectedRef = useRef(false);
+  const uploadedUrlRef = useRef<string | null>(null);
+  const renderParamsRef = useRef({
+    product,
+    activeVariant,
+    manualScale,
+    manualOffset,
+  });
+  renderParamsRef.current = {
+    product,
+    activeVariant,
+    manualScale,
+    manualOffset,
+  };
 
   const reducedMotion = useMemo(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -339,6 +353,7 @@ export default function TryOnModal({
     }
     if (rafRef.current) {
       window.cancelAnimationFrame(rafRef.current);
+      window.clearTimeout(rafRef.current);
       rafRef.current = 0;
     }
   }, []);
@@ -477,7 +492,9 @@ export default function TryOnModal({
       landmarks: LandmarkPoint[],
       width: number,
       height: number,
-      mirrored: boolean
+      mirrored: boolean,
+      scaleFactor: number,
+      offset: { x: number; y: number }
     ): OverlayTransform => {
       const mapX = (nx: number) => (mirrored ? (1 - nx) * width : nx * width);
       const mapY = (ny: number) => ny * height;
@@ -498,7 +515,7 @@ export default function TryOnModal({
       const nx = mapX(noseBridge.x);
       const ny = mapY(noseBridge.y);
 
-      const ipdPx = Math.hypot(rx - lx, ry - ly) * manualScale;
+      const ipdPx = Math.hypot(rx - lx, ry - ly) * scaleFactor;
       const rollRad = Math.atan2(ry - ly, rx - lx);
       const yawFactor =
         ipdPx > 1 ? Math.max(-0.6, Math.min(0.6, (nx - midX) / ipdPx)) : 0;
@@ -507,29 +524,45 @@ export default function TryOnModal({
           ? Math.hypot(
               mapX(rightTemple.x) - mapX(leftTemple.x),
               mapY(rightTemple.y) - mapY(leftTemple.y)
-            ) * manualScale
+            ) * scaleFactor
           : ipdPx * 2.1;
 
       return {
-        centerX: (midX * 0.7 + nx * 0.3) + manualOffset.x,
-        centerY: (midY * 0.7 + ny * 0.3) + manualOffset.y,
+        centerX: (midX * 0.7 + nx * 0.3) + offset.x,
+        centerY: (midY * 0.7 + ny * 0.3) + offset.y,
         ipdPx,
         rollRad,
         yawFactor,
         templeWidthPx,
       };
     },
-    [manualScale, manualOffset]
+    []
   );
 
-  // Bucle en tiempo real para cámara
+  // Bucle en tiempo real para cámara sin reiniciar rAF al ajustar sliders/drag
   useEffect(() => {
     if (!isOpen || sourceMode !== 'camera') return;
     let lastTimestamp = -1;
+    let active = true;
+
+    const updateFaceDetected = (detected: boolean) => {
+      if (faceDetectedRef.current !== detected) {
+        faceDetectedRef.current = detected;
+        setFaceDetected(detected);
+      }
+    };
 
     const renderFrame = () => {
+      if (!active) return;
       const video = videoRef.current;
       const canvas = canvasRef.current;
+      const {
+        product: currProduct,
+        activeVariant: currVariant,
+        manualScale: currScale,
+        manualOffset: currOffset,
+      } = renderParamsRef.current;
+
       if (video && canvas && video.readyState >= 2) {
         const w = canvas.width;
         const h = canvas.height;
@@ -542,12 +575,12 @@ export default function TryOnModal({
           ctx.restore();
 
           let transform: OverlayTransform = {
-            centerX: w * 0.5 + manualOffset.x,
-            centerY: h * 0.44 + manualOffset.y,
-            ipdPx: w * 0.14 * manualScale,
+            centerX: w * 0.5 + currOffset.x,
+            centerY: h * 0.44 + currOffset.y,
+            ipdPx: w * 0.14 * currScale,
             rollRad: 0,
             yawFactor: 0,
-            templeWidthPx: w * 0.32 * manualScale,
+            templeWidthPx: w * 0.32 * currScale,
           };
 
           const landmarker = landmarkerRef.current;
@@ -559,10 +592,17 @@ export default function TryOnModal({
                 const res = landmarker.detectForVideo(video, now);
                 const face = res.faceLandmarks?.[0];
                 if (face && face.length > 263) {
-                  setFaceDetected(true);
-                  transform = computeTransformFromLandmarks(face, w, h, true);
+                  updateFaceDetected(true);
+                  transform = computeTransformFromLandmarks(
+                    face,
+                    w,
+                    h,
+                    true,
+                    currScale,
+                    currOffset
+                  );
                 } else {
-                  setFaceDetected(false);
+                  updateFaceDetected(false);
                 }
               } catch {
                 // Continuar con último encuadre estable
@@ -570,7 +610,7 @@ export default function TryOnModal({
             }
           }
 
-          drawProductOverlay25D(ctx, product, activeVariant, transform);
+          drawProductOverlay25D(ctx, currProduct, currVariant, transform);
         }
       }
 
@@ -586,20 +626,11 @@ export default function TryOnModal({
 
     rafRef.current = window.requestAnimationFrame(renderFrame);
     return () => {
+      active = false;
       window.cancelAnimationFrame(rafRef.current);
       window.clearTimeout(rafRef.current);
     };
-  }, [
-    isOpen,
-    sourceMode,
-    backend,
-    product,
-    activeVariant,
-    manualScale,
-    manualOffset,
-    reducedMotion,
-    computeTransformFromLandmarks,
-  ]);
+  }, [isOpen, sourceMode, backend, reducedMotion, computeTransformFromLandmarks]);
 
   // Render en modo retrato estático o foto subida
   useEffect(() => {
@@ -638,17 +669,22 @@ export default function TryOnModal({
           const res = landmarker.detect(buffer);
           const face = res.faceLandmarks?.[0];
           if (face && face.length > 263) {
+            faceDetectedRef.current = true;
             setFaceDetected(true);
             transform = computeTransformFromLandmarks(
               face,
               canvas.width,
               canvas.height,
-              false
+              false,
+              manualScale,
+              manualOffset
             );
           } else {
+            faceDetectedRef.current = false;
             setFaceDetected(false);
           }
         } catch {
+          faceDetectedRef.current = false;
           setFaceDetected(false);
         }
       }
@@ -657,8 +693,10 @@ export default function TryOnModal({
     };
 
     if (portraitPreset === 'upload' && uploadedImageUrl) {
+      let cancelled = false;
       const img = new Image();
       img.onload = () => {
+        if (cancelled) return;
         const bctx = buffer.getContext('2d');
         if (!bctx) return;
         bctx.fillStyle = '#E9E2D4';
@@ -679,13 +717,16 @@ export default function TryOnModal({
         applyDetectionAndDraw();
       };
       img.src = uploadedImageUrl;
-    } else {
-      drawEditorialPortrait(
-        buffer,
-        portraitPreset === 'studio-b' ? 'studio-b' : 'studio-a'
-      );
-      applyDetectionAndDraw();
+      return () => {
+        cancelled = true;
+      };
     }
+
+    drawEditorialPortrait(
+      buffer,
+      portraitPreset === 'studio-b' ? 'studio-b' : 'studio-a'
+    );
+    applyDetectionAndDraw();
   }, [
     isOpen,
     sourceMode,
@@ -703,14 +744,10 @@ export default function TryOnModal({
     if (!isOpen) {
       stopCamera();
       setSnapshotUrl(null);
-      return;
+      faceDetectedRef.current = false;
+      setFaceDetected(false);
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose, stopCamera]);
+  }, [isOpen, stopCamera]);
 
   useDialogA11y(isOpen, onClose);
 
@@ -718,6 +755,10 @@ export default function TryOnModal({
     return () => {
       landmarkerRef.current?.close();
       landmarkerRef.current = null;
+      if (uploadedUrlRef.current?.startsWith('blob:')) {
+        URL.revokeObjectURL(uploadedUrlRef.current);
+        uploadedUrlRef.current = null;
+      }
     };
   }, []);
 
@@ -725,19 +766,19 @@ export default function TryOnModal({
 
   const handleUploadPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        haptics.tap();
-        setUploadedImageUrl(reader.result);
-        setPortraitPreset('upload');
-        setSourceMode('portrait');
-        setManualOffset({ x: 0, y: 0 });
-        setManualScale(1);
-      }
-    };
-    reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    haptics.tap();
+    if (uploadedUrlRef.current?.startsWith('blob:')) {
+      URL.revokeObjectURL(uploadedUrlRef.current);
+    }
+    const nextUrl = URL.createObjectURL(file);
+    uploadedUrlRef.current = nextUrl;
+    setUploadedImageUrl(nextUrl);
+    setPortraitPreset('upload');
+    setSourceMode('portrait');
+    setManualOffset({ x: 0, y: 0 });
+    setManualScale(1);
   };
 
   const handleCaptureSnapshot = () => {

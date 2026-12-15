@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from '../utils/webglSupport';
 import {
   Clock,
   Coins,
@@ -8,91 +9,13 @@ import {
   Truck,
 } from 'lucide-react';
 import { COUPONS } from '../data/catalog';
+import { WHEEL_SLICES, type WheelSlice } from '../data/wheelSlices';
 import { fireEditorialConfetti } from '../hooks/useGamificationStore';
 import { haptics } from '../utils/haptics';
 import { soundFx } from '../utils/soundFx';
 import { ActionButton } from './ui/ActionButton';
 
-export interface WheelSlice {
-  id: string;
-  shortLabel: string;
-  title: string;
-  description: string;
-  couponCode: string | null;
-  bonusPoints: number;
-  fill: string;
-  textColor: string;
-  icon: 'tag' | 'coins' | 'truck' | 'gift';
-}
-
-export const WHEEL_SLICES: WheelSlice[] = [
-  {
-    id: 'veloza25',
-    shortLabel: '25% OFF',
-    title: '25% Extra Directo',
-    description: 'Aplica en toda la tienda sin monto mínimo hoy.',
-    couponCode: 'VELOZA25',
-    bonusPoints: 20,
-    fill: '#C84B28',
-    textColor: '#F5F1E8',
-    icon: 'tag',
-  },
-  {
-    id: 'pts60',
-    shortLabel: '+60 PTS',
-    title: '+60 Puntos Club Veloza',
-    description: 'Se suman de inmediato a tu nivel de coleccionista.',
-    couponCode: null,
-    bonusPoints: 60,
-    fill: '#EAE3D5',
-    textColor: '#1A1816',
-    icon: 'coins',
-  },
-  {
-    id: 'envio',
-    shortLabel: 'ENVÍO $0',
-    title: 'Envío Nacional Gratis',
-    description: 'Despacho sin costo a cualquier ciudad de Colombia.',
-    couponCode: 'ENVIOGRATIS',
-    bonusPoints: 15,
-    fill: '#2F5E4E',
-    textColor: '#F5F1E8',
-    icon: 'truck',
-  },
-  {
-    id: 'wecom30',
-    shortLabel: '30% OFF',
-    title: '30% Extra Editorial',
-    description: 'Válido en compras desde $60.000 COP.',
-    couponCode: 'WECOM30',
-    bonusPoints: 25,
-    fill: '#1A1816',
-    textColor: '#F5F1E8',
-    icon: 'tag',
-  },
-  {
-    id: 'pts100',
-    shortLabel: '+100 PTS',
-    title: '+100 Puntos Dorados',
-    description: 'Impulso rápido hacia tu Caja Misteriosa.',
-    couponCode: null,
-    bonusPoints: 100,
-    fill: '#C49A45',
-    textColor: '#1A1816',
-    icon: 'coins',
-  },
-  {
-    id: 'veloza35',
-    shortLabel: '35% VIP',
-    title: '35% Descuento VIP',
-    description: 'Aplica en pedidos desde $50.000 COP.',
-    couponCode: 'VELOZA35',
-    bonusPoints: 30,
-    fill: '#F5F1E8',
-    textColor: '#1A1816',
-    icon: 'gift',
-  },
-];
+export { WHEEL_SLICES, type WheelSlice };
 
 interface EditorialWheelProps {
   hasSpunToday: boolean;
@@ -150,15 +73,7 @@ export function EditorialWheel({
   onOpenMyPrizes,
   onNavigateAlternativeGame,
 }: EditorialWheelProps) {
-  const reducedMotion = useMemo(() => {
-    if (
-      typeof window === 'undefined' ||
-      typeof window.matchMedia !== 'function'
-    ) {
-      return false;
-    }
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }, []);
+  const reducedMotion = prefersReducedMotion();
 
   const [rotationDeg, setRotationDeg] = useState(0);
   const [spinning, setSpinning] = useState(false);
@@ -307,7 +222,7 @@ export function EditorialWheel({
               transform: `rotate(${rotationDeg.toFixed(2)}deg)`,
             }}
             role="img"
-            aria-label="Ruleta editorial WECOM Veloza de 6 premios"
+            aria-label="Ruleta editorial WECOM Veloza de 8 premios"
           >
             <circle
               cx="120"

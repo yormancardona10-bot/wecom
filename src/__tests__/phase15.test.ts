@@ -83,16 +83,16 @@ describe('Fase 15: Ecosistema de Juegos Editorial, Didáctico y Táctil', () => 
 
     const tabs = Array.from(host!.querySelectorAll('[role="tab"]'));
     expect(tabs.map((t) => t.textContent)).toEqual([
-      'Ruleta Veloza',
-      'Atrapa Cupones',
-      'Raspa y Gana',
+      'Gira & Gana',
+      'Atrapa Cupones 3D',
+      'Raspa y Gana 3D',
       'Racha 7 Días',
       'Mis Premios',
     ]);
 
     // Reglas desplegables
     const rulesBtn = Array.from(host!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Ver reglas')
+      b.textContent?.includes('Cómo funciona')
     );
     expect(rulesBtn).toBeDefined();
     act(() => {
@@ -268,7 +268,7 @@ describe('Fase 15: Ecosistema de Juegos Editorial, Didáctico y Táctil', () => 
 
     expect(onCompleteScratch).toHaveBeenCalledWith('SCRATCH15', 40);
     expect(host!.textContent).toContain('Premio Revelado (+40 pts)');
-    expect(host!.textContent).toContain('Aplicar cupón a mi compra');
+    expect(host!.textContent).toContain('Aplicar cupón en mi bolsa');
 
     act(() => {
       root.unmount();

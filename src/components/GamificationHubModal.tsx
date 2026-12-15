@@ -23,8 +23,8 @@ import {
 } from '../utils/soundFx';
 import { CouponCatchGame } from './CouponCatchGame';
 import { DailyStreakWidget } from './DailyStreakWidget';
-import { EditorialWheel } from './EditorialWheel';
 import { ScratchCardModal } from './ScratchCardModal';
+import { SpinWheel3D } from './SpinWheel3D';
 import { ActionButton } from './ui/ActionButton';
 import { AnimatedCount } from './ui/AnimatedNumber';
 
@@ -66,9 +66,9 @@ const HUB_TABS: Array<{
   label: string;
   Icon: typeof Disc;
 }> = [
-  { id: 'wheel', label: 'Ruleta Veloza', Icon: Disc },
-  { id: 'flash', label: 'Atrapa Cupones', Icon: Zap },
-  { id: 'scratch', label: 'Raspa y Gana', Icon: Sparkles },
+  { id: 'wheel', label: 'Gira & Gana', Icon: Disc },
+  { id: 'flash', label: 'Atrapa Cupones 3D', Icon: Zap },
+  { id: 'scratch', label: 'Raspa y Gana 3D', Icon: Sparkles },
   { id: 'streak', label: 'Racha 7 Días', Icon: Flame },
   { id: 'prizes', label: 'Mis Premios', Icon: Tag },
 ];
@@ -202,10 +202,13 @@ export function GamificationHubModal({
       onClick={onClose}
     >
       <div
-        data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-[#F5F1E8] border border-[#1C1917]/15 rounded-3xl p-4 sm:p-6 space-y-4 text-[#1A1816] shadow-2xl max-h-[92vh] overflow-y-auto"
+        className="w-full max-w-2xl bg-[#F5F1E8] border border-[#1C1917]/15 rounded-3xl text-[#1A1816] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden"
       >
+        <div
+          data-lenis-prevent
+          className="overflow-y-auto p-4 sm:p-6 space-y-4"
+        >
         {/* Cabecera Editorial de Progreso */}
         <div className="space-y-3 border-b border-[#1C1917]/12 pb-4">
           <div className="flex items-start justify-between gap-3">
@@ -350,7 +353,7 @@ export function GamificationHubModal({
                 className="font-mono text-[10px] px-2"
               >
                 <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{showRules ? 'Ocultar reglas' : '? Ver reglas'}</span>
+                <span>{showRules ? 'Ocultar reglas' : '? Cómo funciona'}</span>
               </ActionButton>
             </div>
 
@@ -362,9 +365,9 @@ export function GamificationHubModal({
           </div>
         )}
 
-        {/* Contenido Activo por Pestaña */}
+        {/* Contenido Activo por Pestaña (solo se monta el Canvas 3D activo) */}
         {tab === 'wheel' && (
-          <EditorialWheel
+          <SpinWheel3D
             hasSpunToday={hasSpunWheelToday}
             lastWheelPrize={lastWheelPrize}
             onCompleteSpin={(bonusPoints, prizeCode, prizeLabel) => {
@@ -518,12 +521,13 @@ export function GamificationHubModal({
               <p className="text-[11px] text-[#57534E] flex items-center gap-1.5 pt-1">
                 <Gift className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
                 <span>
-                  Juega la Ruleta Veloza, Atrapa Cupones, Raspa y Gana o Racha 7 Días para sumar más premios.
+                  Juega Gira &amp; Gana, Atrapa Cupones 3D, Raspa y Gana 3D o Racha 7 Días para sumar más premios.
                 </span>
               </p>
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

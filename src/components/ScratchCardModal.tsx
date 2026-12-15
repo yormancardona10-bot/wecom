@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Eye, Sparkles } from 'lucide-react';
 import { fireEditorialConfetti } from '../hooks/useGamificationStore';
 import { haptics } from '../utils/haptics';
 import { soundFx } from '../utils/soundFx';
+import {
+  probeWebGLCapabilities,
+  useReducedMotionPreference,
+} from '../utils/webglSupport';
 import { ActionButton } from './ui/ActionButton';
+
+const ScratchCard3DCanvas = lazy(() => import('./three/ScratchCard3DCanvas'));
 
 interface ScratchCardModalProps {
   hasScratchedToday: boolean;
@@ -33,6 +39,10 @@ export function ScratchCardModal({
   onCompleteScratch,
   onApplyCoupon,
 }: ScratchCardModalProps) {
+  const reducedMotion = useReducedMotionPreference();
+  const webgl = useMemo(() => probeWebGLCapabilities(), []);
+  const use3D = webgl.supported && !reducedMotion;
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const isDrawingRef = useRef(false);
   const completedRef = useRef(hasScratchedToday);
@@ -182,47 +192,80 @@ export function ScratchCardModal({
         </span>
       </div>
 
-      {/* Tarjeta Física Raspa y Gana */}
-      <div className="relative h-48 rounded-2xl overflow-hidden bg-white border border-[#1C1917]/15 flex flex-col items-center justify-center p-5 text-center select-none shadow-sm">
-        <div className="space-y-1.5">
-          <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#2F5E4E]">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Premio Revelado (+40 pts)</span>
-          </span>
-          <p className="text-2xl font-extrabold text-[#1A1816]">{prize.label}</p>
-          <p className="font-mono text-base font-bold text-[#C84B28] tracking-wider">
-            {prize.code}
-          </p>
-          <p className="text-xs text-[#57534E]">{prize.desc}</p>
-        </div>
+      {/* Tarjeta Física Raspa y Gana (3D metálico o respaldo 2D canvas) */}
+      {(() => {
+        const card2DNode = (
+          <div className="relative h-48 rounded-2xl overflow-hidden bg-white border border-[#1C1917]/15 flex flex-col items-center justify-center p-5 text-center select-none shadow-sm">
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#2F5E4E]">
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Premio Revelado (+40 pts)</span>
+              </span>
+              <p className="text-2xl font-extrabold text-[#1A1816]">{prize.label}</p>
+              <p className="font-mono text-base font-bold text-[#C84B28] tracking-wider">
+                {prize.code}
+              </p>
+              <p className="text-xs text-[#57534E]">{prize.desc}</p>
+            </div>
 
-        {!revealed && (
-          <canvas
-            ref={canvasRef}
-            width={460}
-            height={192}
-            aria-label="Área raspable para descubrir tu premio"
-            onPointerDown={(e) => {
-              isDrawingRef.current = true;
-              (e.target as HTMLCanvasElement).setPointerCapture?.(e.pointerId);
-              scratchAt(e.clientX, e.clientY);
-            }}
-            onPointerMove={(e) => {
-              if (!isDrawingRef.current) return;
-              scratchAt(e.clientX, e.clientY);
-            }}
-            onPointerUp={() => {
-              isDrawingRef.current = false;
-              checkScratchedArea();
-            }}
-            onPointerCancel={() => {
-              isDrawingRef.current = false;
-              checkScratchedArea();
-            }}
-            className="absolute inset-0 w-full h-full touch-none cursor-crosshair transition-opacity duration-300"
-          />
-        )}
-      </div>
+            {!revealed && (
+              <canvas
+                ref={canvasRef}
+                width={460}
+                height={192}
+                aria-label="Área raspable para descubrir tu premio"
+                onPointerDown={(e) => {
+                  isDrawingRef.current = true;
+                  (e.target as HTMLCanvasElement).setPointerCapture?.(e.pointerId);
+                  scratchAt(e.clientX, e.clientY);
+                }}
+                onPointerMove={(e) => {
+                  if (!isDrawingRef.current) return;
+                  scratchAt(e.clientX, e.clientY);
+                }}
+                onPointerUp={() => {
+                  isDrawingRef.current = false;
+                  checkScratchedArea();
+                }}
+                onPointerCancel={() => {
+                  isDrawingRef.current = false;
+                  checkScratchedArea();
+                }}
+                className="absolute inset-0 w-full h-full touch-none cursor-crosshair transition-opacity duration-300"
+              />
+            )}
+          </div>
+        );
+
+        if (use3D) {
+          return (
+            <Suspense fallback={card2DNode}>
+              <ScratchCard3DCanvas
+                prizeLabel={prize.label}
+                prizeCode={prize.code}
+                prizeDesc={prize.desc}
+                revealed={revealed}
+                onProgressPct={(pct) => setScratchPct(pct)}
+                onScratchTick={() => haptics.tick()}
+                onRevealComplete={finalizeReveal}
+                fallback2d={card2DNode}
+                overlay={
+                  <div className="p-3 flex items-center justify-between">
+                    <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-md bg-black/55 text-[#F5F1E8] border border-white/15">
+                      Placa VIP 3D
+                    </span>
+                    <span className="font-mono text-[11px] font-bold px-2.5 py-1 rounded-md bg-black/55 text-[#FDBA74] border border-white/15 tabular-nums">
+                      {revealed ? '¡Premio revelado!' : `${scratchPct}% raspado`}
+                    </span>
+                  </div>
+                }
+              />
+            </Suspense>
+          );
+        }
+
+        return card2DNode;
+      })()}
 
       {!revealed ? (
         <div className="flex justify-center">
@@ -263,7 +306,7 @@ export function ScratchCardModal({
               onApplyCoupon(prize.code);
             }}
           >
-            Aplicar cupón a mi compra
+            Aplicar cupón en mi bolsa
           </ActionButton>
         </div>
       )}

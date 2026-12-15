@@ -64,17 +64,26 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: [
-            '**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2}',
+            '**/*.{js,css,html,ico,png,svg,woff,woff2}',
           ],
-          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+          globIgnores: [
+            'src/assets/**',
+            '**/ort-wasm*',
+            '**/ModelViewerStage*',
+            '**/vendor-3d*',
+            '**/vendor-physics*',
+            '**/vendor-ai*',
+            '**/vision_bundle*',
+          ],
+          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
             {
-              urlPattern: /\/src\/assets\/images\/.*\.(?:jpg|jpeg|png|webp|svg)$/i,
+              urlPattern: /\/(?:src\/assets\/images|assets)\/.*\.(?:jpg|jpeg|png|webp|svg)$/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'wecom-product-images',
                 expiration: {
-                  maxEntries: 60,
+                  maxEntries: 80,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
@@ -113,7 +122,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: process.env.DISABLE_HMR !== 'true',
           type: 'module',
         },
       }),
@@ -140,8 +149,40 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
       },
+      dedupe: [
+        'react',
+        'react-dom',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'three',
+        '@react-three/fiber',
+        '@react-three/drei',
+      ],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'three',
+        'three/examples/jsm/environments/RoomEnvironment.js',
+        'three/examples/jsm/loaders/GLTFLoader.js',
+        'three/examples/jsm/postprocessing/EffectComposer.js',
+        'three/examples/jsm/postprocessing/RenderPass.js',
+        'three/examples/jsm/postprocessing/UnrealBloomPass.js',
+        'three/examples/jsm/postprocessing/OutputPass.js',
+        '@react-three/fiber',
+        '@react-three/drei',
+        '@react-three/rapier',
+      ],
+    },
+    worker: {
+      format: 'es' as const,
     },
     build: {
+      chunkSizeWarningLimit: 1100,
       rollupOptions: {
         output: {
           manualChunks(id: string) {
@@ -162,6 +203,25 @@ export default defineConfig(() => {
             }
             if (id.includes('/dexie')) {
               return 'vendor-db';
+            }
+            if (id.includes('/@dimforge/rapier3d') || id.includes('/@react-three/rapier')) {
+              return 'vendor-physics';
+            }
+            if (
+              id.includes('/@google/model-viewer') ||
+              id.includes('/@react-three/') ||
+              id.includes('/three/') ||
+              id.includes('/three-stdlib') ||
+              id.includes('/troika-') ||
+              id.includes('/lit')
+            ) {
+              return 'vendor-3d';
+            }
+            if (
+              id.includes('/@huggingface/transformers') ||
+              id.includes('/onnxruntime-web')
+            ) {
+              return 'vendor-ai';
             }
             return undefined;
           },

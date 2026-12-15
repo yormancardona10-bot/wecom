@@ -113,6 +113,10 @@ export function CartDrawer({
   useDialogA11y(isOpen, onClose);
 
   useEffect(() => {
+    if (!isOpen && step !== 'cart') {
+      setStep('cart');
+      return;
+    }
     if (isOpen && cart.length > 0 && step === 'receipt') {
       setStep('cart');
     }

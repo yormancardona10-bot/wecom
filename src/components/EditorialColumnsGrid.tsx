@@ -195,6 +195,7 @@ export function EditorialColumnsGrid({
                     src={cat.heroImage}
                     alt={cat.name}
                     fallbackTitle={cat.name}
+                    loading="eager"
                     className="w-full h-full object-cover"
                   />
                   <div

@@ -40,6 +40,27 @@ export interface ProductHotspot {
 
 export type LightingPreset = 'studio' | 'warm' | 'night';
 
+export type ProductViewAngleId =
+  | 'front'
+  | 'left-34'
+  | 'right-34'
+  | 'rear'
+  | 'macro';
+
+export interface ProductDerivedView {
+  id: ProductViewAngleId;
+  label: string;
+  image: string;
+  sourceBadge?: 'Vista 3D · 1 Foto' | 'Foto Real Verificada';
+}
+
+export interface ProductDepthMapData {
+  width: number;
+  height: number;
+  values: number[];
+  source: 'neural' | 'heuristic';
+}
+
 export type OfficialStoreId =
   | 'atelier-bogota'
   | 'studio-medellin'
@@ -64,12 +85,16 @@ export interface Product {
   imageAlt: string;
   description: string;
   specs: string[];
+  promoHooks?: string[];
+  promoBadge?: string;
   isFlashDeal: boolean;
   isTopSeller: boolean;
   variants: ProductVariant[];
   model3dUrl?: string;
   hotspots?: ProductHotspot[];
   lightingPreset?: LightingPreset;
+  galleryViews?: ProductDerivedView[];
+  depthMap?: ProductDepthMapData;
 }
 
 export interface CartItem {
