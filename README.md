@@ -3,19 +3,19 @@
 **WECOM · Veloza** es una aplicación e-commerce 100% client-side que combina diseño editorial de retícula `1px` sobre crema cálido (`#F5F1E8`) con mecánicas de alta conversión, IA en el navegador, persistencia local en IndexedDB y soporte PWA instalable offline.
 
 ## Arquitectura 100% Frontend
-- **Capa Visual & Física:** React 19 + TypeScript estricto, Tailwind CSS v4, `Lenis` (scroll suave con `data-lenis-prevent` en modales/drawers), `Motion` (`LazyMotion` + `layoutId`), `View Transitions API` y retroalimentación háptica (`haptics.ts`).
+- **Capa Visual & Física:** React 19 + TypeScript estricto, Tailwind CSS v4, `Lenis` (scroll suave con `data-lenis-prevent` en modales/drawers), `Motion` (`LazyMotion` + `layoutId`), `View Transitions API` y retroalimentación háptica + Web Audio (`soundFx.ts` / `haptics.ts`).
 - **Showroom 3D & IA Diferida (*Lazy*):**
-  - `@google/model-viewer` en chunk separado con iluminación `DÍA / NOCHE` y *hotspots*.
+  - Estudio 3D interactivo (`ProductStage3D`) con 3 ambientes de iluminación (`Estudio Día`, `Luz Cálida`, `Noche`), cámara (`Frente`, `3/4`, `Perfil`, `Auto-giro 360°`), zoom y pines técnicos `01–03`.
   - Probador Virtual 2.5D (`TryOnModal`) con `@mediapipe/tasks-vision` (478 puntos faciales, WebGPU/WASM con respaldo manual).
   - Búsqueda Visual por foto en Web Worker (`@huggingface/transformers` CLIP con respaldo cromático local).
+- **Ecosistema de Juegos & Recompensas:**
+  - Centro de Recompensas (`GamificationHubModal`) con rango del comprador, **Ruleta Veloza**, **Atrapa Cupones** (60 FPS), **Raspa y Gana** en `<canvas>`, **Racha 7 Días**, **Caja Misteriosa** y billetera **Mis Premios** conectada a *"Tu Selección"*.
 - **Marketplace, Escrow & Escala:**
   - Chat de negociación (`NegotiationDrawer`) con filtro DLP anti-evasión y tokens `PriceLockToken` de 15 minutos compatibles con cupones.
-  - Seguimiento de custodia **Escrow** (`OrderEscrowTracker`) con PIN de 6 dígitos y código QR SVG determinístico sin dependencias externas.
-  - Comparador editorial `1px` de hasta 3 productos con bandas de mercado `P25 / P50 / P75`.
-  - Motor de catálogo e insights en **Dexie.js (IndexedDB)** escalable a **216+ SKUs** en 1 clic.
-- **PWA Offline:** `vite-plugin-pwa` (`manifest.webmanifest`, `sw.js`, caché de catálogo e imágenes de producto).
+  - Seguimiento de custodia **Escrow** (`OrderEscrowTracker`) con estados en español claro, PIN de 6 dígitos y código QR SVG determinístico.
+  - Catálogo persistido en **Dexie.js (IndexedDB)** escalable a **216+ SKUs** y PWA offline (`vite-plugin-pwa`).
 
-## Comandos
+## Comandos Locales
 
 ```bash
 npm install
@@ -27,13 +27,15 @@ npm run build    # Compilación de producción en dist/
 npm run preview  # Vista previa local del build de producción
 ```
 
-## Guía de Despliegue (Vercel / Cloudflare Pages / Netlify)
-Al ser una SPA + PWA estática 100% frontend, solo necesitas publicar la carpeta `dist/`:
+## Despliegue Rápido desde Git (Vista Previa para Cliente)
 
-- **Comando de build:** `npm run build`
-- **Directorio de salida:** `dist`
-- **Cabeceras recomendadas** (`_headers` en Cloudflare Pages / Netlify o `vercel.json`):
-  - `Service-Worker-Allowed: /` para `/sw.js`
-  - `Cache-Control: no-cache` para `/sw.js` y `/manifest.webmanifest`
-  - `Cache-Control: public, max-age=31536000, immutable` para `/assets/*`
-  - Opcional para aceleración WASM multi-hilo: `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: credentialless` (verificando compatibilidad con fuentes externas cacheadas).
+El repositorio incluye configuración lista para las 3 plataformas principales:
+
+1. **GitHub Pages (automático con GitHub Actions):**
+   - Sube el proyecto a tu repositorio (`main` o `master`).
+   - En GitHub ve a **Settings → Pages → Source** y selecciona **GitHub Actions**.
+   - El flujo `.github/workflows/deploy.yml` ejecuta pruebas, compila con la ruta base del repositorio y publica la URL de vista previa automáticamente.
+2. **Vercel (recomendado para enlace instantáneo):**
+   - Importa el repositorio en Vercel (`vercel.json` ya configura SPA + cabeceras PWA).
+3. **Netlify:**
+   - Conecta el repositorio en Netlify (`netlify.toml` ya define `npm run build` y `dist/`).

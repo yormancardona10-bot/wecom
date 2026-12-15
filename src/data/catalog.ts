@@ -1,4 +1,16 @@
 import type { CategoryDefinition, CouponDefinition, Product } from '../types/store';
+import smartphoneImg from '../assets/images/wecom_tech_smartphone_1797261056032.jpg';
+import headphonesImg from '../assets/images/wecom_tech_headphones_1797261052023.jpg';
+import watchImg from '../assets/images/product_reloj_minimal_1797260518244.jpg';
+import blazerImg from '../assets/images/hero_editorial_lookbook_1797260515050.jpg';
+import linenShirtImg from '../assets/images/product_camisa_lino_1797260516885.jpg';
+import espressoImg from '../assets/images/wecom_electro_espresso_1797261052623.jpg';
+import ceramicSetImg from '../assets/images/product_kit_ceramica_1797260517149.jpg';
+import sneakerImg from '../assets/images/wecom_footwear_sneaker_1797261054407.jpg';
+import sunglassesImg from '../assets/images/product_gafas_acetato_1797260514334.jpg';
+import crossbodyImg from '../assets/images/product_bolso_cuero_1797260515646.jpg';
+import duffelImg from '../assets/images/wecom_carry_duffel_1797261056099.jpg';
+import botanicImg from '../assets/images/wecom_botanic_planter_1797261054765.jpg';
 
 export const FREE_SHIPPING_THRESHOLD = 80000;
 export const TIER_2_EXTRA_DISCOUNT_THRESHOLD = 160000;
@@ -174,18 +186,18 @@ export const SOCIAL_PROOF_EVENTS = [
 ];
 
 const IMG = {
-  smartphone: '/src/assets/images/wecom_tech_smartphone_1797261056032.jpg',
-  headphones: '/src/assets/images/wecom_tech_headphones_1797261052023.jpg',
-  watch: '/src/assets/images/product_reloj_minimal_1797260518244.jpg',
-  blazer: '/src/assets/images/hero_editorial_lookbook_1797260515050.jpg',
-  linenShirt: '/src/assets/images/product_camisa_lino_1797260516885.jpg',
-  espresso: '/src/assets/images/wecom_electro_espresso_1797261052623.jpg',
-  ceramicSet: '/src/assets/images/product_kit_ceramica_1797260517149.jpg',
-  sneaker: '/src/assets/images/wecom_footwear_sneaker_1797261054407.jpg',
-  sunglasses: '/src/assets/images/product_gafas_acetato_1797260514334.jpg',
-  crossbody: '/src/assets/images/product_bolso_cuero_1797260515646.jpg',
-  duffel: '/src/assets/images/wecom_carry_duffel_1797261056099.jpg',
-  botanic: '/src/assets/images/wecom_botanic_planter_1797261054765.jpg',
+  smartphone: smartphoneImg,
+  headphones: headphonesImg,
+  watch: watchImg,
+  blazer: blazerImg,
+  linenShirt: linenShirtImg,
+  espresso: espressoImg,
+  ceramicSet: ceramicSetImg,
+  sneaker: sneakerImg,
+  sunglasses: sunglassesImg,
+  crossbody: crossbodyImg,
+  duffel: duffelImg,
+  botanic: botanicImg,
 };
 
 export const CATEGORIES: CategoryDefinition[] = [
