@@ -952,6 +952,28 @@ export function CouponCatch3D({
   const frenzy = phase === 'playing' && timeLeft <= 5;
 
   useEffect(() => {
+    if (comboUntil <= 0) return;
+    const ms = comboUntil - Date.now();
+    if (ms <= 0) {
+      setComboUntil(0);
+      return;
+    }
+    const id = window.setTimeout(() => setComboUntil(0), ms + 20);
+    return () => window.clearTimeout(id);
+  }, [comboUntil]);
+
+  useEffect(() => {
+    if (magnetUntil <= 0) return;
+    const ms = magnetUntil - Date.now();
+    if (ms <= 0) {
+      setMagnetUntil(0);
+      return;
+    }
+    const id = window.setTimeout(() => setMagnetUntil(0), ms + 20);
+    return () => window.clearTimeout(id);
+  }, [magnetUntil]);
+
+  useEffect(() => {
     setLocalBest(bestScore);
   }, [bestScore]);
 
@@ -1132,7 +1154,7 @@ export function CouponCatch3D({
               )}
 
               {phase === 'intro' && (
-                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/90 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center gap-4">
+                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/95 flex flex-col items-center justify-center p-5 text-center gap-4">
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-md text-left">
                     <div className="p-2.5 rounded-xl bg-white border border-[#C49A45]/40">
                       <p className="text-[11px] font-bold text-[#C49A45]">Cupón Dorado</p>
@@ -1167,7 +1189,7 @@ export function CouponCatch3D({
               )}
 
               {phase === 'summary' && (
-                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/92 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center gap-3">
+                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/96 flex flex-col items-center justify-center p-5 text-center gap-3">
                   <SparklesIcon className="w-7 h-7 text-[#C49A45]" aria-hidden="true" />
                   <div>
                     <p className="text-lg font-extrabold text-[#1A1816] tabular-nums">

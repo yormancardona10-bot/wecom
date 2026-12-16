@@ -6,6 +6,7 @@ import {
   Flame,
   LayoutGrid,
   Menu,
+  MessageSquare,
   Search,
   ShieldCheck,
   ShoppingBag,
@@ -23,25 +24,57 @@ import {
 } from '../data/catalog';
 import { getOfficialStoreById } from '../data/officialStores';
 import { useScrollDirection } from '../hooks/useScrollDirection';
-import type { OfficialStoreId, QuickFilterType } from '../types/store';
+import type {
+  AuthSession,
+  CategoryId,
+  OfficialStoreId,
+  QuickFilterType,
+} from '../types/store';
+import type {
+  SortOptionId,
+  SubfilterFacet,
+  SubfilterId,
+} from '../utils/subcategoryFilters';
+import { SubcategoryBar } from './SubcategoryBar';
 import { ActionButton } from './ui/ActionButton';
 import { AnimatedCount } from './ui/AnimatedNumber';
+import { GeometricBrandMark } from './ui/GeometricBrandMark';
+
+export interface UnifiedHeaderBarConfig {
+  facets: SubfilterFacet[];
+  activeSubfilter: SubfilterId;
+  sortBy: SortOptionId;
+  selectedCollectionId: CategoryId | 'all';
+  onSelectSubfilter: (id: SubfilterId) => void;
+  onChangeSort: (sort: SortOptionId) => void;
+  onSelectCollection: (catId: CategoryId | 'all') => void;
+}
 
 interface CompactHeaderProps {
   query: string;
   quickFilter: QuickFilterType;
   selectedStoreId?: OfficialStoreId | null;
   isCategoryContext?: boolean;
+  contextBreadcrumb?: string;
   points: number;
   pendingRewardsCount?: number;
+  favoritesCount?: number;
   cartCount: number;
   subtotal: number;
+  authSession?: AuthSession | null;
+  unreadMessagesCount?: number;
+  unifiedBar?: UnifiedHeaderBarConfig;
   onGoHome: () => void;
   onOpenToolsMenu: () => void;
   onOpenOfficialStores: () => void;
   onOpenSearchPalette: () => void;
   onOpenRewardsHub: () => void;
+  onOpenWatchlist?: () => void;
   onOpenProfile: () => void;
+  onOpenAuthPortal?: () => void;
+  onOpenMessages?: () => void;
+  onOpenMerchantWorkspace?: () => void;
+  onLogout?: () => void;
   onOpenCart: () => void;
   onFilterChange: (f: QuickFilterType) => void;
 }
@@ -112,16 +145,26 @@ export function CompactHeader({
   quickFilter,
   selectedStoreId = null,
   isCategoryContext = false,
+  contextBreadcrumb,
   points,
   pendingRewardsCount = 0,
+  favoritesCount = 0,
   cartCount,
   subtotal,
+  authSession = null,
+  unreadMessagesCount = 0,
+  unifiedBar,
   onGoHome,
   onOpenToolsMenu,
   onOpenOfficialStores,
   onOpenSearchPalette,
   onOpenRewardsHub,
+  onOpenWatchlist,
   onOpenProfile,
+  onOpenAuthPortal,
+  onOpenMessages,
+  onOpenMerchantWorkspace,
+  onLogout,
   onOpenCart,
   onFilterChange,
 }: CompactHeaderProps) {
@@ -271,7 +314,7 @@ export function CompactHeader({
           </button>
         </div>
 
-        {/* Centro: Buscador integrado (Ctrl+K / Cmd+K) */}
+        {/* Centro: Buscador integrado (Ctrl+K / Cmd+K + búsqueda visual) */}
         <button
           type="button"
           onClick={onOpenSearchPalette}
@@ -293,8 +336,8 @@ export function CompactHeader({
           </kbd>
         </button>
 
-        {/* Derecha limpia: Píldora Urgencia/Puntos + Perfil + Carrito (único primary) */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        {/* Derecha limpia: Puntos + Mensajes + Favoritos + Cuenta + Bolsa */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <m.div
             key={points}
             initial={false}
@@ -326,17 +369,103 @@ export function CompactHeader({
             </ActionButton>
           </m.div>
 
-          <div className="hidden sm:block shrink-0">
+          {onOpenMessages && (
             <ActionButton
               variant="ghost"
               size="icon"
-              onClick={onOpenProfile}
-              aria-label="Perfil y Dashboard WECOM"
-              className="hover:no-underline"
+              onClick={onOpenMessages}
+              aria-label={`Abrir mensajes (${unreadMessagesCount} sin leer)`}
+              title="Mensajes directos con tiendas"
+              className="relative hover:no-underline shrink-0"
             >
-              <User className="w-4 h-4 stroke-[1.75]" aria-hidden="true" />
+              <MessageSquare className="w-4 h-4 stroke-[1.8]" aria-hidden="true" />
+              {unreadMessagesCount > 0 && (
+                <span className="absolute top-1 right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#C84B28] text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                  {unreadMessagesCount}
+                </span>
+              )}
             </ActionButton>
-          </div>
+          )}
+
+          {onOpenWatchlist && (
+            <ActionButton
+              variant="ghost"
+              size="icon"
+              onClick={onOpenWatchlist}
+              aria-label={`Abrir favoritos (${favoritesCount})`}
+              title="Favoritos"
+              className="relative hidden sm:inline-flex hover:no-underline shrink-0"
+            >
+              <Heart
+                className={`w-4 h-4 stroke-[1.8] ${
+                  favoritesCount > 0 ? 'fill-[#C84B28] text-[#C84B28]' : ''
+                }`}
+                aria-hidden="true"
+              />
+              {favoritesCount > 0 && (
+                <span className="absolute top-1 right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-[#1A1816] text-[#F5F1E8] text-[9px] font-bold flex items-center justify-center tabular-nums">
+                  {favoritesCount}
+                </span>
+              )}
+            </ActionButton>
+          )}
+
+          {authSession ? (
+            <div className="hidden sm:flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={
+                  authSession.role === 'comerciante' && onOpenMerchantWorkspace
+                    ? onOpenMerchantWorkspace
+                    : onOpenAuthPortal ?? onOpenProfile
+                }
+                aria-label={`Cuenta activa: ${authSession.fullName} (${authSession.role === 'comerciante' ? 'Comerciante' : 'Comprador'})`}
+                className="min-h-[36px] px-2.5 rounded-lg bg-white/80 hover:bg-[#ECE6DA] border border-[#1C1917]/15 flex items-center gap-1.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816]"
+              >
+                {authSession.role === 'comerciante' ? (
+                  <Store
+                    className="w-3.5 h-3.5 text-[#045743] shrink-0"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <User
+                    className="w-3.5 h-3.5 text-[#C84B28] shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="text-xs font-semibold text-[#1A1816] max-w-[96px] truncate">
+                  {authSession.fullName.split(' ')[0]}
+                </span>
+                <span className="hidden xl:inline text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#EAE3D5] text-[#57534E]">
+                  {authSession.role === 'comerciante' ? 'Mi Comercio' : 'Cliente'}
+                </span>
+              </button>
+              {onLogout && (
+                <ActionButton
+                  variant="ghost"
+                  size="icon"
+                  onClick={onLogout}
+                  aria-label="Cerrar sesión"
+                  title="Cerrar sesión"
+                  className="hover:no-underline"
+                >
+                  <LogOut className="w-3.5 h-3.5 stroke-[1.8]" aria-hidden="true" />
+                </ActionButton>
+              )}
+            </div>
+          ) : (
+            <div className="hidden sm:block shrink-0">
+              <ActionButton
+                variant="secondary"
+                size="sm"
+                onClick={onOpenAuthPortal ?? onOpenProfile}
+                aria-label="Ingresar o crear cuenta WECOM"
+              >
+                <User className="w-3.5 h-3.5 stroke-[1.8]" aria-hidden="true" />
+                <span>Ingresar</span>
+              </ActionButton>
+            </div>
+          )}
 
           <ActionButton
             variant="primary"
@@ -551,7 +680,7 @@ export function CompactHeader({
             </m.button>
           </div>
         </div>
-      </div>
+      )}
     </header>
   );
 }

@@ -13,7 +13,12 @@ export type SubfilterId =
   | 'under50k'
   | 'flash';
 
-export type SortOptionId = 'curated' | 'price_asc' | 'price_desc' | 'rating';
+export type SortOptionId =
+  | 'curated'
+  | 'price_asc'
+  | 'discount_desc'
+  | 'price_desc'
+  | 'rating';
 
 export interface SubfilterFacet {
   id: SubfilterId;
@@ -22,9 +27,10 @@ export interface SubfilterFacet {
 }
 
 export const SORT_OPTIONS: Array<{ id: SortOptionId; label: string }> = [
-  { id: 'curated', label: 'Curados' },
-  { id: 'price_asc', label: 'Menor precio COP' },
-  { id: 'price_desc', label: 'Mayor precio COP' },
+  { id: 'curated', label: 'Destacados' },
+  { id: 'price_asc', label: 'Menor precio' },
+  { id: 'discount_desc', label: 'Mayor descuento' },
+  { id: 'price_desc', label: 'Mayor precio' },
   { id: 'rating', label: 'Mejor valorados' },
 ];
 
@@ -123,6 +129,8 @@ export function applySubfilterAndSort(
   switch (sortBy) {
     case 'price_asc':
       return filtered.sort((a, b) => a.price - b.price);
+    case 'discount_desc':
+      return filtered.sort((a, b) => b.discountPercent - a.discountPercent);
     case 'price_desc':
       return filtered.sort((a, b) => b.price - a.price);
     case 'rating':

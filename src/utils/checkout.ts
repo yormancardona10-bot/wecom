@@ -3,7 +3,11 @@ import {
   FREE_SHIPPING_THRESHOLD,
   STANDARD_SHIPPING_COST,
 } from '../data/catalog';
-import type { CheckoutFormData, CheckoutPaymentMethod } from '../types/store';
+import type {
+  CheckoutDeliveryMode,
+  CheckoutFormData,
+  CheckoutPaymentMethod,
+} from '../types/store';
 
 export interface ColombiaCityShipping {
   id: string;
@@ -15,23 +19,15 @@ export interface ColombiaCityShipping {
 export const COLOMBIA_CITIES: ColombiaCityShipping[] = [
   { id: 'Bogotá', label: 'Bogotá', baseShippingCop: 11900, promiseWindow: '24–36h' },
   { id: 'Medellín', label: 'Medellín', baseShippingCop: 9900, promiseWindow: '24h' },
+  { id: 'Envigado', label: 'Envigado', baseShippingCop: 8900, promiseWindow: 'Mismo día' },
+  { id: 'Itagüí', label: 'Itagüí', baseShippingCop: 8900, promiseWindow: 'Mismo día' },
+  { id: 'Sabaneta', label: 'Sabaneta', baseShippingCop: 8900, promiseWindow: 'Mismo día' },
+  { id: 'Bello', label: 'Bello', baseShippingCop: 9500, promiseWindow: '24h' },
   { id: 'Cali', label: 'Cali', baseShippingCop: 11900, promiseWindow: '24–48h' },
   {
     id: 'Barranquilla',
     label: 'Barranquilla',
     baseShippingCop: 12900,
-    promiseWindow: '24–48h',
-  },
-  {
-    id: 'Cartagena',
-    label: 'Cartagena',
-    baseShippingCop: 12900,
-    promiseWindow: '24–48h',
-  },
-  {
-    id: 'Bucaramanga',
-    label: 'Bucaramanga',
-    baseShippingCop: 11900,
     promiseWindow: '24–48h',
   },
   {
@@ -41,6 +37,33 @@ export const COLOMBIA_CITIES: ColombiaCityShipping[] = [
     promiseWindow: '24–48h',
   },
 ];
+
+export const ABURRA_PICKUP_POINTS = [
+  {
+    id: 'studio-medellin',
+    label: 'Studio Medellín · Laureles (Circular 73B # 39-18)',
+    city: 'Medellín',
+    hours: 'Lun–Sáb 8:30 a.m. – 6:30 p.m.',
+  },
+  {
+    id: 'atelier-bogota',
+    label: 'Atelier Sede El Poblado · Provenza (Cra. 35 # 7-42)',
+    city: 'Medellín',
+    hours: 'Lun–Sáb 9:00 a.m. – 7:00 p.m.',
+  },
+  {
+    id: 'optics-lab-co',
+    label: 'Optics Lab CO · Envigado Jardines (Cll 37 Sur # 43A-24)',
+    city: 'Envigado',
+    hours: 'Lun–Sáb 9:30 a.m. – 6:30 p.m.',
+  },
+  {
+    id: 'botanic-house',
+    label: 'Botanic House · Itagüí Parque Principal (Cra. 50 # 51-36)',
+    city: 'Itagüí',
+    hours: 'Lun–Vie 8:00 a.m. – 6:00 p.m.',
+  },
+] as const;
 
 export const PAYMENT_METHOD_OPTIONS: Array<{
   id: CheckoutPaymentMethod;
@@ -116,7 +139,7 @@ export function getCityShippingOption(city: string): ColombiaCityShipping {
 export interface CheckoutShippingEstimate {
   shippingCost: number;
   isFreeShipping: boolean;
-  unlockReason: 'threshold_80k' | 'coupon_enviogratis' | 'none';
+  unlockReason: 'threshold_80k' | 'coupon_enviogratis' | 'local_pickup' | 'none';
   promiseWindow: string;
   amountToFreeShipping: number;
   shippingStatusLabel: string;
@@ -125,8 +148,20 @@ export interface CheckoutShippingEstimate {
 export function calculateCheckoutShipping(
   subtotal: number,
   couponCode: string | null,
-  city: string
+  city: string,
+  deliveryMode: CheckoutDeliveryMode = 'domicilio'
 ): CheckoutShippingEstimate {
+  if (deliveryMode === 'recogida') {
+    return {
+      shippingCost: 0,
+      isFreeShipping: true,
+      unlockReason: 'local_pickup',
+      promiseWindow: 'Listo en 2h · Recogida en local',
+      amountToFreeShipping: 0,
+      shippingStatusLabel: '$0 COP — Recogida en local sin costo',
+    };
+  }
+
   const cityOpt = getCityShippingOption(city);
   const normalizedCoupon = couponCode ? couponCode.trim().toUpperCase() : null;
   const couponDef = normalizedCoupon ? COUPONS[normalizedCoupon] ?? null : null;
@@ -168,7 +203,8 @@ export function normalizeColombianPhone(raw: string): string {
 
 export function validateCheckoutField(
   field: CheckoutFieldName,
-  value: string
+  value: string,
+  deliveryMode: CheckoutDeliveryMode = 'domicilio'
 ): string | null {
   const trimmed = value.trim();
 
@@ -196,6 +232,11 @@ export function validateCheckoutField(
       return null;
     }
     case 'address': {
+      if (deliveryMode === 'recogida') {
+        return trimmed.length >= 3
+          ? null
+          : 'Selecciona el punto de recogida en el Valle de Aburrá.';
+      }
       if (trimmed.length < 6) {
         return 'Incluye calle o carrera, número y complemento para entrega 24–48h.';
       }
@@ -205,13 +246,14 @@ export function validateCheckoutField(
 }
 
 export function validateCheckoutStep1(
-  form: Pick<CheckoutFormData, CheckoutFieldName>
+  form: Pick<CheckoutFormData, CheckoutFieldName | 'deliveryMode'>
 ): { valid: boolean; errors: CheckoutFieldErrors } {
+  const mode = form.deliveryMode ?? 'domicilio';
   const fields: CheckoutFieldName[] = ['fullName', 'phone', 'city', 'address'];
   const errors: CheckoutFieldErrors = {};
 
   for (const field of fields) {
-    const err = validateCheckoutField(field, form[field]);
+    const err = validateCheckoutField(field, form[field], mode);
     if (err) {
       errors[field] = err;
     }

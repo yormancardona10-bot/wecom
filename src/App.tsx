@@ -2,10 +2,11 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import { registerSW } from 'virtual:pwa-register';
+import { useAuthSession } from './hooks/useAuthSession';
 import { useCatalogProducts } from './hooks/useCatalogProducts';
 import { filterCatalogProducts, useStore } from './hooks/useStore';
 import { useGamificationStore } from './hooks/useGamificationStore';
-import { formatCOP } from './data/catalog';
+import { CATEGORIES, formatCOP } from './data/catalog';
 import { getOfficialStoreById } from './data/officialStores';
 import { ensureCatalogSeeded, wecomDb } from './db/wecomDb';
 import type {
@@ -17,6 +18,11 @@ import type {
 } from './types/store';
 import { SmoothScrollProvider } from './components/SmoothScrollProvider';
 import { resolveSkuDeepLink } from './utils/promoAudioSynth';
+import {
+  buildDynamicSubfilters,
+  type SortOptionId,
+  type SubfilterId,
+} from './utils/subcategoryFilters';
 import { runViewTransition } from './utils/viewTransition';
 import { haptics } from './utils/haptics';
 import { toggleFavoriteInDb } from './utils/watchlist';
@@ -32,6 +38,7 @@ import {
   pushEditorialToast,
 } from './components/ui/EditorialToast';
 import type { HelpConciergeTab } from './components/HelpConciergeDrawer';
+import type { MessagesModalTarget } from './components/MessagesCenterModal';
 
 const VelozaFlashGrid = lazy(() =>
   import('./components/VelozaFlashGrid').then((m) => ({
@@ -113,6 +120,21 @@ const PromoStudioModal = lazy(() =>
     default: m.PromoStudioModal,
   }))
 );
+const AuthPortalModal = lazy(() =>
+  import('./components/AuthPortalModal').then((m) => ({
+    default: m.AuthPortalModal,
+  }))
+);
+const MerchantWorkspaceView = lazy(() =>
+  import('./components/MerchantWorkspaceView').then((m) => ({
+    default: m.MerchantWorkspaceView,
+  }))
+);
+const MessagesCenterModal = lazy(() =>
+  import('./components/MessagesCenterModal').then((m) => ({
+    default: m.MessagesCenterModal,
+  }))
+);
 
 function EditorialViewFallback() {
   return (
@@ -131,7 +153,8 @@ function EditorialViewFallback() {
 type ViewMode =
   | { kind: 'store' }
   | { kind: 'immersion'; categoryId: CategoryId; productId?: string }
-  | { kind: 'dashboard' };
+  | { kind: 'dashboard' }
+  | { kind: 'merchant' };
 
 const FILTER_TITLES: Record<QuickFilterType, string> = {
   all: 'Colección Completa',
@@ -146,14 +169,18 @@ export default function App() {
   const { products: catalogProducts, productMap } = useCatalogProducts();
   const store = useStore(catalogProducts);
   const gamify = useGamificationStore();
+  const auth = useAuthSession();
 
   const [view, setView] = useState<ViewMode>({ kind: 'store' });
   const [editorialPage, setEditorialPage] = useState<1 | 2>(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [quickFilter, setQuickFilter] = useState<QuickFilterType>('all');
+  const [catalogSubfilter, setCatalogSubfilter] = useState<SubfilterId>('all');
+  const [catalogSortBy, setCatalogSortBy] = useState<SortOptionId>('curated');
 
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWelcomeOpen, setIsWelcomeOpen] = useState(false);
+  const [isAuthPortalOpen, setIsAuthPortalOpen] = useState(false);
   const [isSearchPaletteOpen, setIsSearchPaletteOpen] = useState(false);
   const [isRewardsHubOpen, setIsRewardsHubOpen] = useState(false);
   const [isMysteryBoxOpen, setIsMysteryBoxOpen] = useState(false);
@@ -172,16 +199,38 @@ export default function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [helpInitialTab, setHelpInitialTab] = useState<HelpConciergeTab>('faq');
+  const [isMessagesOpen, setIsMessagesOpen] = useState(false);
+  const [messagesTarget, setMessagesTarget] =
+    useState<MessagesModalTarget | null>(null);
   const [promoTargetProduct, setPromoTargetProduct] = useState<Product | null>(
     null
   );
   const [skuHandled, setSkuHandled] = useState(false);
 
   const dbFavorites = useLiveQuery(() => wecomDb.favorites.toArray(), [], []);
+  const dbConversations = useLiveQuery(
+    () => wecomDb.conversations.toArray(),
+    [],
+    []
+  );
   const activeWishlistIds = useMemo(
     () => dbFavorites.map((f) => f.productId),
     [dbFavorites]
   );
+  const unreadMessagesCount = useMemo(
+    () =>
+      dbConversations.reduce(
+        (sum, conv) =>
+          sum + (auth.isMerchant ? conv.unreadSeller : conv.unreadBuyer),
+        0
+      ),
+    [dbConversations, auth.isMerchant]
+  );
+
+  const openMessagesCenter = (target?: MessagesModalTarget) => {
+    setMessagesTarget(target ?? null);
+    setIsMessagesOpen(true);
+  };
 
   const handleToggleFavorite = (product: Product) => {
     void toggleFavoriteInDb(product).then(({ saved }) => {
@@ -235,6 +284,15 @@ export default function App() {
     setIsCartOpen(true);
   };
 
+  const handleLogout = () => {
+    auth.logout();
+    pushEditorialToast({
+      title: 'Sesión cerrada',
+      description: 'Puedes volver a ingresar cuando quieras.',
+      tone: 'info',
+    });
+  };
+
   // Seed IndexedDB local y registrar Service Worker PWA
   useEffect(() => {
     void ensureCatalogSeeded();
@@ -274,7 +332,8 @@ export default function App() {
   const isFilteredMode =
     quickFilter !== 'all' ||
     searchQuery.trim().length > 0 ||
-    selectedStoreId !== null;
+    selectedStoreId !== null ||
+    catalogSortBy !== 'curated';
 
   const filteredProducts = useMemo(
     () =>
@@ -286,6 +345,33 @@ export default function App() {
       ),
     [searchQuery, quickFilter, catalogProducts, selectedStoreId]
   );
+
+  const catalogFacets = useMemo(
+    () => buildDynamicSubfilters(filteredProducts),
+    [filteredProducts]
+  );
+
+  const effectiveCatalogSubfilter = useMemo<SubfilterId>(() => {
+    return catalogFacets.some((f) => f.id === catalogSubfilter)
+      ? catalogSubfilter
+      : 'all';
+  }, [catalogFacets, catalogSubfilter]);
+
+  const contextBreadcrumb = useMemo(() => {
+    if (view.kind === 'immersion') {
+      const cat = CATEGORIES.find((c) => c.id === view.categoryId);
+      return cat ? `Inicio / ${cat.name}` : 'Inicio / Colección';
+    }
+    if (view.kind === 'merchant') return 'Inicio / Mi Comercio';
+    if (view.kind === 'dashboard') return 'Inicio / Analítica';
+    if (selectedStoreId) {
+      return `Inicio / ${getOfficialStoreById(selectedStoreId)?.name ?? 'Tienda Oficial'}`;
+    }
+    if (searchQuery.trim()) return `Inicio / “${searchQuery.trim()}”`;
+    if (quickFilter !== 'all') return `Inicio / ${FILTER_TITLES[quickFilter]}`;
+    if (catalogSortBy !== 'curated') return 'Inicio / Catálogo WECOM';
+    return 'Edición Veloza';
+  }, [view, selectedStoreId, searchQuery, quickFilter, catalogSortBy]);
 
   const compareProducts = useMemo<Product[]>(
     () =>
@@ -308,6 +394,8 @@ export default function App() {
       setSearchQuery('');
       setQuickFilter('all');
       setSelectedStoreId(null);
+      setCatalogSubfilter('all');
+      setCatalogSortBy('curated');
       setView({ kind: 'store' });
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -323,6 +411,8 @@ export default function App() {
               cartCount={store.totalItems}
               favoritesCount={activeWishlistIds.length}
               points={gamify.points}
+              unreadMessagesCount={unreadMessagesCount}
+              authSession={auth.session}
               pendingRewardsCount={
                 (!gamify.hasSpunWheelToday ? 1 : 0) +
                 (!gamify.hasScratchedToday ? 1 : 0) +
@@ -330,11 +420,13 @@ export default function App() {
                 (!gamify.hasCheckedInToday ? 1 : 0)
               }
               activeView={
-                view.kind === 'dashboard'
-                  ? 'dashboard'
-                  : view.kind === 'immersion'
-                    ? 'immersion'
-                    : 'store'
+                view.kind === 'merchant'
+                  ? 'merchant'
+                  : view.kind === 'dashboard'
+                    ? 'dashboard'
+                    : view.kind === 'immersion'
+                      ? 'immersion'
+                      : 'store'
               }
               isToolsOpen={isToolsMenuOpen}
               onToolsOpenChange={setIsToolsMenuOpen}
@@ -354,6 +446,13 @@ export default function App() {
               }}
               onOpenRewardsHub={() => setIsRewardsHubOpen(true)}
               onOpenWelcomeModal={() => setIsWelcomeOpen(true)}
+              onOpenAuthPortal={() => setIsAuthPortalOpen(true)}
+              onOpenMerchantWorkspace={() => {
+                runViewTransition(() => setView({ kind: 'merchant' }));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenMessages={() => openMessagesCenter()}
+              onLogout={handleLogout}
               onOpenCart={() => setIsCartOpen(true)}
               onOpenDashboard={() => setView({ kind: 'dashboard' })}
               onOpenPublish={() => setIsPublishOpen(true)}
@@ -363,12 +462,13 @@ export default function App() {
               }}
             />
 
-            {/* Cabecera Compacta de 2 Niveles (<= 98px, Smart Hide-on-Scroll) */}
+            {/* Cabecera Compacta de 2 Niveles (<= 104px, Smart Hide-on-Scroll) */}
             <CompactHeader
               query={searchQuery}
               quickFilter={quickFilter}
               selectedStoreId={selectedStoreId}
               isCategoryContext={view.kind === 'immersion' || isFilteredMode}
+              contextBreadcrumb={contextBreadcrumb}
               points={gamify.points}
               pendingRewardsCount={
                 (!gamify.hasSpunWheelToday ? 1 : 0) +
@@ -376,21 +476,58 @@ export default function App() {
                 (!gamify.hasPlayedFlashToday ? 1 : 0) +
                 (!gamify.hasCheckedInToday ? 1 : 0)
               }
+              favoritesCount={activeWishlistIds.length}
               cartCount={store.totalItems}
               subtotal={store.subtotal}
+              authSession={auth.session}
+              unreadMessagesCount={unreadMessagesCount}
+              unifiedBar={{
+                facets: isFilteredMode && view.kind === 'store' ? catalogFacets : [],
+                activeSubfilter: effectiveCatalogSubfilter,
+                sortBy: catalogSortBy,
+                selectedCollectionId:
+                  view.kind === 'immersion' ? view.categoryId : 'all',
+                onSelectSubfilter: (subId) => {
+                  setCatalogSubfilter(subId);
+                  if (view.kind !== 'store') setView({ kind: 'store' });
+                },
+                onChangeSort: (nextSort) => {
+                  setCatalogSortBy(nextSort);
+                  if (view.kind !== 'store') setView({ kind: 'store' });
+                },
+                onSelectCollection: (catId) => {
+                  if (catId === 'all') {
+                    resetToEditorialHome();
+                  } else {
+                    openCategoryImmersion(catId);
+                  }
+                },
+              }}
               onGoHome={resetToEditorialHome}
               onOpenToolsMenu={() => setIsToolsMenuOpen(true)}
               onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
               onOpenSearchPalette={() => setIsSearchPaletteOpen(true)}
               onOpenRewardsHub={() => setIsRewardsHubOpen(true)}
+              onOpenWatchlist={() => setIsWatchlistOpen(true)}
               onOpenProfile={() => setIsWelcomeOpen(true)}
+              onOpenAuthPortal={() => setIsAuthPortalOpen(true)}
+              onOpenMessages={() => openMessagesCenter()}
+              onOpenMerchantWorkspace={() => {
+                runViewTransition(() => setView({ kind: 'merchant' }));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onLogout={handleLogout}
               onOpenCart={() => setIsCartOpen(true)}
               onFilterChange={(f) => {
                 haptics.tick();
                 runViewTransition(() => {
                   setSelectedStoreId(null);
+                  setCatalogSubfilter('all');
                   setQuickFilter(f);
-                  if (f === 'all') setSearchQuery('');
+                  if (f === 'all') {
+                    setSearchQuery('');
+                    setCatalogSortBy('curated');
+                  }
                   if (view.kind !== 'store') setView({ kind: 'store' });
                 });
               }}
@@ -398,7 +535,18 @@ export default function App() {
 
             {/* Área Principal */}
             <main className="flex-1 flex flex-col">
-              {view.kind === 'dashboard' ? (
+              {view.kind === 'merchant' ? (
+                <Suspense fallback={<EditorialViewFallback />}>
+                  <MerchantWorkspaceView
+                    authSession={auth.session}
+                    unreadMessagesCount={unreadMessagesCount}
+                    onBackToStore={resetToEditorialHome}
+                    onOpenPublish={() => setIsPublishOpen(true)}
+                    onOpenDashboardAnalytics={() => setView({ kind: 'dashboard' })}
+                    onOpenMessages={(opts) => openMessagesCenter(opts)}
+                  />
+                </Suspense>
+              ) : view.kind === 'dashboard' ? (
                 <Suspense fallback={<EditorialViewFallback />}>
                   <DashboardView
                     onBackToStore={resetToEditorialHome}
@@ -440,6 +588,11 @@ export default function App() {
                       selectedStoreId={selectedStoreId}
                       compareIds={store.compareIds}
                       wishlist={activeWishlistIds}
+                      activeSubfilter={effectiveCatalogSubfilter}
+                      sortBy={catalogSortBy}
+                      hideEmbeddedSubcategoryBar
+                      onChangeSubfilter={setCatalogSubfilter}
+                      onChangeSort={setCatalogSortBy}
                       onClearStoreFilter={() =>
                         runViewTransition(() => setSelectedStoreId(null))
                       }
@@ -631,6 +784,9 @@ export default function App() {
                     handleApplyCoupon(code);
                     setIsCartOpen(true);
                   }}
+                  onContactStoreForOrder={(orderId) => {
+                    openMessagesCenter({ orderNumber: orderId });
+                  }}
                 />
               </Suspense>
             )}
@@ -645,6 +801,48 @@ export default function App() {
                   onClose={() => setIsWelcomeOpen(false)}
                   onUpdateProfile={store.updateProfile}
                   onOpenDashboard={() => setView({ kind: 'dashboard' })}
+                />
+              </Suspense>
+            )}
+
+            {/* Portal Dual de Acceso Comprador / Comerciante (React.lazy) */}
+            {isAuthPortalOpen && (
+              <Suspense fallback={null}>
+                <AuthPortalModal
+                  isOpen={isAuthPortalOpen}
+                  session={auth.session}
+                  loading={auth.loading}
+                  onClose={() => setIsAuthPortalOpen(false)}
+                  onLoginWithEmail={auth.loginWithEmail}
+                  onRegisterCustomer={auth.registerCustomer}
+                  onRegisterMerchant={auth.registerMerchant}
+                  onLoginAsDemo={auth.loginAsDemo}
+                  onLogout={handleLogout}
+                  onAuthSuccess={(nextSession) => {
+                    store.updateProfile(nextSession.fullName, nextSession.city);
+                    pushEditorialToast({
+                      title:
+                        nextSession.role === 'comerciante'
+                          ? `Bienvenido, ${nextSession.storeName ?? nextSession.fullName}`
+                          : `Hola, ${nextSession.fullName}`,
+                      description:
+                        nextSession.role === 'comerciante'
+                          ? `Sesión de Comerciante activa · ${nextSession.city}`
+                          : `Sesión de Comprador activa · ${nextSession.city}`,
+                      tone: 'success',
+                      actionLabel:
+                        nextSession.role === 'comerciante'
+                          ? 'Abrir Mi Comercio'
+                          : undefined,
+                      onAction:
+                        nextSession.role === 'comerciante'
+                          ? () => {
+                              runViewTransition(() => setView({ kind: 'merchant' }));
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }
+                          : undefined,
+                    });
+                  }}
                 />
               </Suspense>
             )}
@@ -766,13 +964,30 @@ export default function App() {
                       setView({ kind: 'store' });
                     });
                   }}
+                  onMessageStore={(storeId, storeName) => {
+                    openMessagesCenter({ storeId, storeName });
+                  }}
                   onClose={() => setIsOfficialStoresOpen(false)}
                 />
               </Suspense>
             )}
 
-            {/* Prueba Social Discreta */}
+            {/* Centro de Mensajería Directa con filtro DLP (React.lazy) */}
+            {isMessagesOpen && (
+              <Suspense fallback={null}>
+                <MessagesCenterModal
+                  isOpen={isMessagesOpen}
+                  authSession={auth.session}
+                  catalogProducts={catalogProducts}
+                  initialTarget={messagesTarget}
+                  onClose={() => setIsMessagesOpen(false)}
+                />
+              </Suspense>
+            )}
+
+            {/* Prueba Social Discreta (oculta en móvil dentro de la ficha de producto) */}
             <LiveSocialProofToast
+              hideOnMobile={view.kind === 'immersion'}
               onSelectEvent={(catId, prodId) =>
                 openCategoryImmersion(catId, prodId)
               }

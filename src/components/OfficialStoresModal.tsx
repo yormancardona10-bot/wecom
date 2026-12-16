@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Clock,
   MapPin,
+  MessageSquare,
   ShieldCheck,
   Store,
   Truck,
@@ -24,6 +25,7 @@ interface OfficialStoresModalProps {
   catalogProducts: Product[];
   selectedStoreId: OfficialStoreId | null;
   onSelectStore: (storeId: OfficialStoreId | null) => void;
+  onMessageStore?: (storeId: OfficialStoreId, storeName: string) => void;
   onClose: () => void;
 }
 
@@ -32,6 +34,7 @@ export function OfficialStoresModal({
   catalogProducts,
   selectedStoreId,
   onSelectStore,
+  onMessageStore,
   onClose,
 }: OfficialStoresModalProps) {
   useDialogA11y(isOpen, onClose);
@@ -152,23 +155,40 @@ export function OfficialStoresModal({
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[#1C1917]/[0.08] flex items-center justify-between gap-2">
+                <div className="pt-2 border-t border-[#1C1917]/[0.08] flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] font-mono text-[#045743] font-semibold">
                     Escrow protegido · Sin salir de WECOM
                   </span>
 
-                  <ActionButton
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      haptics.tap();
-                      onSelectStore(store.id);
-                      onClose();
-                    }}
-                  >
-                    <span>{isSelected ? 'Activa en grilla' : 'Filtrar tienda'}</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </ActionButton>
+                  <div className="flex items-center gap-1.5">
+                    {onMessageStore && (
+                      <ActionButton
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          haptics.tap();
+                          onMessageStore(store.id, store.name);
+                          onClose();
+                        }}
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
+                        <span>Escribir a la tienda</span>
+                      </ActionButton>
+                    )}
+
+                    <ActionButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        haptics.tap();
+                        onSelectStore(store.id);
+                        onClose();
+                      }}
+                    >
+                      <span>{isSelected ? 'Activa en grilla' : 'Filtrar tienda'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </ActionButton>
+                  </div>
                 </div>
               </article>
             );

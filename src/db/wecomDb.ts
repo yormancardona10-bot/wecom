@@ -1,9 +1,15 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { CATEGORIES, PRODUCTS } from '../data/catalog';
 import type {
+  AburraMunicipality,
   AiVideoModelId,
   CategoryId,
   CheckoutPaymentMethod,
+  DbConversationRecord,
+  DbMessageRecord,
+  DbPromotionRecord,
+  DbStoreRecord,
+  DbUserRecord,
   EscrowHistoryEntry,
   EscrowStatus,
   Product,
@@ -69,6 +75,8 @@ export interface DbOrderRecord {
   couponCode: string | null;
   paymentMethod: CheckoutPaymentMethod;
   customerCity: string;
+  customerAddress?: string;
+  deliveryMode?: 'domicilio' | 'recogida';
   createdAt: number;
   displayDate: string;
   escrowStatus?: EscrowStatus;
@@ -97,6 +105,11 @@ class WecomVelozaDatabase extends Dexie {
   orders!: EntityTable<DbOrderRecord, 'id'>;
   searchLogs!: EntityTable<DbSearchLog, 'id'>;
   favorites!: EntityTable<DbFavoriteRecord, 'productId'>;
+  users!: EntityTable<DbUserRecord, 'id'>;
+  stores!: EntityTable<DbStoreRecord, 'id'>;
+  promotions!: EntityTable<DbPromotionRecord, 'id'>;
+  conversations!: EntityTable<DbConversationRecord, 'id'>;
+  messages!: EntityTable<DbMessageRecord, 'id'>;
 
   constructor() {
     super('WecomVelozaDB');
@@ -156,10 +169,78 @@ class WecomVelozaDatabase extends Dexie {
       searchLogs: '++id, query, mode, resultsCount, timestamp',
       favorites: 'productId, priceAtSaveCop, savedAt',
     });
+
+    // Fase 27.1: 5 tablas del marketplace dual (migración limpia sobre v4 sin romper clientes existentes)
+    this.version(5).stores({
+      products:
+        'id, category, priceCop, page, isFlashDeal, promoVideoProvider, updatedAt',
+      events: '++id, type, productId, category, amountCop, timestamp',
+      orders: 'id, paymentMethod, escrowStatus, createdAt, totalCop',
+      searchLogs: '++id, query, mode, resultsCount, timestamp',
+      favorites: 'productId, priceAtSaveCop, savedAt',
+      users: 'id, role, email, storeId, createdAt',
+      stores: 'id, ownerUserId, slug, categoryId, city, verified, createdAt',
+      promotions: 'id, storeId, code, active, expiresAt',
+      conversations: 'id, buyerId, storeId, updatedAt',
+      messages: '++id, conversationId, createdAt',
+    });
   }
 }
 
 export const wecomDb = new WecomVelozaDatabase();
+
+export const VALLE_ABURRA_MUNICIPALITIES: readonly AburraMunicipality[] = [
+  'Medellín',
+  'Itagüí',
+  'Envigado',
+  'Sabaneta',
+  'Bello',
+] as const;
+
+export const DEMO_BUYER_EMAIL = 'comprador@wecom.co';
+export const DEMO_MERCHANT_EMAIL = 'comercio@wecom.co';
+
+const PASSWORD_HASH_SALT = 'wecom-veloza-local-v4::';
+
+/**
+ * Calcula un hash determinístico SHA-256 (Web Crypto) con respaldo local puro
+ * para evitar almacenar contraseñas en texto plano en IndexedDB.
+ */
+export async function hashLocalPassword(rawPassword: string): Promise<string> {
+  const payload = `${PASSWORD_HASH_SALT}${rawPassword.trim()}`;
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const encoded = new TextEncoder().encode(payload);
+      const digest = await crypto.subtle.digest('SHA-256', encoded);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Respaldo determinístico si subtle no está disponible
+  }
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < payload.length; i += 1) {
+    const c = payload.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
+  }
+  return `fnv-${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0)
+    .toString(16)
+    .padStart(8, '0')}`;
+}
+
+export function slugifyStoreName(name: string): string {
+  const base = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return base || `tienda-${Date.now().toString(36)}`;
+}
 
 const PAGE_BY_CATEGORY = new Map<CategoryId, 1 | 2>(
   CATEGORIES.map((c) => [c.id, c.page])
@@ -239,17 +320,170 @@ export function dbRecordToProduct(record: DbProductRecord): Product {
 }
 
 let seedPromise: Promise<void> | null = null;
+let marketplaceSeedPromise: Promise<void> | null = null;
+
+export async function ensureMarketplaceSeeded(): Promise<void> {
+  if (marketplaceSeedPromise) return marketplaceSeedPromise;
+  marketplaceSeedPromise = (async () => {
+    try {
+      const [userCount, storeCount] = await Promise.all([
+        wecomDb.users.count(),
+        wecomDb.stores.count(),
+      ]);
+
+      const now = Date.now();
+
+      if (userCount === 0) {
+        const [buyerHash, merchantHash] = await Promise.all([
+          hashLocalPassword('wecom-demo-comprador'),
+          hashLocalPassword('wecom-demo-comercio'),
+        ]);
+
+        const demoUsers: DbUserRecord[] = [
+          {
+            id: 'demo-buyer-01',
+            role: 'cliente',
+            fullName: 'Valeria Ospina',
+            email: DEMO_BUYER_EMAIL,
+            phone: '+57 300 412 8890',
+            city: 'Medellín',
+            neighborhood: 'Laureles',
+            passwordHash: buyerHash,
+            createdAt: now - 86_400_000 * 14,
+          },
+          {
+            id: 'demo-merchant-01',
+            role: 'comerciante',
+            fullName: 'Andrés Restrepo',
+            email: DEMO_MERCHANT_EMAIL,
+            phone: '+57 314 785 2201',
+            city: 'Medellín',
+            neighborhood: 'El Poblado',
+            passwordHash: merchantHash,
+            storeId: 'studio-medellin',
+            createdAt: now - 86_400_000 * 30,
+          },
+        ];
+
+        await wecomDb.users.bulkPut(demoUsers);
+      }
+
+      if (storeCount === 0) {
+        const officialValleStores: DbStoreRecord[] = [
+          {
+            id: 'atelier-bogota',
+            ownerUserId: 'owner-atelier-01',
+            slug: 'atelier-poblado',
+            name: 'Atelier Bogotá · Sede El Poblado',
+            description:
+              'Sastrería merino, lino orgánico y marroquinería de ruta con showroom en Provenza.',
+            categoryId: 'moda-atelier',
+            city: 'Medellín',
+            neighborhood: 'El Poblado',
+            address: 'Cra. 35 # 7-42, Provenza',
+            whatsapp: '+57 310 441 8200',
+            bannerAccent: '#9E1B32',
+            rating: 4.9,
+            verified: true,
+            dispatchHours: 'Lun–Sáb 9:00 a.m. – 7:00 p.m. · Despacho 24h',
+            createdAt: now - 86_400_000 * 45,
+          },
+          {
+            id: 'studio-medellin',
+            ownerUserId: 'demo-merchant-01',
+            slug: 'studio-medellin-laureles',
+            name: 'Studio Medellín',
+            description:
+              'Audio Hi-Fi, wearables de titanio y equipamiento barista con soporte técnico local.',
+            categoryId: 'tech-core',
+            city: 'Medellín',
+            neighborhood: 'Laureles',
+            address: 'Circular 73B # 39-18, Segundo Parque',
+            whatsapp: '+57 314 785 2201',
+            bannerAccent: '#0F1D3A',
+            rating: 4.9,
+            verified: true,
+            dispatchHours: 'Lun–Sáb 8:30 a.m. – 6:30 p.m. · Mismo día Valle de Aburrá',
+            createdAt: now - 86_400_000 * 40,
+          },
+          {
+            id: 'optics-lab-co',
+            ownerUserId: 'owner-optics-01',
+            slug: 'optics-lab-envigado',
+            name: 'Optics Lab CO',
+            description:
+              'Acetato italiano Mazzucchelli y calzado urbano en gamuza curados en Envigado.',
+            categoryId: 'optics-film',
+            city: 'Envigado',
+            neighborhood: 'Jardines · Envigado',
+            address: 'Calle 37 Sur # 43A-24, Local 104',
+            whatsapp: '+57 317 620 4510',
+            bannerAccent: '#163038',
+            rating: 4.8,
+            verified: true,
+            dispatchHours: 'Lun–Sáb 9:30 a.m. – 6:30 p.m. · Envío 24–48h',
+            createdAt: now - 86_400_000 * 35,
+          },
+          {
+            id: 'botanic-house',
+            ownerUserId: 'owner-botanic-01',
+            slug: 'botanic-house-itagui',
+            name: 'Botanic House',
+            description:
+              'Cerámica gres a 1.240 °C, travertino natural y ritual botánico desde Itagüí.',
+            categoryId: 'botanic-lab',
+            city: 'Itagüí',
+            neighborhood: 'Parque Principal · Itagüí',
+            address: 'Cra. 50 # 51-36, Taller 2B',
+            whatsapp: '+57 320 908 3314',
+            bannerAccent: '#1E3528',
+            rating: 4.9,
+            verified: true,
+            dispatchHours: 'Lun–Vie 8:00 a.m. – 6:00 p.m. · Empaque artesanal',
+            createdAt: now - 86_400_000 * 28,
+          },
+        ];
+
+        await wecomDb.stores.bulkPut(officialValleStores);
+      }
+
+      const promoCount = await wecomDb.promotions.count();
+      if (promoCount === 0) {
+        await wecomDb.promotions.bulkPut([
+          {
+            id: 'promo-studio-aburra',
+            storeId: 'studio-medellin',
+            code: 'ABURRA20',
+            title: '20% OFF en recogida o envío Valle de Aburrá',
+            discountType: 'percent',
+            value: 20,
+            minOrderCop: 80000,
+            usageCount: 18,
+            active: true,
+            expiresAt: now + 86_400_000 * 30,
+          },
+        ]);
+      }
+    } catch {
+      // Ignorar errores en modo privado estricto
+    } finally {
+      marketplaceSeedPromise = null;
+    }
+  })();
+  return marketplaceSeedPromise;
+}
 
 export async function ensureCatalogSeeded(): Promise<void> {
   if (seedPromise) return seedPromise;
   seedPromise = (async () => {
     try {
       const existingCount = await wecomDb.products.count();
-      if (existingCount >= PRODUCTS.length) return;
-
-      const now = Date.now();
-      const records = PRODUCTS.map((p) => productToDbRecord(p, now));
-      await wecomDb.products.bulkPut(records);
+      if (existingCount < PRODUCTS.length) {
+        const now = Date.now();
+        const records = PRODUCTS.map((p) => productToDbRecord(p, now));
+        await wecomDb.products.bulkPut(records);
+      }
+      await ensureMarketplaceSeeded();
     } catch {
       // Ignorar errores en modo privado estricto
     }

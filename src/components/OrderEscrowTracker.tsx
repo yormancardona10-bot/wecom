@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   KeyRound,
   Lock,
+  MessageSquare,
   ShieldCheck,
   Truck,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import { ActionButton } from './ui/ActionButton';
 
 interface OrderEscrowTrackerProps {
   order: DbOrderRecord;
+  onContactStore?: (orderId: string) => void;
 }
 
 const TIMELINE_STEPS: Array<{ status: EscrowStatus; label: string }> = [
@@ -37,7 +39,10 @@ function getStepIndex(status: EscrowStatus): number {
   return idx >= 0 ? idx : 1;
 }
 
-export function OrderEscrowTracker({ order }: OrderEscrowTrackerProps) {
+export function OrderEscrowTracker({
+  order,
+  onContactStore,
+}: OrderEscrowTrackerProps) {
   const status: EscrowStatus = order.escrowStatus ?? 'HELD_IN_ESCROW';
   const pin = order.deliveryPin || generateDeterministicPin(order.id);
   const [pinInput, setPinInput] = useState('');
@@ -249,6 +254,20 @@ export function OrderEscrowTracker({ order }: OrderEscrowTrackerProps) {
                     ? 'Resolver disputa de prueba'
                     : 'Abrir disputa de prueba'}
                 </span>
+              </ActionButton>
+            )}
+
+            {onContactStore && (
+              <ActionButton
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  haptics.tap();
+                  onContactStore(order.id);
+                }}
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
+                <span>Escribir a la tienda</span>
               </ActionButton>
             )}
           </div>
