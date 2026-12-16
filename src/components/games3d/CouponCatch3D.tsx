@@ -1130,12 +1130,12 @@ export function CouponCatch3D({
             <>
               {(phase === 'playing' || phase === 'countdown') && (
                 <div className="absolute top-3 inset-x-3 z-10 flex items-center justify-between pointer-events-none">
-                  <div className="px-3 py-1 rounded-full bg-[#F5F1E8]/88 backdrop-blur-md border border-[#1A1816]/10 text-[#1A1816] text-xs font-mono font-bold tabular-nums">
+                  <div className="px-3 py-1 rounded-full bg-[#F5F1E8]/88 border border-[#1A1816]/10 text-[#1A1816] text-xs font-mono font-bold tabular-nums">
                     {score} pts
                     {comboActive && <span className="ml-2 text-[#045743]">COMBO x2</span>}
                     {magnetActive && <span className="ml-2 text-[#C84B28]">IMÁN</span>}
                   </div>
-                  <div className="px-3 py-1 rounded-full bg-[#F5F1E8]/88 backdrop-blur-md border border-[#1A1816]/10 text-xs font-mono font-bold text-[#1A1816] tabular-nums">
+                  <div className="px-3 py-1 rounded-full bg-[#F5F1E8]/88 border border-[#1A1816]/10 text-xs font-mono font-bold text-[#1A1816] tabular-nums">
                     {frenzy ? `¡FRENESÍ ${timeLeft}s!` : `${timeLeft}s`}
                   </div>
                 </div>

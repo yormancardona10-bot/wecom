@@ -4,13 +4,16 @@ import {
   ChevronRight,
   Cpu,
   Flame,
+  Heart,
   LayoutGrid,
+  LogOut,
   Menu,
   MessageSquare,
   Search,
   ShieldCheck,
   ShoppingBag,
   Sprout,
+  Store,
   Tag,
   TrendingUp,
   User,
@@ -287,7 +290,7 @@ export function CompactHeader({
   return (
     <header className="sticky top-0 z-30 w-full">
       {/* NIVEL 1: Barra Principal Sticky (56px, <= 98px total con Nivel 2) */}
-      <div className="relative z-20 h-[56px] w-full min-w-0 bg-[#F5F1E8]/95 backdrop-blur-md border-b border-[#1A1816]/10 px-2 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-3">
+      <div className="relative z-20 h-14 w-full min-w-0 bg-[#F5F1E8]/95 backdrop-blur-md border-b border-[#1A1816]/10 px-2 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-3">
         {/* Izquierda: Menú móvil + Wordmark editorial */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <ActionButton
@@ -490,12 +493,31 @@ export function CompactHeader({
 
       {/* NIVEL 2: Barra de Tarjetas Editoriales del Menú Principal + Tiendas Oficiales (Smart Hide-on-Scroll) */}
       <div
-        className={`relative z-10 min-h-[54px] py-2 bg-[#EFE9DC]/92 backdrop-blur-md border-b border-[#1A1816]/12 px-3 sm:px-6 lg:px-8 flex items-center transition-all duration-200 ease-out will-change-transform ${
+        className={`relative z-10 h-12 min-h-[54px] bg-[#EFE9DC]/92 backdrop-blur-md border-b border-[#1A1816]/12 px-3 sm:px-6 lg:px-8 flex items-center transition-all duration-[180ms] ease-out will-change-transform ${
           isHidden
             ? '-translate-y-full opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100'
         }`}
       >
+        {unifiedBar ? (
+          <SubcategoryBar
+            compactSticky
+            facets={unifiedBar.facets}
+            activeSubfilter={unifiedBar.activeSubfilter}
+            sortBy={unifiedBar.sortBy}
+            selectedCollectionId={unifiedBar.selectedCollectionId}
+            onSelectSubfilter={unifiedBar.onSelectSubfilter}
+            onChangeSort={unifiedBar.onChangeSort}
+            onSelectCollection={unifiedBar.onSelectCollection}
+            quickFilter={quickFilter}
+            query={query}
+            selectedStoreId={selectedStoreId}
+            isCategoryContext={isCategoryContext}
+            onFilterChange={onFilterChange}
+            onOpenOfficialStores={onOpenOfficialStores}
+            activeStoreName={selectedStoreId ? getOfficialStoreById(selectedStoreId)?.name : null}
+          />
+        ) : (
         <div className="flex items-center justify-between gap-2 sm:gap-3.5 w-full min-w-0">
           <div
             className="relative flex-1 min-w-0 flex items-center"
@@ -680,7 +702,8 @@ export function CompactHeader({
             </m.button>
           </div>
         </div>
-      )}
+        )}
+      </div>
     </header>
   );
 }
