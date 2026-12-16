@@ -579,6 +579,10 @@ export default function App() {
                       setIsBundleOpen(true);
                     }}
                     onOpenPromoStudio={(prod) => setPromoTargetProduct(prod)}
+                    onMessageStore={(storeId) => {
+                      setMessagesStoreId(storeId);
+                      setIsMessagesOpen(true);
+                    }}
                     onBack={() => setView({ kind: 'store' })}
                     onAddToCart={store.addToCart}
                     onToggleWishlist={handleToggleFavorite}
@@ -932,6 +936,7 @@ export default function App() {
 
             {/* Prueba Social Discreta */}
             <LiveSocialProofToast
+              paused={view.kind === 'immersion'}
               onSelectEvent={(catId, prodId) =>
                 openCategoryImmersion(catId, prodId)
               }
