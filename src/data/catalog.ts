@@ -123,6 +123,27 @@ export const COUPONS: Record<string, CouponDefinition> = {
     minOrder: 0,
     description: '12% de descuento editorial por Armar Set (2–3 categorías)',
   },
+  WECOM25: {
+    code: 'WECOM25',
+    discountPercent: 25,
+    freeShipping: false,
+    minOrder: 60000,
+    description: '25% de descuento extra desbloqueado en Club WECOM (mín. $60.000)',
+  },
+  WECOM35: {
+    code: 'WECOM35',
+    discountPercent: 35,
+    freeShipping: false,
+    minOrder: 50000,
+    description: '35% de descuento extra Club WECOM (mín. $50.000)',
+  },
+  WECOM40: {
+    code: 'WECOM40',
+    discountPercent: 40,
+    freeShipping: false,
+    minOrder: 80000,
+    description: '40% de descuento VIP Club WECOM (mín. $80.000)',
+  },
   ENVIOGRATIS: {
     code: 'ENVIOGRATIS',
     discountPercent: 0,

@@ -2,7 +2,7 @@ import { Component, type ErrorInfo, type ReactNode, Suspense, useEffect, useRef,
 import { Canvas } from '@react-three/fiber';
 import type { RootState } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 
 interface ErrorBoundaryProps {
   fallback: ReactNode;
@@ -59,6 +59,7 @@ interface Scene3DContainerProps {
   className?: string;
   reducedMotionFallback?: ReactNode;
   overlay?: ReactNode;
+  customLighting?: boolean;
   onSceneReady?: () => void;
   children: ReactNode;
 }
@@ -114,6 +115,7 @@ export function Scene3DContainer({
   className = '',
   reducedMotionFallback,
   overlay,
+  customLighting = false,
   onSceneReady,
   children,
 }: Scene3DContainerProps) {
@@ -159,7 +161,12 @@ export function Scene3DContainer({
           shadows
           dpr={[1, 1.5]}
           camera={{ position: cameraPosition, fov, near: 0.1, far: 100 }}
-          gl={{ antialias: true, powerPreference: 'high-performance' }}
+          gl={{
+            antialias: true,
+            powerPreference: 'high-performance',
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.05,
+          }}
           onCreated={(state: RootState) => {
             sceneRef.current = state.scene;
             glRef.current = state.gl;
@@ -167,44 +174,48 @@ export function Scene3DContainer({
           }}
           className="w-full h-full touch-none"
         >
-          <color attach="background" args={['#F5F1E8']} />
-          <fog attach="fog" args={['#F5F1E8', 7, 16]} />
-          <ambientLight color="#FFF8EE" intensity={0.85} />
-          <directionalLight
-            position={[3.5, 6, 4.5]}
-            intensity={1.8}
-            castShadow
-            shadow-mapSize-width={1024}
-            shadow-mapSize-height={1024}
-            shadow-bias={-0.0004}
-          />
-          <directionalLight position={[-4, 2.5, -3]} intensity={0.75} color="#FFD28E" />
-          <Environment resolution={256}>
-            <Lightformer
-              form="rect"
-              intensity={2.4}
-              color="#FFF8EC"
-              scale={[7, 4, 1]}
-              position={[0, 4.5, 3]}
-              rotation={[Math.PI / 4, 0, 0]}
-            />
-            <Lightformer
-              form="rect"
-              intensity={1.6}
-              color="#FFE4B5"
-              scale={[5, 4, 1]}
-              position={[-4, 2, 1]}
-              rotation={[0, Math.PI / 2, 0]}
-            />
-            <Lightformer
-              form="ring"
-              intensity={1.5}
-              color="#FFD28E"
-              scale={[3.5, 3.5, 1]}
-              position={[4, 3, -2]}
-              rotation={[0, -Math.PI / 3, 0]}
-            />
-          </Environment>
+          {!customLighting && (
+            <>
+              <color attach="background" args={['#F5F1E8']} />
+              <fog attach="fog" args={['#F5F1E8', 8, 18]} />
+              <ambientLight color="#FFF8EE" intensity={0.85} />
+              <directionalLight
+                position={[3.5, 6, 4.5]}
+                intensity={1.8}
+                castShadow
+                shadow-mapSize-width={1024}
+                shadow-mapSize-height={1024}
+                shadow-bias={-0.0004}
+              />
+              <directionalLight position={[-4, 2.5, -3]} intensity={0.75} color="#FFD28E" />
+              <Environment resolution={256}>
+                <Lightformer
+                  form="rect"
+                  intensity={2.4}
+                  color="#FFF8EC"
+                  scale={[7, 4, 1]}
+                  position={[0, 4.5, 3]}
+                  rotation={[Math.PI / 4, 0, 0]}
+                />
+                <Lightformer
+                  form="rect"
+                  intensity={1.6}
+                  color="#FFE4B5"
+                  scale={[5, 4, 1]}
+                  position={[-4, 2, 1]}
+                  rotation={[0, Math.PI / 2, 0]}
+                />
+                <Lightformer
+                  form="ring"
+                  intensity={1.5}
+                  color="#FFD28E"
+                  scale={[3.5, 3.5, 1]}
+                  position={[4, 3, -2]}
+                  rotation={[0, -Math.PI / 3, 0]}
+                />
+              </Environment>
+            </>
+          )}
           <Suspense fallback={null}>{children}</Suspense>
         </Canvas>
       </WebGLErrorBoundary>

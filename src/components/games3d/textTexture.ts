@@ -28,6 +28,7 @@ export function createLabelTexture(
     ctx.fillText(text, width / 2, height / 2);
   }
   const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;

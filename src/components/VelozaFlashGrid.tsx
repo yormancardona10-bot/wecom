@@ -189,31 +189,56 @@ export function VelozaFlashGrid({
             </h1>
 
             {totalPages > 1 && (
-              <div className="inline-flex items-center gap-1 self-start sm:self-auto border border-[#1A1816]/18 rounded-md px-1 bg-transparent">
+              <nav
+                aria-label="Paginación de catálogo"
+                className="inline-flex items-center gap-1.5 self-start sm:self-auto bg-[#F5F1E8]/95 border border-[#1A1816]/15 rounded-2xl p-1.5 shadow-[0_6px_18px_-8px_rgba(26,24,22,0.2)]"
+              >
                 <ActionButton
                   variant="ghost"
                   size="icon"
                   disabled={page <= 1}
                   onClick={() => changePage(page - 1)}
                   aria-label="Página anterior"
-                  className="hover:no-underline"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#F5F1E8] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </ActionButton>
-                <span className="font-mono text-[11px] font-semibold px-2 text-[#1A1816] tabular-nums">
-                  {String(page).padStart(2, '0')} / {String(totalPages).padStart(2, '0')}
-                </span>
+                <div className="flex items-center gap-2.5 px-3.5 min-h-[38px] rounded-xl bg-white border border-[#1A1816]/10">
+                  <span className="font-mono text-xs font-bold tracking-[0.1em] text-[#1A1816] tabular-nums">
+                    {String(page).padStart(2, '0')}
+                    <span className="mx-1 text-[#1A1816]/35 font-normal">/</span>
+                    <span className="text-[#57534E] font-medium">
+                      {String(totalPages).padStart(2, '0')}
+                    </span>
+                  </span>
+                  <div className="hidden sm:flex items-center gap-1" aria-hidden="true">
+                    {Array.from({ length: Math.min(totalPages, 5) }, (_, idx) => {
+                      const dotPage = idx + 1;
+                      const active = dotPage === page;
+                      return (
+                        <span
+                          key={dotPage}
+                          className={`h-1.5 rounded-full transition-all duration-200 ${
+                            active
+                              ? 'w-5 bg-[#C49A45]'
+                              : 'w-1.5 bg-[#1A1816]/18'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
                 <ActionButton
                   variant="ghost"
                   size="icon"
                   disabled={page >= totalPages}
                   onClick={() => changePage(page + 1)}
                   aria-label="Página siguiente"
-                  className="hover:no-underline"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#F5F1E8] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </ActionButton>
-              </div>
+              </nav>
             )}
           </div>
         </div>

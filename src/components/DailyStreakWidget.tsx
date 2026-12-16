@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Check, Coins, Flame, Gift, Heart, Sparkles, Truck, Utensils } from 'lucide-react';
+import { Check, Coins, Flame, Gift, Heart, Pencil, Sparkles, Truck, Utensils } from 'lucide-react';
 import { haptics } from '../utils/haptics';
 import { soundFx } from '../utils/soundFx';
 import { ActionButton } from './ui/ActionButton';
@@ -136,17 +136,18 @@ export function DailyStreakWidget({
       {/* Mascota Virtual 3D WECOM */}
       <div className="p-4 bg-white rounded-2xl border border-[#1C1917]/15 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Elegir mascota">
             {PET_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={species === opt.id}
                 onClick={() => {
                   haptics.tick();
                   setSpecies(opt.id);
                   setPetName(opt.defaultName);
                 }}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                className={`min-h-[34px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   species === opt.id
                     ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
                     : 'bg-[#F5F1E8] text-[#57534E] border-[#1A1816]/15 hover:text-[#1A1816]'
@@ -156,19 +157,23 @@ export function DailyStreakWidget({
               </button>
             ))}
           </div>
-          <input
-            type="text"
-            value={petName}
-            maxLength={16}
-            onChange={(e) => setPetName(e.target.value)}
-            aria-label="Nombre de tu mascota"
-            className="w-24 px-2 py-1 text-xs font-bold text-[#1A1816] bg-[#F5F1E8] border border-[#1A1816]/15 rounded-lg text-center"
-          />
+
+          <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#F5F1E8] border border-[#1A1816]/15 rounded-lg focus-within:border-[#C84B28]">
+            <Pencil className="w-3 h-3 text-[#57534E] shrink-0" aria-hidden="true" />
+            <input
+              type="text"
+              value={petName}
+              maxLength={16}
+              onChange={(e) => setPetName(e.target.value)}
+              aria-label="Nombre de tu mascota"
+              className="w-20 bg-transparent text-xs font-bold text-[#1A1816] text-center focus:outline-none"
+            />
+          </label>
         </div>
 
         <Suspense
           fallback={
-            <div className="h-[240px] sm:h-[270px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+            <div className="h-[245px] sm:h-[280px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
               Cargando mascota 3D...
             </div>
           }
@@ -177,15 +182,50 @@ export function DailyStreakWidget({
             species={species}
             fedToday={fedToday}
             pettedToday={pettedToday}
+            hasCheckedInToday={hasCheckedInToday}
             feedTrigger={feedTrigger}
             petTrigger={petTrigger}
             onTapPet={() => {
               haptics.tap();
+              soundFx.playTick();
               setPettedToday(true);
               setPetTrigger((c) => c + 1);
             }}
           />
         </Suspense>
+
+        {/* Indicadores Energía & Felicidad */}
+        <div className="grid grid-cols-2 gap-3 px-1">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
+              <span>Energía</span>
+              <span className="font-mono font-bold text-[#1A1816] tabular-nums">
+                {fedToday ? '100%' : '55%'}
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#C84B28] transition-all duration-300"
+                style={{ width: fedToday ? '100%' : '55%' }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
+              <span>Felicidad</span>
+              <span className="font-mono font-bold text-[#1A1816] tabular-nums">
+                {pettedToday ? '100%' : '60%'}
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#045743] transition-all duration-300"
+                style={{ width: pettedToday ? '100%' : '60%' }}
+              />
+            </div>
+          </div>
+        </div>
 
         <div className="grid grid-cols-2 gap-2">
           <ActionButton
