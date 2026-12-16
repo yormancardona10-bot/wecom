@@ -48,6 +48,8 @@ interface DashboardViewProps {
   onInspectProduct: (categoryId: CategoryId, productId: string) => void;
   onOpenPublish: () => void;
   onOpenPromoStudio?: (product: Product) => void;
+  onOpenMerchantWorkspace?: () => void;
+  onOpenMessages?: () => void;
 }
 
 const WEEK_DAYS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -57,6 +59,8 @@ export function DashboardView({
   onInspectProduct,
   onOpenPublish,
   onOpenPromoStudio,
+  onOpenMerchantWorkspace,
+  onOpenMessages,
 }: DashboardViewProps) {
   const [busyAction, setBusyAction] = useState<
     'seed' | 'clear' | 'scale200' | 'restore24' | 'export' | 'import' | null
@@ -339,6 +343,33 @@ export function DashboardView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {onOpenMerchantWorkspace && (
+            <ActionButton
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                haptics.tap();
+                onOpenMerchantWorkspace();
+              }}
+            >
+              <PackageCheck className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
+              <span>Centro Comerciante</span>
+            </ActionButton>
+          )}
+
+          {onOpenMessages && (
+            <ActionButton
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                haptics.tap();
+                onOpenMessages();
+              }}
+            >
+              <span>Mensajes</span>
+            </ActionButton>
+          )}
+
           <ActionButton
             variant="secondary"
             size="sm"

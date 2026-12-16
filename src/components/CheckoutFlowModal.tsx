@@ -4,9 +4,7 @@ import {
   CheckCircle2,
   Lock,
   MapPin,
-  Printer,
   ShieldCheck,
-  Store,
   Truck,
   X,
 } from 'lucide-react';
@@ -14,7 +12,7 @@ import { m } from 'motion/react';
 import { FREE_SHIPPING_THRESHOLD, formatCOP } from '../data/catalog';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import type {
-  CheckoutDeliveryMode,
+  AntioquiaMunicipality,
   CheckoutFormData,
   ConfirmedOrder,
   CouponDefinition,
@@ -23,7 +21,6 @@ import type {
   ProductVariant,
 } from '../types/store';
 import {
-  ABURRA_PICKUP_POINTS,
   COLOMBIA_CITIES,
   PAYMENT_METHOD_OPTIONS,
   calculateCheckoutShipping,
@@ -34,8 +31,7 @@ import {
   type CheckoutFieldName,
 } from '../utils/checkout';
 import { haptics } from '../utils/haptics';
-import { buildDeterministicQrMatrix } from '../utils/qrSvg';
-import { downloadOrderReceipt } from '../utils/receiptExport';
+import { generateDeterministicPin, renderQrSvgDataUrl } from '../utils/qrSvg';
 import { ActionButton } from './ui/ActionButton';
 import { AnimatedCOP } from './ui/AnimatedNumber';
 
@@ -94,19 +90,27 @@ export function CheckoutFlowModal({
     );
     return match ? match.id : 'Bogotá';
   });
+  const [deliveryMode, setDeliveryMode] = useState<'urban_aburra' | 'store_pickup' | undefined>(undefined);
+  const [aburraMunicipality, setAburraMunicipality] = useState<string>('');
+  const MUNICIPIOS: AntioquiaMunicipality[] = [
+    'Medellín',
+    'Itagüí',
+    'Envigado',
+    'Sabaneta',
+    'Bello',
+  ];
   const [form, setForm] = useState<CheckoutFormData>(() => ({
     fullName: defaultUserName,
     phone: '',
-    city: defaultUserCity || 'Medellín',
+    city: defaultUserCity || 'Bogotá',
     address: '',
     paymentMethod: 'pse',
-    deliveryMode: 'domicilio',
-    pickupStoreLabel: ABURRA_PICKUP_POINTS[0].label,
+    deliveryMode,
+    aburraMunicipality,
   }));
   const [touched, setTouched] = useState<Partial<Record<CheckoutFieldName, boolean>>>({});
   const [errors, setErrors] = useState<CheckoutFieldErrors>({});
   const [confirmedOrder, setConfirmedOrder] = useState<ConfirmedOrder | null>(null);
-  const [receiptSaved, setReceiptSaved] = useState(false);
 
   useDialogA11y(isOpen, onClose);
 
@@ -114,25 +118,25 @@ export function CheckoutFlowModal({
     if (isOpen && cart.length > 0 && step === 'confirmed') {
       setStep('shipping');
       setConfirmedOrder(null);
-      setReceiptSaved(false);
     }
   }, [isOpen, cart.length, step]);
 
   const effectiveCouponCode =
     couponEligible && activeCoupon ? activeCoupon.code : null;
 
-  const deliveryMode: CheckoutDeliveryMode = form.deliveryMode ?? 'domicilio';
-
-  const shippingEstimate = useMemo(
-    () =>
-      calculateCheckoutShipping(
-        subtotal,
-        effectiveCouponCode,
-        form.city,
-        deliveryMode
-      ),
-    [subtotal, effectiveCouponCode, form.city, deliveryMode]
-  );
+  const shippingEstimate = useMemo(() => {
+    if (deliveryMode === 'store_pickup') {
+      return {
+        shippingCost: 0,
+        isFreeShipping: true,
+        unlockReason: 'none' as const,
+        promiseWindow: 'Al instante',
+        amountToFreeShipping: 0,
+        shippingStatusLabel: '$0 COP — Recogida en local',
+      };
+    }
+    return calculateCheckoutShipping(subtotal, effectiveCouponCode, form.city);
+  }, [subtotal, effectiveCouponCode, form.city, deliveryMode]);
 
   const hasPriceLockItems = useMemo(
     () => cart.some((line) => Boolean(line.priceLock)),
@@ -146,22 +150,45 @@ export function CheckoutFlowModal({
     subtotal - discountAmount - tier2DiscountAmount + shippingEstimate.shippingCost
   );
 
-  const receiptQrMatrix = useMemo(
-    () =>
-      confirmedOrder
-        ? buildDeterministicQrMatrix(
-            `${confirmedOrder.orderNumber}:${confirmedOrder.deliveryPin}:WECOM-ESCROW`
-          )
-        : null,
-    [confirmedOrder]
-  );
+  const buildComprobanteHTML = (order: ConfirmedOrder): string => {
+    const pin = order.deliveryPin ?? generateDeterministicPin(order.orderNumber);
+    const qrDataUrl = renderQrSvgDataUrl(`${order.orderNumber}:${pin}:WECOM-ESCROW`);
+    return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Comprobante de Orden ${order.orderNumber}</title>
+</head>
+<body>
+<h1>Comprobante de Orden</h1>
+<p><strong>Número de orden:</strong> ${order.orderNumber}</p>
+<img src="${qrDataUrl}" alt="Código QR de entrega" width="150" height="150"/>
+<p><strong>PIN de entrega:</strong> ${pin}</p>
+<p><strong>Total:</strong> ${formatCOP(order.total)} COP</p>
+</body>
+</html>`;
+  };
+
+  const handleSaveComprobante = () => {
+    if (!confirmedOrder) return;
+    const html = buildComprobanteHTML(confirmedOrder);
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `comprobante-${confirmedOrder.orderNumber}.html`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
 
   if (!isOpen) return null;
 
   const handleFieldChange = (field: CheckoutFieldName, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (touched[field]) {
-      const nextErr = validateCheckoutField(field, value, deliveryMode);
+      const nextErr = validateCheckoutField(field, value);
       setErrors((prev) => ({
         ...prev,
         [field]: nextErr ?? undefined,
@@ -171,34 +198,11 @@ export function CheckoutFlowModal({
 
   const handleFieldBlur = (field: CheckoutFieldName) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
-    const err = validateCheckoutField(field, form[field], deliveryMode);
+    const err = validateCheckoutField(field, form[field]);
     setErrors((prev) => ({
       ...prev,
       [field]: err ?? undefined,
     }));
-  };
-
-  const handleSelectDeliveryMode = (mode: CheckoutDeliveryMode) => {
-    haptics.tick();
-    if (mode === 'recogida') {
-      const firstPoint = ABURRA_PICKUP_POINTS[0];
-      setSelectedCityPreset(firstPoint.city);
-      setForm((prev) => ({
-        ...prev,
-        deliveryMode: 'recogida',
-        city: firstPoint.city,
-        address: prev.pickupStoreLabel || firstPoint.label,
-        pickupStoreLabel: prev.pickupStoreLabel || firstPoint.label,
-      }));
-      setErrors((prev) => ({ ...prev, address: undefined, city: undefined }));
-    } else {
-      setForm((prev) => ({
-        ...prev,
-        deliveryMode: 'domicilio',
-        address:
-          prev.address === prev.pickupStoreLabel ? '' : prev.address,
-      }));
-    }
   };
 
   const handleSelectCityPreset = (presetId: string) => {
@@ -213,6 +217,29 @@ export function CheckoutFlowModal({
       setTouched((prev) => ({ ...prev, city: true }));
       setErrors((prev) => ({ ...prev, city: undefined }));
     }
+  };
+
+  const handleSelectDeliveryMode = (mode: 'urban_aburra' | 'store_pickup') => {
+    haptics.tick();
+    setDeliveryMode(mode);
+    setForm((prev) => ({ ...prev, deliveryMode: mode }));
+    if (mode === 'urban_aburra') {
+      if (!aburraMunicipality) {
+        setAburraMunicipality('Medellín');
+        setForm((prev) => ({ ...prev, aburraMunicipality: 'Medellín', city: 'Medellín' }));
+      } else {
+        setForm((prev) => ({ ...prev, city: aburraMunicipality }));
+      }
+    } else if (mode === 'store_pickup') {
+      setAburraMunicipality('');
+      setForm((prev) => ({ ...prev, aburraMunicipality: '', city: '' }));
+    }
+  };
+
+  const handleSelectAburraMunicipality = (municipio: string) => {
+    haptics.tick();
+    setAburraMunicipality(municipio);
+    setForm((prev) => ({ ...prev, aburraMunicipality: municipio, city: municipio }));
   };
 
   const handleContinueToPayment = (e: React.FormEvent) => {
@@ -237,22 +264,7 @@ export function CheckoutFlowModal({
     const order = onSubmitOrder(form);
     haptics.success();
     setConfirmedOrder(order);
-    setReceiptSaved(false);
     setStep('confirmed');
-  };
-
-  const handlePrintOrSaveReceipt = () => {
-    if (!confirmedOrder) return;
-    haptics.tap();
-    downloadOrderReceipt(confirmedOrder);
-    setReceiptSaved(true);
-    try {
-      if (typeof window !== 'undefined' && typeof window.print === 'function') {
-        window.print();
-      }
-    } catch {
-      // Ignorar si print no está disponible en entorno headless
-    }
   };
 
   return (
@@ -324,59 +336,19 @@ export function CheckoutFlowModal({
           {step === 'confirmed' && confirmedOrder ? (
             <div className="space-y-4">
               <div className="p-5 rounded-xl bg-white border border-[#1E3528]/25 space-y-3">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-2 min-w-0">
-                    <div className="flex items-center gap-2 text-[#1E3528]">
-                      <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-                      <span className="text-base font-bold">
-                        Orden {confirmedOrder.orderNumber} protegida en Escrow
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#44403C] leading-relaxed">
-                      Despacho programado para{' '}
-                      <strong>{confirmedOrder.customer.fullName}</strong> en{' '}
-                      <strong>{confirmedOrder.customer.city}</strong> (
-                      {confirmedOrder.customer.address}). Promesa estimada:{' '}
-                      <strong>{shippingEstimate.promiseWindow}</strong>.
-                    </p>
-                  </div>
-
-                  {receiptQrMatrix && (
-                    <div
-                      className="p-1.5 rounded-lg bg-white border border-[#1C1917]/15 shrink-0"
-                      aria-label={`QR Escrow de orden ${confirmedOrder.orderNumber}`}
-                    >
-                      <svg
-                        width={68}
-                        height={68}
-                        viewBox={`0 0 ${receiptQrMatrix.length} ${receiptQrMatrix.length}`}
-                        shapeRendering="crispEdges"
-                        role="img"
-                        aria-label={`QR PIN ${confirmedOrder.deliveryPin}`}
-                      >
-                        <rect
-                          width={receiptQrMatrix.length}
-                          height={receiptQrMatrix.length}
-                          fill="#FFFFFF"
-                        />
-                        {receiptQrMatrix.map((row, r) =>
-                          row.map((cell, c) =>
-                            cell ? (
-                              <rect
-                                key={`${r}-${c}`}
-                                x={c}
-                                y={r}
-                                width={1}
-                                height={1}
-                                fill="#1A1816"
-                              />
-                            ) : null
-                          )
-                        )}
-                      </svg>
-                    </div>
-                  )}
+                <div className="flex items-center gap-2 text-[#1E3528]">
+                  <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span className="text-base font-bold">
+                    Orden {confirmedOrder.orderNumber} protegida en Escrow
+                  </span>
                 </div>
+                <p className="text-xs text-[#44403C] leading-relaxed">
+                  Despacho programado para{' '}
+                  <strong>{confirmedOrder.customer.fullName}</strong> en{' '}
+                  <strong>{confirmedOrder.customer.city}</strong> (
+                  {confirmedOrder.customer.address}). Promesa estimada:{' '}
+                  <strong>{shippingEstimate.promiseWindow}</strong>.
+                </p>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <span className="font-mono text-xs px-3 py-1 rounded-full bg-[#E8F3ED] text-[#1E3528] border border-[#1E3528]/20 font-bold">
@@ -409,20 +381,7 @@ export function CheckoutFlowModal({
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 pt-1">
-                <ActionButton
-                  variant="secondary"
-                  size="md"
-                  onClick={handlePrintOrSaveReceipt}
-                  className="flex-1"
-                >
-                  <Printer className="w-4 h-4 text-[#C84B28]" aria-hidden="true" />
-                  <span>
-                    {receiptSaved
-                      ? 'Comprobante guardado ✓'
-                      : 'Guardar comprobante'}
-                  </span>
-                </ActionButton>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
                 {onOpenEscrowOrders && (
                   <ActionButton
                     variant="secondary"
@@ -440,10 +399,22 @@ export function CheckoutFlowModal({
                 <ActionButton
                   variant="primary"
                   size="md"
-                  onClick={onClose}
+                  onClick={handleSaveComprobante}
                   className="flex-1"
                 >
-                  Seguir explorando WECOM
+                  Guardar comprobante
+                </ActionButton>
+                <ActionButton
+                  variant="primary"
+                  size="md"
+                  onClick={onClose}
+                  className="flex-1 sm:flex-none min-w-0 whitespace-normal text-center leading-tight bg-[#C84B28] border-[#C84B28] hover:bg-[#B13D1D] hover:border-[#B13D1D]"
+                >
+                  <span className="whitespace-normal text-center leading-tight">
+                    Confirmar y Proteger Pago ·
+                  </span>
+                  <AnimatedCOP value={finalTotal} />
+                  <span>COP</span>
                 </ActionButton>
               </div>
             </div>
@@ -469,165 +440,114 @@ export function CheckoutFlowModal({
                 <span className="font-mono text-[11px] text-[#57534E] tabular-nums">
                   {totalUnits === 1 ? '1 producto' : `${totalUnits} productos`}
                 </span>
-              </div>
-
-              {/* Selector de Modalidad: Domicilio urbano (Valle de Aburrá) vs Recogida en local ($0 COP) */}
-              <div className="p-4 rounded-xl bg-white border border-[#1C1917]/12 space-y-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#1C1917]">
-                  Modalidad de entrega
-                </p>
-                <div
-                  role="radiogroup"
-                  aria-label="Modalidad de entrega"
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={deliveryMode === 'domicilio'}
-                    onClick={() => handleSelectDeliveryMode('domicilio')}
-                    className={`min-h-[58px] p-3.5 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-2.5 ${
-                      deliveryMode === 'domicilio'
-                        ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
-                        : 'bg-[#F5F1E8] text-[#1A1816] border-[#1C1917]/15 hover:border-[#1A1816]/40'
-                    }`}
-                  >
-                    <Truck className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span className="min-w-0">
-                      <span className="block text-xs font-bold">
-                        Domicilio urbano (Valle de Aburrá)
-                      </span>
-                      <span
-                        className={`block text-[11px] mt-0.5 ${
-                          deliveryMode === 'domicilio'
-                            ? 'text-[#F5F1E8]/80'
-                            : 'text-[#57534E]'
-                        }`}
-                      >
-                        Entrega asegurada 24–48h en puerta
-                      </span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={deliveryMode === 'recogida'}
-                    onClick={() => handleSelectDeliveryMode('recogida')}
-                    className={`min-h-[58px] p-3.5 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-2.5 ${
-                      deliveryMode === 'recogida'
-                        ? 'bg-[#045743] text-[#F5F1E8] border-[#045743]'
-                        : 'bg-[#F5F1E8] text-[#1A1816] border-[#1C1917]/15 hover:border-[#045743]/40'
-                    }`}
-                  >
-                    <Store className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span className="min-w-0">
-                      <span className="block text-xs font-bold">
-                        Recogida en local · $0 COP
-                      </span>
-                      <span
-                        className={`block text-[11px] mt-0.5 ${
-                          deliveryMode === 'recogida'
-                            ? 'text-[#F5F1E8]/85'
-                            : 'text-[#57534E]'
-                        }`}
-                      >
-                        Listo en 2h · Laureles, Poblado, Envigado o Itagüí
-                      </span>
-                    </span>
-                  </button>
                 </div>
 
-                {deliveryMode === 'recogida' ? (
-                  <div className="space-y-2 pt-1">
-                    <label
-                      htmlFor="checkout-pickup-point"
-                      className="block text-xs font-semibold text-[#1C1917]"
-                    >
-                      Punto de recogida en el Valle de Aburrá
+                {/* Selector de modo de entrega */}
+                <div className="p-4 rounded-xl bg-white border border-[#1C1917]/12 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+                      <span>Modo de entrega</span>
                     </label>
-                    <select
-                      id="checkout-pickup-point"
-                      value={form.pickupStoreLabel ?? ABURRA_PICKUP_POINTS[0].label}
-                      onChange={(e) => {
-                        const picked =
-                          ABURRA_PICKUP_POINTS.find(
-                            (p) => p.label === e.target.value
-                          ) ?? ABURRA_PICKUP_POINTS[0];
-                        setSelectedCityPreset(picked.city);
-                        setForm((prev) => ({
-                          ...prev,
-                          city: picked.city,
-                          address: picked.label,
-                          pickupStoreLabel: picked.label,
-                        }));
-                      }}
-                      className="w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#F5F1E8] border border-[#1C1917]/20 rounded-xl focus:outline-none focus:border-[#1C1917]"
-                    >
-                      {ABURRA_PICKUP_POINTS.map((pt) => (
-                        <option key={pt.id} value={pt.label}>
-                          {pt.label} · {pt.hours}
-                        </option>
-                      ))}
-                    </select>
                   </div>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <label className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
-                        <span>Ciudad de entrega en Colombia</span>
+                  <div className="flex flex-wrap gap-2.5">
+                    <ActionButton
+                      variant="pill-filter"
+                      active={deliveryMode === 'urban_aburra'}
+                      onClick={() => handleSelectDeliveryMode('urban_aburra')}
+                      aria-pressed={deliveryMode === 'urban_aburra'}
+                    >
+                      Domicilio urbano (Valle de Aburrá)
+                    </ActionButton>
+                    <ActionButton
+                      variant="pill-filter"
+                      active={deliveryMode === 'store_pickup'}
+                      onClick={() => handleSelectDeliveryMode('store_pickup')}
+                      aria-pressed={deliveryMode === 'store_pickup'}
+                    >
+                      Recogida en local
+                    </ActionButton>
+                  </div>
+                  {deliveryMode === 'urban_aburra' && (
+                    <div className="space-y-1.5 pt-1">
+                      <label htmlFor="checkout-aburra-municipality" className="block text-xs font-semibold">
+                        Municipio de entrega
                       </label>
-                      <span className="font-mono text-[10px] text-[#045743] font-bold">
-                        Promesa {shippingEstimate.promiseWindow}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      {COLOMBIA_CITIES.map((cityOpt) => {
-                        const isActive = selectedCityPreset === cityOpt.id;
-                        return (
-                          <ActionButton
-                            key={cityOpt.id}
-                            variant="pill-filter"
-                            active={isActive}
-                            onClick={() => handleSelectCityPreset(cityOpt.id)}
-                            aria-pressed={isActive}
-                          >
-                            {cityOpt.label}
-                          </ActionButton>
-                        );
-                      })}
-                    </div>
-
-                    {selectedCityPreset === 'Otra ciudad' && (
-                      <div className="space-y-1.5 pt-1">
-                        <label htmlFor="checkout-city-custom" className="block text-xs font-semibold">
-                          Nombre de tu ciudad o municipio
-                        </label>
-                        <input
-                          id="checkout-city-custom"
-                          type="text"
-                          value={form.city}
-                          onChange={(e) => handleFieldChange('city', e.target.value)}
-                          onBlur={() => handleFieldBlur('city')}
-                          placeholder="Ej. Pereira, Manizales, Chía"
-                          aria-invalid={Boolean(errors.city)}
-                          className={`w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#F5F1E8] border rounded-xl focus:outline-none ${
-                            errors.city
-                              ? 'border-[#9E1B32]'
-                              : 'border-[#1C1917]/20 focus:border-[#1C1917]'
-                          }`}
-                        />
-                        <p
-                          aria-live="polite"
-                          className="text-[11px] font-medium text-[#9E1B32] min-h-[16px]"
-                        >
-                          {errors.city ?? ''}
-                        </p>
+                      <div className="flex flex-wrap gap-2.5">
+                        {MUNICIPIOS.map((mun) => {
+                          const isActive = aburraMunicipality === mun;
+                          return (
+                            <ActionButton
+                              key={mun}
+                              variant="pill-filter"
+                              active={isActive}
+                              onClick={() => handleSelectAburraMunicipality(mun)}
+                              aria-pressed={isActive}
+                            >
+                              {mun}
+                            </ActionButton>
+                          );
+                        })}
                       </div>
-                    )}
-                  </>
+                    </div>
+                  )}
+                </div>
+
+                {/* Selector rápido de ciudades principales de Colombia */}
+                <div className="p-4 rounded-xl bg-white border border-[#1C1917]/12 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+                    <span>Ciudad de entrega en Colombia</span>
+                  </label>
+                  <span className="font-mono text-[10px] text-[#045743] font-bold">
+                    Promesa {shippingEstimate.promiseWindow}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  {COLOMBIA_CITIES.map((cityOpt) => {
+                    const isActive = selectedCityPreset === cityOpt.id;
+                    return (
+                      <ActionButton
+                        key={cityOpt.id}
+                        variant="pill-filter"
+                        active={isActive}
+                        onClick={() => handleSelectCityPreset(cityOpt.id)}
+                        aria-pressed={isActive}
+                      >
+                        {cityOpt.label}
+                      </ActionButton>
+                    );
+                  })}
+                </div>
+
+                {selectedCityPreset === 'Otra ciudad' && (
+                  <div className="space-y-1.5 pt-1">
+                    <label htmlFor="checkout-city-custom" className="block text-xs font-semibold">
+                      Nombre de tu ciudad o municipio
+                    </label>
+                    <input
+                      id="checkout-city-custom"
+                      type="text"
+                      value={form.city}
+                      onChange={(e) => handleFieldChange('city', e.target.value)}
+                      onBlur={() => handleFieldBlur('city')}
+                      placeholder="Ej. Pereira, Manizales, Chía"
+                      aria-invalid={Boolean(errors.city)}
+                      className={`w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#F5F1E8] border rounded-xl focus:outline-none ${
+                        errors.city
+                          ? 'border-[#9E1B32]'
+                          : 'border-[#1C1917]/20 focus:border-[#1C1917]'
+                      }`}
+                    />
+                    <p
+                      aria-live="polite"
+                      className="text-[11px] font-medium text-[#9E1B32] min-h-[16px]"
+                    >
+                      {errors.city ?? ''}
+                    </p>
+                  </div>
                 )}
 
                 {/* Tarjeta transparente de envío calculado ANTES del pago */}
@@ -640,21 +560,15 @@ export function CheckoutFlowModal({
                   }`}
                 >
                   <div className="flex items-center gap-2 font-semibold">
-                    {deliveryMode === 'recogida' ? (
-                      <Store className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Truck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    )}
+                    <Truck className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{shippingEstimate.shippingStatusLabel}</span>
                   </div>
                   <span className="font-mono text-[10px]">
-                    {shippingEstimate.unlockReason === 'local_pickup'
-                      ? 'Sin costo de domicilio'
-                      : shippingEstimate.isFreeShipping
-                        ? shippingEstimate.unlockReason === 'coupon_enviogratis'
-                          ? 'Cupón ENVIOGRATIS activo'
-                          : `Superaste ${formatCOP(FREE_SHIPPING_THRESHOLD)}`
-                        : `Faltan ${formatCOP(shippingEstimate.amountToFreeShipping)} para envío gratis`}
+                    {shippingEstimate.isFreeShipping
+                      ? shippingEstimate.unlockReason === 'coupon_enviogratis'
+                        ? 'Cupón ENVIOGRATIS activo'
+                        : `Superaste ${formatCOP(FREE_SHIPPING_THRESHOLD)}`
+                      : `Faltan ${formatCOP(shippingEstimate.amountToFreeShipping)} para envío gratis`}
                   </span>
                 </div>
               </div>

@@ -2,13 +2,11 @@ import { useRef, useState, type WheelEvent as ReactWheelEvent } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Heart,
 } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { CATEGORIES, PRODUCTS } from '../data/catalog';
 import type { CategoryId, Product } from '../types/store';
 import { haptics } from '../utils/haptics';
@@ -39,7 +37,6 @@ export function EditorialColumnsGrid({
 }: EditorialColumnsGridProps) {
   const [hoveredId, setHoveredId] = useState<CategoryId | null>(null);
   const wheelLockRef = useRef(0);
-  const prefersReducedMotion = useReducedMotion();
 
   const visibleCategories = CATEGORIES.filter((cat) => cat.page === page);
 
@@ -128,11 +125,7 @@ export function EditorialColumnsGrid({
                 </div>
 
                 {heroProduct && (onToggleWishlist || onToggleCompare) && (
-                  <div
-                    className="relative z-25 flex items-center gap-2.5 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => e.stopPropagation()}
-                  >
+                  <div className="flex items-center gap-2.5 shrink-0">
                     {onToggleWishlist && (
                       <ActionButton
                         variant="ghost"
@@ -287,113 +280,44 @@ export function EditorialColumnsGrid({
             </article>
           );
         })}
-      </div>
 
-      {/* Paginador editorial vertical centrado en el borde derecho (horizontal en móvil) */}
-      <nav
-        aria-label="Paginación de colecciones"
-        className={`fixed left-1/2 -translate-x-1/2 z-30 inline-flex flex-row items-center justify-center gap-1.5 sm:bottom-auto sm:left-auto sm:right-5 sm:top-[calc(50%+28px)] sm:-translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:gap-2 sm:w-[70px] bg-[#F5F1E8]/95 backdrop-blur-xl border border-[#1A1816]/16 ring-1 ring-white/75 rounded-2xl p-1.5 sm:p-2 shadow-[0_14px_34px_-12px_rgba(26,24,22,0.28)] ${
-          compareIds.length > 0 ? 'bottom-20' : 'bottom-16'
-        }`}
-        onClick={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        <ActionButton
-          variant="ghost"
-          size="icon"
-          disabled={page === 1}
-          onClick={() => {
-            haptics.tick();
-            onPageChange(1);
-          }}
-          aria-label="Página anterior (Colecciones 01 a 04)"
-          title="Ir a página 01"
-          className="min-w-[44px] min-h-[44px] sm:w-full sm:min-w-0 sm:h-9 sm:min-h-[36px] sm:p-0 rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#F5F1E8] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
-        >
-          <ChevronLeft className="w-4 h-4 sm:hidden" aria-hidden="true" />
-          <ChevronUp className="w-4 h-4 hidden sm:block" aria-hidden="true" />
-        </ActionButton>
+        {/* Paginador minimalista 01 / 02 con área táctil 44x44px y gap-2 */}
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex flex-row items-center gap-1.5 sm:bottom-auto sm:left-auto sm:right-5 sm:top-1/2 sm:-translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:gap-2 bg-[#F5F1E8]/92 backdrop-blur-sm border border-[#1C1917]/12 rounded-full p-1.5 shadow-md">
+          <ActionButton
+            variant={page === 1 ? 'primary' : 'ghost'}
+            size="icon"
+            onClick={() => onPageChange(1)}
+            aria-label="Página 1 (Colecciones 01 a 04)"
+            title="Página 01"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          </ActionButton>
 
-        <div className="flex flex-row sm:flex-col sm:w-full items-center justify-center gap-1 sm:gap-1.5 bg-white/95 border border-[#1A1816]/10 rounded-xl p-1 sm:p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
-          {([1, 2] as const).map((pNum) => {
-            const isCurrent = page === pNum;
-            const rangeLabel = pNum === 1 ? '01 a 04' : '05 a 08';
-            return (
-              <div
-                key={pNum}
-                className="flex flex-row sm:flex-col sm:w-full items-center justify-center gap-1 sm:gap-1.5"
-              >
-                {pNum === 2 && (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="sm:hidden font-mono text-[11px] font-semibold text-[#1A1816]/30 select-none px-0.5"
-                    >
-                      /
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="hidden sm:block w-6 h-px bg-[#1A1816]/12"
-                    />
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (pNum === page) return;
-                    haptics.tick();
-                    onPageChange(pNum);
-                  }}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  aria-label={`Página ${pNum} (Colecciones ${rangeLabel})`}
-                  title={`Página 0${pNum} · Colecciones ${rangeLabel}`}
-                  className={`relative overflow-hidden min-h-[40px] sm:min-h-[36px] min-w-[46px] sm:min-w-0 sm:w-full px-3 sm:px-0 rounded-lg font-mono text-xs font-bold tabular-nums text-center transition-colors duration-200 cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
-                    isCurrent
-                      ? 'text-[#F5F1E8]'
-                      : 'text-[#57534E] hover:text-[#1A1816] hover:bg-[#F5F1E8]'
-                  }`}
-                >
-                  {isCurrent && (
-                    <m.span
-                      layoutId="editorial-page-active"
-                      transition={
-                        prefersReducedMotion
-                          ? { duration: 0 }
-                          : { type: 'spring', stiffness: 460, damping: 34 }
-                      }
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-[#1A1816] rounded-lg"
-                    >
-                      <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4 h-[2px] rounded-full bg-[#C49A45]" />
-                    </m.span>
-                  )}
-                  <span className="relative z-10 leading-none">0{pNum}</span>
-                </button>
-              </div>
-            );
-          })}
+          <ActionButton
+            variant="ghost"
+            size="icon"
+            onClick={() => onPageChange(page === 1 ? 2 : 1)}
+            className="w-auto min-w-[44px] px-2 font-mono text-[11px] font-semibold text-[#1A1816] whitespace-nowrap hover:no-underline rounded-full"
+            title="Alternar página 01 / 02"
+            aria-label="Alternar página 01 o 02"
+          >
+            <span className="whitespace-nowrap tabular-nums">
+              {page === 1 ? '01 / 02' : '02 / 02'}
+            </span>
+          </ActionButton>
 
-          <span className="hidden sm:flex items-center justify-center text-center w-full pt-1.5 pb-0.5 border-t border-[#1A1816]/10 font-mono text-[10px] font-semibold text-[#57534E] whitespace-nowrap tabular-nums leading-none">
-            {page === 1 ? '01–04' : '05–08'}
-          </span>
+          <ActionButton
+            variant={page === 2 ? 'primary' : 'ghost'}
+            size="icon"
+            onClick={() => onPageChange(2)}
+            aria-label="Página 2 (Colecciones 05 a 08)"
+            title="Página 02"
+            className="rounded-full"
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+          </ActionButton>
         </div>
-
-        <ActionButton
-          variant="ghost"
-          size="icon"
-          disabled={page === 2}
-          onClick={() => {
-            haptics.tick();
-            onPageChange(2);
-          }}
-          aria-label="Página siguiente (Colecciones 05 a 08)"
-          title="Ir a página 02"
-          className="min-w-[44px] min-h-[44px] sm:w-full sm:min-w-0 sm:h-9 sm:min-h-[36px] sm:p-0 rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#F5F1E8] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
-        >
-          <ChevronRight className="w-4 h-4 sm:hidden" aria-hidden="true" />
-          <ChevronDown className="w-4 h-4 hidden sm:block" aria-hidden="true" />
-        </ActionButton>
-      </nav>
+      </div>
 
       {/* Pie editorial 1px para cambiar de colecciones de forma intencional (sin secuestrar scroll) */}
       <div className="border-t border-[#1C1917]/[0.08] bg-[#F5F1E8] px-5 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">

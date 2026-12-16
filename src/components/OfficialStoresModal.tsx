@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Clock,
   MapPin,
-  MessageSquare,
   ShieldCheck,
   Store,
   Truck,
@@ -25,7 +24,7 @@ interface OfficialStoresModalProps {
   catalogProducts: Product[];
   selectedStoreId: OfficialStoreId | null;
   onSelectStore: (storeId: OfficialStoreId | null) => void;
-  onMessageStore?: (storeId: OfficialStoreId, storeName: string) => void;
+  onVisitStorefront?: (storeId: OfficialStoreId) => void;
   onClose: () => void;
 }
 
@@ -34,7 +33,7 @@ export function OfficialStoresModal({
   catalogProducts,
   selectedStoreId,
   onSelectStore,
-  onMessageStore,
+  onVisitStorefront,
   onClose,
 }: OfficialStoresModalProps) {
   useDialogA11y(isOpen, onClose);
@@ -155,24 +154,23 @@ export function OfficialStoresModal({
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[#1C1917]/[0.08] flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-2 border-t border-[#1C1917]/[0.08] flex items-center justify-between gap-2">
                   <span className="text-[10px] font-mono text-[#045743] font-semibold">
                     Escrow protegido · Sin salir de WECOM
                   </span>
 
-                  <div className="flex items-center gap-1.5">
-                    {onMessageStore && (
+                  <div className="flex items-center gap-2">
+                    {onVisitStorefront && (
                       <ActionButton
                         variant="ghost"
                         size="sm"
                         onClick={() => {
                           haptics.tap();
-                          onMessageStore(store.id, store.name);
+                          onVisitStorefront(store.id);
                           onClose();
                         }}
                       >
-                        <MessageSquare className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
-                        <span>Escribir a la tienda</span>
+                        <span>Ver escaparate</span>
                       </ActionButton>
                     )}
 

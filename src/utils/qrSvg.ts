@@ -59,3 +59,19 @@ export function generateDeterministicPin(seed: string): string {
   const num = Math.abs(hash) % 900000;
   return String(100000 + num);
 }
+
+export function renderQrSvgDataUrl(seedText: string): string {
+  const matrix = buildDeterministicQrMatrix(seedText);
+  const size = matrix.length;
+  let svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" shapeRendering="crispEdges">';
+  svg += '<rect width="' + size + '" height="' + size + '" fill="#ffffff"/>';
+  matrix.forEach(function (row, r) {
+    row.forEach(function (cell, c) {
+      if (cell) {
+        svg += '<rect x="' + c + '" y="' + r + '" width="1" height="1" fill="#1C1917"/>';
+      }
+    });
+  });
+  svg += '</svg>';
+  return 'data:image/svg+xml;base64,' + btoa(svg);
+}

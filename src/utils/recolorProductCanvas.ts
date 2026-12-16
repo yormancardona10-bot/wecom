@@ -126,12 +126,11 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
  * - el resto desplaza matiz por el camino angular más corto y saturación
  *   linealmente hacia el destino, conservando la L original.
  */
-export function applyProductRecolorPixels(
-  data: Uint8ClampedArray,
-  target: Rgb
-): void {
+function applyProductRecolor(imageData: ImageData, target: Rgb): void {
+  const { data } = imageData;
+
+  // Solo H/S del destino: la L que manda es la de cada píxel original.
   const [targetH, targetS, targetL] = rgbToHsl(target[0], target[1], target[2]);
-  const isLightTarget = targetL > 0.65;
 
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] < MIN_OPAQUE_ALPHA) continue;
@@ -142,39 +141,24 @@ export function applyProductRecolorPixels(
 
     const [h0, s0, l0] = rgbToHsl(r, g, b);
 
-    // Proteger brillos especulares, papel de fondo claro y sombras núcleo profundas.
-    const isLightBackground = s0 < 0.06 && l0 > 0.84;
+    // Zonas neutras y especulares: conservar brillos metálicos,
+    // costuras blancas y sombras profundas.
     if (
-      l0 > PROTECT_MAX_LIGHTNESS ||
-      isLightBackground ||
-      l0 < (isLightTarget ? 0.08 : PROTECT_MIN_LIGHTNESS)
+      (s0 < PROTECT_MAX_SATURATION && !(targetL > 0.65 && l0 > 0.08 && l0 < 0.45)) ||
+      l0 > 0.92 ||
+      l0 < PROTECT_MIN_LIGHTNESS
     ) {
-      continue;
-    }
-
-    // En tonos normales/oscuros conservar neutros metálicos; en tonos claros
-    // (como Arena Studio #EAE3D5) permitir tintar sujetos oscuros/neutros (l <= 0.78).
-    if (!isLightTarget && s0 < PROTECT_MAX_SATURATION) {
-      continue;
-    }
-    if (isLightTarget && s0 < PROTECT_MAX_SATURATION && l0 > 0.78) {
       continue;
     }
 
     // Matiz por el camino angular más corto; saturación hacia el destino.
     const hueShift = ((((targetH - h0) % 360) + 540) % 360) - 180;
     const hNew = (((h0 + hueShift) % 360) + 360) % 360;
-    const sNew = isLightTarget
-      ? Math.min(0.62, Math.max(0.08, targetS * 0.88 + s0 * 0.12))
-      : Math.min(1, Math.max(0, s0 + (targetS - s0)));
-
-    let lNew = l0;
-    if (isLightTarget && l0 < 0.82) {
-      // Comprime y eleva sombras/medios tonos hacia una paleta cálida editorial
-      // conservando el volumen y el contraste de pliegues.
-      const norm = Math.max(0, Math.min(1, (l0 - 0.08) / 0.74));
-      lNew = Math.min(0.91, Math.max(0.42, targetL * 0.68 + norm * 0.34 - 0.06));
-    }
+    const sNew = Math.min(1, Math.max(0, s0 + (targetS - s0)));
+    const lNew =
+      targetL > 0.65 && l0 > 0.08 && l0 < 0.45
+        ? Math.min(0.93, Math.max(0.12, l0 * 0.45 + targetL * 0.62))
+        : l0;
 
     let nr: number;
     let ng: number;
@@ -196,10 +180,6 @@ export function applyProductRecolorPixels(
     data[i + 1] = Math.round(ng);
     data[i + 2] = Math.round(nb);
   }
-}
-
-function applyProductRecolor(imageData: ImageData, target: Rgb): void {
-  applyProductRecolorPixels(imageData.data, target);
 }
 
 /** Serializa el canvas preservando alfa cuando exista. */

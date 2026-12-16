@@ -994,19 +994,19 @@ export function renderEditorialFrontView(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = INK;
-  ctx.font = `700 26px ${SANS}`;
+  ctx.font = `700 24px ${SANS}`;
   ctx.fillText(title, mat.x, 756);
 
-  ctx.fillStyle = 'rgba(26, 24, 22, 0.72)';
-  ctx.font = `600 15px ${MONO}`;
-  ctx.fillText('WECOM · VELOZA · ESTUDIO EDITORIAL', mat.x, 782);
+  ctx.fillStyle = 'rgba(26, 24, 22, 0.62)';
+  ctx.font = `500 13px ${MONO}`;
+  ctx.fillText('WECOM · VELOZA · ESTUDIO EDITORIAL', mat.x, 780);
 
   ctx.save();
-  ctx.translate(s - 40, 424);
+  ctx.translate(s - 42, 424);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(26, 24, 22, 0.44)';
-  ctx.font = `700 13px ${MONO}`;
+  ctx.fillStyle = 'rgba(26, 24, 22, 0.32)';
+  ctx.font = `600 11px ${MONO}`;
   ctx.fillText('FICHA EDITORIAL 01/05 · HERO 72%', 0, 0);
   ctx.restore();
 
@@ -1020,10 +1020,10 @@ function drawHorizontalDimension(
   y: number,
   label: string
 ): void {
-  const arrow = 7;
+  const arrow = 6;
   ctx.strokeStyle = INK;
   ctx.fillStyle = INK;
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 1;
   ctx.setLineDash([]);
 
   ctx.beginPath();
@@ -1032,34 +1032,36 @@ function drawHorizontalDimension(
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.moveTo(x1, y - 10);
-  ctx.lineTo(x1, y + 10);
-  ctx.moveTo(x2, y - 10);
-  ctx.lineTo(x2, y + 10);
+  ctx.moveTo(x1, y - 9);
+  ctx.lineTo(x1, y + 9);
+  ctx.moveTo(x2, y - 9);
+  ctx.lineTo(x2, y + 9);
   ctx.stroke();
 
   ctx.beginPath();
   ctx.moveTo(x1, y);
-  ctx.lineTo(x1 + arrow, y - 5);
-  ctx.lineTo(x1 + arrow, y + 5);
+  ctx.lineTo(x1 + arrow, y - 4);
+  ctx.lineTo(x1 + arrow, y + 4);
   ctx.closePath();
   ctx.fill();
 
   ctx.beginPath();
   ctx.moveTo(x2, y);
-  ctx.lineTo(x2 - arrow, y - 5);
-  ctx.lineTo(x2 - arrow, y + 5);
+  ctx.lineTo(x2 - arrow, y - 4);
+  ctx.lineTo(x2 - arrow, y + 4);
   ctx.closePath();
   ctx.fill();
 
-  ctx.font = `700 16px ${MONO}`;
+  ctx.font = `700 12px ${MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  const labelW = ctx.measureText(label).width + 20;
-  ctx.fillStyle = PAPER;
-  ctx.fillRect((x1 + x2) / 2 - labelW / 2, y - 13, labelW, 26);
+  const labelW = ctx.measureText(label).width + 18;
+  if (labelW < Math.abs(x2 - x1) - 8) {
+    ctx.fillStyle = PAPER;
+    ctx.fillRect((x1 + x2) / 2 - labelW / 2, y - 10, labelW, 20);
+  }
   ctx.fillStyle = INK;
-  ctx.fillText(label, (x1 + x2) / 2, y + 5);
+  ctx.fillText(label, (x1 + x2) / 2, y + 4);
 }
 
 function drawVerticalDimension(
@@ -1069,10 +1071,10 @@ function drawVerticalDimension(
   y2: number,
   label: string
 ): void {
-  const arrow = 7;
+  const arrow = 6;
   ctx.strokeStyle = INK;
   ctx.fillStyle = INK;
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 1;
   ctx.setLineDash([]);
 
   ctx.beginPath();
@@ -1081,37 +1083,37 @@ function drawVerticalDimension(
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.moveTo(x - 10, y1);
-  ctx.lineTo(x + 10, y1);
-  ctx.moveTo(x - 10, y2);
-  ctx.lineTo(x + 10, y2);
+  ctx.moveTo(x - 9, y1);
+  ctx.lineTo(x + 9, y1);
+  ctx.moveTo(x - 9, y2);
+  ctx.lineTo(x + 9, y2);
   ctx.stroke();
 
   ctx.beginPath();
   ctx.moveTo(x, y1);
-  ctx.lineTo(x - 5, y1 + arrow);
-  ctx.lineTo(x + 5, y1 + arrow);
+  ctx.lineTo(x - 4, y1 + arrow);
+  ctx.lineTo(x + 4, y1 + arrow);
   ctx.closePath();
   ctx.fill();
 
   ctx.beginPath();
   ctx.moveTo(x, y2);
-  ctx.lineTo(x - 5, y2 - arrow);
-  ctx.lineTo(x + 5, y2 - arrow);
+  ctx.lineTo(x - 4, y2 - arrow);
+  ctx.lineTo(x + 4, y2 - arrow);
   ctx.closePath();
   ctx.fill();
 
   ctx.save();
-  ctx.translate(x + 16, (y1 + y2) / 2);
+  ctx.translate(x + 15, (y1 + y2) / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `700 16px ${MONO}`;
-  const labelW = ctx.measureText(label).width + 20;
+  ctx.font = `700 12px ${MONO}`;
+  const labelW = ctx.measureText(label).width + 18;
   ctx.fillStyle = PAPER;
-  ctx.fillRect(-labelW / 2, -13, labelW, 26);
+  ctx.fillRect(-labelW / 2, -10, labelW, 20);
   ctx.fillStyle = INK;
-  ctx.fillText(label, 0, 5);
+  ctx.fillText(label, 0, 4);
   ctx.restore();
 }
 
@@ -1254,38 +1256,38 @@ export function renderEditorialParamsView(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = GOLD;
-    ctx.font = `700 14px ${MONO}`;
+    ctx.font = `700 11px ${MONO}`;
     ctx.fillText(String(i + 1).padStart(2, '0'), panelX, y + 8);
 
-    ctx.fillStyle = 'rgba(26, 24, 22, 0.78)';
-    ctx.font = `700 15px ${MONO}`;
+    ctx.fillStyle = 'rgba(26, 24, 22, 0.68)';
+    ctx.font = `700 13px ${MONO}`;
     ctx.fillText(row.label, panelX + 34, y + 8);
 
     if (row.label === 'MATERIAL / ACABADO' && options.activeVariantHex) {
       ctx.save();
       ctx.fillStyle = options.activeVariantHex;
       ctx.beginPath();
-      ctx.arc(panelX + panelW - 14, y + 4, 11, 0, Math.PI * 2);
+      ctx.arc(panelX + panelW - 14, y + 4, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();
     }
 
     ctx.fillStyle = INK;
-    ctx.font = `700 27px ${SANS}`;
-    drawWrappedText(ctx, row.value, panelX, y + 44, panelW, 30, 2);
+    ctx.font = `700 24px ${SANS}`;
+    drawWrappedText(ctx, row.value, panelX, y + 42, panelW, 28, 2);
 
-    ctx.fillStyle = 'rgba(26, 24, 22, 0.72)';
-    ctx.font = `600 15px ${MONO}`;
-    ctx.fillText(row.detail, panelX, y + 82);
+    ctx.fillStyle = 'rgba(26, 24, 22, 0.62)';
+    ctx.font = `500 13px ${MONO}`;
+    ctx.fillText(row.detail, panelX, y + 78);
   });
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(26, 24, 22, 0.64)';
-  ctx.font = `700 14px ${MONO}`;
-  ctx.fillText('COTAS 1PX DESDE BBOX REAL · WECOM · FICHA 02/05', 62, 754);
+  ctx.fillStyle = 'rgba(26, 24, 22, 0.5)';
+  ctx.font = `600 11px ${MONO}`;
+  ctx.fillText('COTAS 1PX DESDE BBOX REAL · WECOM · FICHA 02/05', 62, 752);
 
   return exportCanvasJpeg(canvas);
 }
@@ -1641,34 +1643,28 @@ export function renderEditorialLifestyleView(
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Pin numerado con borde de alto contraste.
+    // Pin numerado con borde 1px.
     ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.arc(pin.x, pin.y, 20, 0, Math.PI * 2);
+    ctx.arc(pin.x, pin.y, 17, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(245, 241, 232, 0.9)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(245, 241, 232, 0.85)';
+    ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = PAPER;
-    ctx.font = `700 15px ${MONO}`;
+    ctx.font = `700 12px ${MONO}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(pin.title.slice(0, 2), pin.x, pin.y + 1);
 
-    // Tarjeta de beneficio legible en 254px móvil y 358px escritorio.
-    const pillW = 276;
-    const pillH = 74;
+    // Tarjeta de beneficio con borde 1px.
+    const pillW = 238;
+    const pillH = 58;
     const blockOnLeft = pin.x > 400;
-    const pillX = Math.max(
-      24,
-      Math.min(
-        s - pillW - 24,
-        blockOnLeft ? pin.x - pillW - 24 : pin.x + 24
-      )
-    );
-    const pillY = Math.max(150, Math.min(646, pin.y - pillH / 2));
+    const pillX = blockOnLeft ? pin.x - pillW - 24 : pin.x + 24;
+    const pillY = Math.max(150, Math.min(676, pin.y - pillH / 2));
 
-    roundRectPath(ctx, pillX, pillY, pillW, pillH, 16);
+    roundRectPath(ctx, pillX, pillY, pillW, pillH, 14);
     ctx.fillStyle = PAPER;
     ctx.fill();
     ctx.strokeStyle = INK;
@@ -1678,42 +1674,42 @@ export function renderEditorialLifestyleView(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = INK;
-    ctx.font = `700 16px ${SANS}`;
-    ctx.fillText(pin.title, pillX + 16, pillY + 30);
+    ctx.font = `700 13px ${SANS}`;
+    ctx.fillText(pin.title, pillX + 14, pillY + 25);
 
-    ctx.fillStyle = 'rgba(26, 24, 22, 0.74)';
-    ctx.font = `600 13px ${MONO}`;
-    ctx.fillText(pin.detail, pillX + 16, pillY + 53);
+    ctx.fillStyle = 'rgba(26, 24, 22, 0.58)';
+    ctx.font = `500 11px ${MONO}`;
+    ctx.fillText(pin.detail, pillX + 14, pillY + 43);
   });
 
   // Sello de envío 24–48h Colombia.
   ctx.save();
-  ctx.translate(s - 196, 166);
-  ctx.rotate(-0.08);
-  roundRectPath(ctx, -166, -38, 332, 76, 38);
+  ctx.translate(s - 188, 166);
+  ctx.rotate(-0.1);
+  roundRectPath(ctx, -158, -36, 316, 72, 36);
   ctx.fillStyle = GREEN;
   ctx.fill();
   ctx.strokeStyle = GOLD;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1;
   ctx.stroke();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = PAPER;
-  ctx.font = `700 18px ${SANS}`;
+  ctx.font = `700 16px ${SANS}`;
   ctx.fillText('Envío 24–48h Colombia', 0, -2);
-  ctx.fillStyle = 'rgba(245, 241, 232, 0.88)';
-  ctx.font = `700 12px ${MONO}`;
-  ctx.fillText('DESPACHO PRIORITARIO ASEGURADO', 0, 22);
+  ctx.fillStyle = 'rgba(245, 241, 232, 0.78)';
+  ctx.font = `600 10px ${MONO}`;
+  ctx.fillText('DESPACHO PRIORITARIO ASEGURADO', 0, 20);
   ctx.restore();
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = 'rgba(26, 24, 22, 0.64)';
-  ctx.font = `700 14px ${MONO}`;
+  ctx.fillStyle = 'rgba(26, 24, 22, 0.5)';
+  ctx.font = `600 11px ${MONO}`;
   ctx.fillText(
-    `LIFESTYLE · ${theme.sceneLabel.toUpperCase()} · 3 PINES · 03/05`,
+    `LIFESTYLE · ${theme.sceneLabel.toUpperCase()} · 3 PINES 1PX · 03/05`,
     48,
-    756
+    752
   );
 
   return exportCanvasJpeg(canvas);
@@ -1735,27 +1731,27 @@ function drawTrustSeal(
   label: string,
   primary: boolean
 ): void {
-  roundRectPath(ctx, x, y, w, h, 16);
-  ctx.fillStyle = primary ? GREEN : 'rgba(255, 253, 248, 0.96)';
+  roundRectPath(ctx, x, y, w, h, 14);
+  ctx.fillStyle = primary ? GREEN : 'rgba(255, 253, 248, 0.92)';
   ctx.fill();
-  ctx.strokeStyle = primary ? GOLD : 'rgba(4, 87, 67, 0.72)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = primary ? GOLD : 'rgba(4, 87, 67, 0.55)';
+  ctx.lineWidth = 1;
   ctx.stroke();
 
   ctx.fillStyle = primary ? PAPER : GREEN;
-  ctx.font = `700 15px ${SANS}`;
+  ctx.font = `700 14px ${SANS}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, x + w / 2, y + h / 2 + 1);
 }
 
 function drawConfidenceSeals(ctx: CanvasRenderingContext2D, y: number): void {
-  const widths = [234, 232, 246];
-  const gap = 10;
+  const widths = [220, 220, 224];
+  const gap = 12;
   const total = widths.reduce((a, b) => a + b, 0) + gap * 2;
   let x = (EDITORIAL_VIEW_SIZE - total) / 2;
   EDITORIAL_TRUST_SEALS.forEach((label, i) => {
-    drawTrustSeal(ctx, x, y - 4, widths[i], 58, label, i === 0);
+    drawTrustSeal(ctx, x, y, widths[i], 50, label, i === 0);
     x += widths[i] + gap;
   });
 }
@@ -2125,35 +2121,35 @@ export function renderEditorialMacroView(
   ctx.stroke();
 
   // Etiqueta superior.
-  roundRectPath(ctx, 36, 36, 206, 52, 26);
-  ctx.fillStyle = 'rgba(245, 241, 232, 0.96)';
+  roundRectPath(ctx, 40, 40, 178, 44, 22);
+  ctx.fillStyle = 'rgba(245, 241, 232, 0.94)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(26, 24, 22, 0.35)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(26, 24, 22, 0.18)';
+  ctx.lineWidth = 1;
   ctx.stroke();
   ctx.fillStyle = INK;
-  ctx.font = `700 17px ${MONO}`;
+  ctx.font = `700 13px ${MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('05 · MACRO', 139, 63);
+  ctx.fillText('05 · MACRO', 129, 62);
 
   // Etiqueta del retículo: Detalle 2.2×.
-  roundRectPath(ctx, cx - 122, 646, 244, 54, 27);
-  ctx.fillStyle = 'rgba(245, 241, 232, 0.96)';
+  roundRectPath(ctx, cx - 104, 652, 208, 46, 23);
+  ctx.fillStyle = 'rgba(245, 241, 232, 0.94)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(26, 24, 22, 0.35)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(26, 24, 22, 0.2)';
+  ctx.lineWidth = 1;
   ctx.stroke();
   ctx.fillStyle = INK;
-  ctx.font = `700 17px ${MONO}`;
+  ctx.font = `700 13px ${MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(EDITORIAL_MACRO_LABEL, cx, 674);
+  ctx.fillText(EDITORIAL_MACRO_LABEL, cx, 676);
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(26, 24, 22, 0.72)';
-  ctx.font = `700 14px ${MONO}`;
-  ctx.fillText('SOBEL 32×32 · OPACIDAD ≥ 85%', 40, 750);
+  ctx.fillStyle = 'rgba(26, 24, 22, 0.56)';
+  ctx.font = `600 10px ${MONO}`;
+  ctx.fillText('SOBEL 32×32 · OPACIDAD ≥ 85%', 44, 744);
 
   return exportCanvasJpeg(canvas);
 }

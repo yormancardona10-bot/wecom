@@ -87,19 +87,7 @@ export function EditorialProductShowroom({
   const [isHoveringStage, setIsHoveringStage] = useState(false);
   const compareDraggingRef = useRef(false);
 
-  const safeViews = useMemo<ProductDerivedView[]>(() => {
-    if (views.length > 0) return views;
-    if (activeImageUrl) {
-      return [
-        {
-          id: activeViewId || 'front',
-          label: '01 · Estudio',
-          image: activeImageUrl,
-        },
-      ];
-    }
-    return [];
-  }, [views, activeImageUrl, activeViewId]);
+  const safeViews = views.length > 0 ? views : [];
   const activeIndex = Math.max(0, safeViews.findIndex((v) => v.id === activeViewId));
   const activeView = safeViews[activeIndex] ?? safeViews[0];
   const resolvedImage = activeImageUrl || activeView?.image || '';
@@ -124,7 +112,7 @@ export function EditorialProductShowroom({
     const child = el.children.item(activeIndex) as HTMLElement | null;
     if (!child) return;
     const left = child.offsetLeft - (el.clientWidth - child.clientWidth) / 2;
-    if (reducedMotion || typeof el.scrollTo !== 'function') {
+    if (reducedMotion) {
       el.scrollLeft = left;
     } else {
       el.scrollTo({ left, behavior: 'smooth' });
@@ -286,18 +274,18 @@ export function EditorialProductShowroom({
         {/* Escenario + barras */}
         <div className="flex flex-col min-w-0">
           {/* Barra superior 1px */}
-          <div className="flex items-center justify-between gap-2 px-3 sm:px-4 min-h-[44px] border-b border-[#1A1816]/10 bg-[#F5F1E8]">
+          <div className="flex items-center justify-between gap-3 px-3 sm:px-4 min-h-[44px] border-b border-[#1A1816]/10 bg-[#F5F1E8]">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#57534E] truncate whitespace-nowrap">
+              <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#57534E] whitespace-nowrap">
                 {toEditorial(activeView?.label) || 'Previo de imagen'}
               </span>
               {activeView?.sourceBadge && (
-                <span className="hidden xl:inline-flex shrink-0 text-[9px] font-mono uppercase tracking-[0.08em] text-[#8A847C] border border-[#1A1816]/10 px-1.5 py-0.5">
+                <span className="hidden xl:inline-flex text-[9px] font-mono uppercase tracking-[0.08em] text-[#8A847C] border border-[#1A1816]/10 px-1.5 py-0.5">
                   {toEditorial(activeView.sourceBadge)}
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-2">
               <button
                 type="button"
                 onClick={onToggleCompare}
@@ -477,11 +465,11 @@ export function EditorialProductShowroom({
         {/* Barra superior móvil */}
         <div className="flex items-center justify-between gap-2 px-3 min-h-[44px] border-b border-[#1A1816]/10 bg-[#F5F1E8]">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#57534E] truncate whitespace-nowrap">
+            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#57534E] whitespace-nowrap">
               {toEditorial(activeView?.label) || 'Previo de imagen'}
             </span>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={onToggleCompare}

@@ -1,194 +1,162 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
-  MessageSquare,
+  MessageCircle,
   Package,
   Send,
-  ShieldAlert,
   ShieldCheck,
   Store,
-  User,
   X,
 } from 'lucide-react';
-import { formatCOP, PRODUCTS } from '../data/catalog';
-import { wecomDb } from '../db/wecomDb';
+import { ensureConversationsSeeded, wecomDb } from '../db/wecomDb';
+import { getOfficialStoreById } from '../data/officialStores';
 import { useDialogA11y } from '../hooks/useDialogA11y';
-import type {
-  AuthSession,
-  DbMessageRecord,
-  Product,
-  UserRole,
-} from '../types/store';
+import type { ChatMessageRecord, ConversationRecord, OfficialStoreId } from '../types/store';
 import { haptics } from '../utils/haptics';
-import {
-  MERCHANT_QUICK_REPLIES,
-  ensureDemoConversationsSeeded,
-  markConversationRead,
-  openOrCreateStoreConversation,
-  sendConversationMessage,
-} from '../utils/merchantChat';
-import { ResilientImage } from './ResilientImage';
 import { ActionButton } from './ui/ActionButton';
-
-export interface MessagesModalTarget {
-  storeId?: string;
-  storeName?: string;
-  productId?: string;
-  orderNumber?: string;
-}
 
 export interface MessagesCenterModalProps {
   isOpen: boolean;
-  authSession: AuthSession | null;
-  catalogProducts?: Product[];
-  initialTarget?: MessagesModalTarget | null;
+  storeId?: OfficialStoreId;
+  initialProductId?: string;
+  initialOrderId?: string;
   onClose: () => void;
+}
+
+const QUICK_REPLIES = [
+  'Confirmar disponibilidad hoy',
+  'Horario de recogida en Provenza',
+  'Envío urbano en 2–4 h',
+] as const;
+
+const COLOMBIAN_PHONE_REGEX =
+  /(?:\+?57[\s.-]?)?(?:\(?3\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{4}|3\d{9})\b/g;
+const EXTERNAL_LINK_REGEX =
+  /(?:https?:\/\/|www\.)[^\s]+|wa\.me\/[^\s]+/gi;
+const CENSOR_TOKEN = '[dato protegido por Escrow]';
+
+export function sanitizeDlpMessage(text: string): { sanitized: string; censored: boolean } {
+  let sanitized = text;
+  sanitized = sanitized.replace(EXTERNAL_LINK_REGEX, CENSOR_TOKEN);
+  sanitized = sanitized.replace(COLOMBIAN_PHONE_REGEX, CENSOR_TOKEN);
+  return { sanitized, censored: sanitized !== text };
+}
+
+function formatMessageTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString('es-CO', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatConversationDate(timestamp: number): string {
+  const date = new Date(timestamp);
+  const now = new Date();
+  const sameDay = date.toDateString() === now.toDateString();
+  if (sameDay) return formatMessageTime(timestamp);
+  return date.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
 }
 
 export function MessagesCenterModal({
   isOpen,
-  authSession,
-  catalogProducts = PRODUCTS,
-  initialTarget = null,
+  storeId,
+  initialProductId,
+  initialOrderId,
   onClose,
 }: MessagesCenterModalProps) {
-  const [activeRole, setActiveRole] = useState<UserRole>(
-    authSession?.role ?? 'cliente'
-  );
-  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
-  const [mobileShowChat, setMobileShowChat] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [dlpNotice, setDlpNotice] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  useDialogA11y(isOpen, onClose, closeButtonRef);
 
-  useDialogA11y(isOpen, onClose);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
-    setActiveRole(authSession?.role ?? 'cliente');
-    setDlpNotice(null);
-    let cancelled = false;
+    void ensureConversationsSeeded();
+  }, [isOpen]);
 
-    void (async () => {
-      await ensureDemoConversationsSeeded();
-      if (initialTarget?.storeId && !cancelled) {
-        const store = await wecomDb.stores.get(initialTarget.storeId);
-        const conv = await openOrCreateStoreConversation({
-          storeId: initialTarget.storeId,
-          storeName:
-            initialTarget.storeName ?? store?.name ?? 'Tienda Oficial WECOM',
-          buyerId: authSession?.userId ?? 'demo-buyer-01',
-          buyerName: authSession?.fullName ?? 'Valeria Ospina',
-          productId: initialTarget.productId,
-          orderNumber: initialTarget.orderNumber,
-        });
-        if (!cancelled) {
-          setSelectedConvId(conv.id);
-          setMobileShowChat(true);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, initialTarget, authSession]);
-
-  const conversations = useLiveQuery(
-    () => wecomDb.conversations.orderBy('updatedAt').reverse().toArray(),
-    [],
-    []
-  );
-
-  const activeConversation = useMemo(
-    () =>
-      conversations.find((c) => c.id === selectedConvId) ??
-      conversations[0] ??
-      null,
-    [conversations, selectedConvId]
-  );
-
-  const messages = useLiveQuery(
-    async (): Promise<DbMessageRecord[]> =>
-      activeConversation
-        ? wecomDb.messages
-            .where('conversationId')
-            .equals(activeConversation.id)
-            .sortBy('createdAt')
-        : [],
-    [activeConversation?.id],
-    [] as DbMessageRecord[]
-  );
+  const conversations = useLiveQuery(async () => {
+    const all = await wecomDb.conversations.orderBy('updatedAt').reverse().toArray();
+    return storeId ? all.filter((c) => c.storeId === storeId) : all;
+  }, [storeId, isOpen], [] as ConversationRecord[]);
 
   useEffect(() => {
-    if (!isOpen || !activeConversation) return;
-    void markConversationRead(activeConversation.id, activeRole);
-  }, [isOpen, activeConversation?.id, activeRole]);
+    if (!isOpen || conversations.length === 0) return;
+    setSelectedConversationId((current) => {
+      if (current && conversations.some((c) => c.id === current)) return current;
+      const byOrder = initialOrderId
+        ? conversations.find((c) => c.orderId === initialOrderId)
+        : undefined;
+      const byProduct = initialProductId
+        ? conversations.find((c) => c.productId === initialProductId)
+        : undefined;
+      return (byOrder ?? byProduct ?? conversations[0]).id;
+    });
+  }, [isOpen, conversations, initialOrderId, initialProductId]);
 
   useEffect(() => {
-    const el = messagesEndRef.current;
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: 'smooth' });
+    if (!isOpen) {
+      setDraft('');
+      setMobileDetailOpen(false);
     }
-  }, [messages.length]);
+  }, [isOpen]);
 
-  const linkedProduct = useMemo(() => {
-    if (!activeConversation?.productId) return null;
-    return (
-      catalogProducts.find((p) => p.id === activeConversation.productId) ??
-      PRODUCTS.find((p) => p.id === activeConversation.productId) ??
-      null
-    );
-  }, [activeConversation?.productId, catalogProducts]);
+  const selectedConversation = useMemo(
+    () => conversations.find((c) => c.id === selectedConversationId) ?? null,
+    [conversations, selectedConversationId]
+  );
+
+  const messages = useLiveQuery(async () => {
+    if (!selectedConversationId) return [] as ChatMessageRecord[];
+    return wecomDb.messages
+      .where('conversationId')
+      .equals(selectedConversationId)
+      .sortBy('createdAt');
+  }, [selectedConversationId], [] as ChatMessageRecord[]);
+
+  const selectedStore = selectedConversation
+    ? getOfficialStoreById(selectedConversation.storeId)
+    : null;
+
+  const handleSelectConversation = (conversationId: string) => {
+    haptics.tap();
+    setSelectedConversationId(conversationId);
+    setMobileDetailOpen(true);
+    void wecomDb.conversations.update(conversationId, { unreadCount: 0 });
+  };
+
+  const handleSend = async (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed || !selectedConversation) return;
+
+    const { sanitized, censored } = sanitizeDlpMessage(trimmed);
+    const now = Date.now();
+    const message: ChatMessageRecord = {
+      conversationId: selectedConversation.id,
+      sender: 'merchant',
+      body: sanitized,
+      censored,
+      createdAt: now,
+    };
+
+    await wecomDb.messages.add(message);
+    await wecomDb.conversations.update(selectedConversation.id, {
+      lastMessage: sanitized,
+      unreadCount: 0,
+      updatedAt: now,
+    });
+
+    setDraft('');
+    haptics.tap();
+  };
 
   if (!isOpen) return null;
 
-  const senderName =
-    activeRole === 'comerciante'
-      ? activeConversation?.storeName ??
-        authSession?.storeName ??
-        'Studio Medellín'
-      : authSession?.fullName ??
-        activeConversation?.buyerName ??
-        'Valeria Ospina';
-
-  const handleSend = async (textToSend: string) => {
-    if (!activeConversation || !textToSend.trim()) return;
-    setSending(true);
-    setDlpNotice(null);
-    try {
-      const res = await sendConversationMessage({
-        conversationId: activeConversation.id,
-        senderRole: activeRole,
-        senderName,
-        rawText: textToSend,
-      });
-      if (res.ok) {
-        setDraft('');
-        if (res.sanitizedByDlp) {
-          haptics.tick();
-          setDlpNotice(
-            'Filtro Escrow DLP activo: ocultamos teléfonos o enlaces externos hasta confirmar tu compra.'
-          );
-        } else {
-          haptics.tap();
-        }
-      }
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    void handleSend(draft);
-  };
-
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="messages-center-title"
@@ -197,310 +165,262 @@ export function MessagesCenterModal({
       <div
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl h-full sm:h-[84vh] bg-[#F5F1E8] text-[#1A1816] sm:rounded-3xl border border-[#1C1917]/15 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-6xl h-[88vh] max-h-[88vh] bg-[#F5F1E8] border border-[#1C1917]/12 rounded-3xl shadow-2xl text-[#1A1816] flex flex-col overflow-hidden"
       >
-        {/* Cabecera */}
-        <header className="px-4 sm:px-6 py-3.5 bg-white border-b border-[#1C1917]/12 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <MessageSquare
-              className="w-4 h-4 text-[#C84B28] shrink-0"
-              aria-hidden="true"
-            />
-            <div className="min-w-0">
-              <h2
-                id="messages-center-title"
-                className="text-base font-bold tracking-tight truncate"
-              >
-                Mensajería Directa WECOM
-              </h2>
-              <p className="text-[11px] text-[#045743] truncate">
-                Conversaciones protegidas · Filtro DLP antes de confirmar compra
+        <div className="flex items-start justify-between gap-4 border-b border-[#1C1917]/10 px-5 sm:px-6 py-4 bg-[#F5F1E8]">
+          <div className="space-y-1 min-w-0">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#045743] inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Mensajería protegida · Escrow WECOM</span>
+            </p>
+            <h2 id="messages-center-title" className="text-2xl font-bold tracking-tight text-[#1A1816]">
+              Centro de mensajes
+            </h2>
+            <p className="text-xs text-[#57534E]">
+              Negocia y coordina dentro de WECOM. Los datos de contacto externos se censuran por seguridad.
+            </p>
+          </div>
+          <ActionButton
+            ref={closeButtonRef}
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            aria-label="Cerrar centro de mensajes"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </ActionButton>
+        </div>
+
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row">
+          <aside
+            className={`w-full md:w-[340px] md:shrink-0 border-b md:border-b-0 md:border-r border-[#1C1917]/10 bg-[#FBF8F2] flex flex-col min-h-0 ${
+              mobileDetailOpen ? 'hidden md:flex' : 'flex'
+            }`}
+            aria-label="Lista de conversaciones"
+          >
+            <div className="px-4 py-3 border-b border-[#1C1917]/10">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-[#57534E]">
+                Conversaciones {storeId ? '· Tienda seleccionada' : ''}
               </p>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div
-              role="tablist"
-              aria-label="Perspectiva de chat"
-              className="hidden sm:inline-flex p-0.5 rounded-lg bg-[#ECE6DA] border border-[#1C1917]/12"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeRole === 'cliente'}
-                onClick={() => setActiveRole('cliente')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors inline-flex items-center gap-1 ${
-                  activeRole === 'cliente'
-                    ? 'bg-[#1A1816] text-[#F5F1E8]'
-                    : 'text-[#57534E]'
-                }`}
-              >
-                <User className="w-3 h-3" aria-hidden="true" />
-                <span>Comprador</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeRole === 'comerciante'}
-                onClick={() => setActiveRole('comerciante')}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors inline-flex items-center gap-1 ${
-                  activeRole === 'comerciante'
-                    ? 'bg-[#045743] text-[#F5F1E8]'
-                    : 'text-[#57534E]'
-                }`}
-              >
-                <Store className="w-3 h-3" aria-hidden="true" />
-                <span>Comercio</span>
-              </button>
+            <div className="overflow-y-auto min-h-0 flex-1" data-lenis-prevent>
+              {conversations.length === 0 ? (
+                <div className="p-6 text-sm text-[#57534E]">
+                  No hay conversaciones todavía.
+                </div>
+              ) : (
+                <ul className="p-2 space-y-2">
+                  {conversations.map((conversation) => {
+                    const isActive = conversation.id === selectedConversationId;
+                    const store = getOfficialStoreById(conversation.storeId);
+                    return (
+                      <li key={conversation.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectConversation(conversation.id)}
+                          className={`w-full text-left p-3 rounded-2xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+                            isActive
+                              ? 'bg-white border-[#1C1917]/25 shadow-sm'
+                              : 'bg-transparent border-transparent hover:bg-white/70 hover:border-[#1C1917]/10'
+                          }`}
+                          aria-current={isActive ? 'true' : undefined}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-[#1A1816] truncate">
+                                {conversation.customerName}
+                              </p>
+                              <p className="text-[11px] text-[#57534E] truncate inline-flex items-center gap-1">
+                                <Store className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>{store?.name ?? 'Tienda oficial'}</span>
+                              </p>
+                            </div>
+                            <div className="shrink-0 text-right space-y-1">
+                              <p className="font-mono text-[10px] text-[#78716C]">
+                                {formatConversationDate(conversation.updatedAt)}
+                              </p>
+                              {conversation.unreadCount > 0 && (
+                                <span className="inline-flex min-w-5 h-5 px-1.5 items-center justify-center rounded-full bg-[#C84B28] text-white text-[10px] font-bold">
+                                  {conversation.unreadCount}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <p className="mt-2 text-xs text-[#57534E] line-clamp-2">
+                            {conversation.lastMessage}
+                          </p>
+                          {(conversation.productName || conversation.orderId) && (
+                            <p className="mt-2 font-mono text-[10px] text-[#045743] truncate">
+                              {conversation.orderId ? `Pedido ${conversation.orderId}` : 'Producto'}
+                              {conversation.productName ? ` · ${conversation.productName}` : ''}
+                            </p>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
-
-            <ActionButton
-              variant="ghost"
-              size="icon"
-              onClick={onClose}
-              aria-label="Cerrar centro de mensajes"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </ActionButton>
-          </div>
-        </header>
-
-        {/* Maestro-Detalle Responsivo (apilado en móvil 390px) */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 overflow-hidden">
-          {/* Columna izquierda: Lista de hilos (23_Mensajes) */}
-          <aside
-            aria-label="Lista de conversaciones"
-            className={`md:col-span-4 border-r border-[#1C1917]/12 bg-white/75 overflow-y-auto divide-y divide-[#1C1917]/10 ${
-              mobileShowChat ? 'hidden md:block' : 'block'
-            }`}
-          >
-            {conversations.length === 0 ? (
-              <div className="p-6 text-center text-xs text-[#57534E]">
-                Aún no tienes conversaciones activas.
-              </div>
-            ) : (
-              conversations.map((conv) => {
-                const isSelected = activeConversation?.id === conv.id;
-                const unread =
-                  activeRole === 'comerciante'
-                    ? conv.unreadSeller
-                    : conv.unreadBuyer;
-                const counterparty =
-                  activeRole === 'comerciante'
-                    ? conv.buyerName
-                    : conv.storeName;
-
-                return (
-                  <button
-                    key={conv.id}
-                    type="button"
-                    onClick={() => {
-                      haptics.tick();
-                      setSelectedConvId(conv.id);
-                      setMobileShowChat(true);
-                      setDlpNotice(null);
-                    }}
-                    className={`w-full p-4 text-left transition-colors cursor-pointer space-y-1 ${
-                      isSelected ? 'bg-[#F5F1E8]' : 'hover:bg-[#F5F1E8]/60'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#1A1816] truncate">
-                        {counterparty}
-                      </span>
-                      {unread > 0 && (
-                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#C84B28] text-white font-mono text-[10px] font-bold inline-flex items-center justify-center tabular-nums shrink-0">
-                          {unread}
-                        </span>
-                      )}
-                    </div>
-                    {conv.orderNumber && (
-                      <p className="font-mono text-[10px] text-[#045743] font-semibold">
-                        Orden {conv.orderNumber}
-                      </p>
-                    )}
-                    <p className="text-[11px] text-[#57534E] line-clamp-2 leading-snug">
-                      {conv.lastMessage}
-                    </p>
-                  </button>
-                );
-              })
-            )}
           </aside>
 
-          {/* Columna derecha: Sala de chat activa (24_Conversacion) */}
-          <div
-            className={`md:col-span-8 flex flex-col min-h-0 bg-[#F5F1E8] ${
-              mobileShowChat ? 'flex' : 'hidden md:flex'
+          <section
+            className={`flex-1 min-w-0 min-h-0 flex flex-col bg-[#F5F1E8] ${
+              mobileDetailOpen ? 'flex' : 'hidden md:flex'
             }`}
+            aria-label="Detalle de conversación"
           >
-            {!activeConversation ? (
-              <div className="flex-1 flex items-center justify-center p-6 text-xs text-[#57534E]">
-                Selecciona una conversación para leer o responder.
-              </div>
-            ) : (
+            {selectedConversation ? (
               <>
-                {/* Barra de contexto visual del producto o pedido */}
-                <div className="px-4 py-3 bg-white border-b border-[#1C1917]/10 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className="px-4 sm:px-5 py-4 border-b border-[#1C1917]/10 bg-white/60">
+                  <div className="flex items-start gap-3">
                     <button
                       type="button"
-                      onClick={() => setMobileShowChat(false)}
-                      aria-label="Volver a la lista de conversaciones"
-                      className="md:hidden min-w-[36px] min-h-[36px] rounded-lg border border-[#1C1917]/15 inline-flex items-center justify-center cursor-pointer"
+                      className="md:hidden mt-0.5 inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md border border-[#1C1917]/15 bg-white text-[#1A1816]"
+                      onClick={() => setMobileDetailOpen(false)}
+                      aria-label="Volver a conversaciones"
                     >
                       <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                     </button>
-
-                    {linkedProduct ? (
-                      <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#ECE6DA] shrink-0">
-                        <ResilientImage
-                          src={linkedProduct.image}
-                          alt={linkedProduct.imageAlt}
-                          fallbackTitle={linkedProduct.shortLabel}
-                          className="w-full h-full object-cover"
-                        />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <p className="text-base font-bold text-[#1A1816] truncate">
+                          {selectedConversation.customerName}
+                        </p>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8F3ED] text-[#1E3528] border border-[#1E3528]/15 font-mono text-[10px] font-semibold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#045743]" aria-hidden="true" />
+                          Canal verificado
+                        </span>
                       </div>
-                    ) : (
-                      <span className="w-9 h-9 rounded-lg bg-[#E8F3ED] text-[#045743] inline-flex items-center justify-center shrink-0">
-                        <Package className="w-4 h-4" aria-hidden="true" />
-                      </span>
-                    )}
-
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#1A1816] truncate">
-                        {activeRole === 'comerciante'
-                          ? activeConversation.buyerName
-                          : activeConversation.storeName}
+                      <p className="text-xs text-[#57534E] mt-1">
+                        {selectedStore?.name ?? 'Tienda oficial'} · Respuesta asistida por el comercio
                       </p>
-                      <p className="text-[11px] text-[#57534E] truncate tabular-nums">
-                        {linkedProduct
-                          ? `${linkedProduct.shortLabel} · ${formatCOP(linkedProduct.price)}`
-                          : activeConversation.orderNumber
-                            ? `Orden confirmada ${activeConversation.orderNumber} · Custodia Escrow`
-                            : 'Consulta directa antes de compra'}
-                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                        {selectedConversation.productName && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5F1E8] border border-[#1C1917]/10 text-[#1A1816]">
+                            <Package className="w-3 h-3 text-[#C84B28]" aria-hidden="true" />
+                            <span className="truncate max-w-[220px] sm:max-w-[340px]">
+                              {selectedConversation.productName}
+                            </span>
+                          </span>
+                        )}
+                        {selectedConversation.orderId && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5F1E8] border border-[#1C1917]/10 font-mono text-[#045743]">
+                            Pedido {selectedConversation.orderId}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-
-                  <span className="text-[11px] font-medium text-[#045743] inline-flex items-center gap-1 shrink-0">
-                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">
-                      {activeConversation.orderNumber
-                        ? 'Compra confirmada'
-                        : 'DLP activo'}
-                    </span>
-                  </span>
                 </div>
 
-                {/* Historial de mensajes */}
-                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+                <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-3" data-lenis-prevent>
                   {messages.length === 0 ? (
-                    <p className="text-xs text-[#57534E] text-center py-8">
-                      Inicia la conversación. Mantén tus acuerdos dentro de WECOM para conservar tu garantía Escrow.
-                    </p>
+                    <div className="h-full min-h-[180px] flex items-center justify-center text-center">
+                      <div className="space-y-2 max-w-sm">
+                        <MessageCircle className="w-8 h-8 mx-auto text-[#1C1917]/25" aria-hidden="true" />
+                        <p className="text-sm text-[#57534E]">
+                          Aún no hay mensajes. Usa una respuesta rápida para iniciar la conversación.
+                        </p>
+                      </div>
+                    </div>
                   ) : (
-                    messages.map((msg) => {
-                      const isMine = msg.senderRole === activeRole;
+                    messages.map((message) => {
+                      const isMerchant = message.sender === 'merchant';
                       return (
                         <div
-                          key={msg.id ?? `${msg.createdAt}-${msg.senderRole}`}
-                          className={`flex flex-col ${
-                            isMine ? 'items-end' : 'items-start'
-                          }`}
+                          key={message.id ?? `${message.conversationId}-${message.createdAt}`}
+                          className={`flex ${isMerchant ? 'justify-end' : 'justify-start'}`}
                         >
                           <div
-                            className={`max-w-[84%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed border ${
-                              isMine
-                                ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
-                                : 'bg-white text-[#1A1816] border-[#1C1917]/12'
+                            className={`max-w-[88%] sm:max-w-[75%] rounded-2xl px-4 py-3 border ${
+                              isMerchant
+                                ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816] rounded-br-md'
+                                : 'bg-white text-[#1A1816] border-[#1C1917]/10 rounded-bl-md'
                             }`}
                           >
-                            <p className="text-[10px] opacity-75 mb-1">
-                              {msg.senderName}
+                            <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+                              {message.body}
                             </p>
-                            <p className="whitespace-pre-wrap break-words">
-                              {msg.text}
-                            </p>
-                            {msg.sanitizedByDlp && (
-                              <p
-                                className={`mt-1.5 text-[10px] font-medium inline-flex items-center gap-1 ${
-                                  isMine
-                                    ? 'text-[#F59E0B]'
-                                    : 'text-[#C84B28]'
-                                }`}
-                              >
-                                <ShieldAlert
-                                  className="w-3 h-3 shrink-0"
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  Datos de contacto ocultados por protección Escrow
-                                </span>
-                              </p>
-                            )}
+                            <div className={`mt-2 flex items-center gap-2 text-[10px] font-mono ${
+                              isMerchant ? 'text-[#F5F1E8]/70' : 'text-[#78716C]'
+                            }`}>
+                              <span>{formatMessageTime(message.createdAt)}</span>
+                              {message.censored && <span>· Dato protegido</span>}
+                            </div>
                           </div>
                         </div>
                       );
                     })
                   )}
-                  <div ref={messagesEndRef} />
                 </div>
 
-                {/* Respuestas rápidas para el comerciante */}
-                {activeRole === 'comerciante' && (
-                  <div className="px-4 py-2 bg-white/70 border-t border-[#1C1917]/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                    {MERCHANT_QUICK_REPLIES.map((reply, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => void handleSend(reply)}
-                        className="px-3 py-1.5 rounded-full bg-white hover:bg-[#ECE6DA] border border-[#1C1917]/15 text-[11px] font-medium text-[#1A1816] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                      >
-                        {reply.slice(0, 44)}…
-                      </button>
-                    ))}
+                <div className="border-t border-[#1C1917]/10 bg-white/70 px-4 sm:px-5 py-4 space-y-3">
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-widest text-[#57534E] mb-2">
+                      Respuestas rápidas del comercio
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {QUICK_REPLIES.map((reply) => (
+                        <ActionButton
+                          key={reply}
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleSend(reply)}
+                          className="!min-h-[36px]"
+                        >
+                          {reply}
+                        </ActionButton>
+                      ))}
+                    </div>
                   </div>
-                )}
 
-                {dlpNotice && (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="mx-4 mt-2 px-3 py-2 rounded-xl bg-[#C84B28]/10 border border-[#C84B28]/25 text-[11px] font-semibold text-[#9E1B32]"
+                  <form
+                    className="flex flex-col sm:flex-row gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleSend(draft);
+                    }}
                   >
-                    {dlpNotice}
-                  </div>
-                )}
-
-                {/* Compositor de mensaje */}
-                <form
-                  onSubmit={handleSubmit}
-                  className="p-3.5 bg-white border-t border-[#1C1917]/12 flex items-center gap-2"
-                >
-                  <input
-                    type="text"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Escribe un mensaje (teléfonos y enlaces se ocultan antes de comprar)..."
-                    aria-label="Escribir mensaje"
-                    className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/15 text-xs sm:text-sm text-[#1A1816] placeholder:text-[#78716C] focus:outline-none focus:border-[#1A1816]"
-                  />
-                  <ActionButton
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    disabled={sending || !draft.trim()}
-                    aria-label="Enviar mensaje"
-                  >
-                    <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Enviar</span>
-                  </ActionButton>
-                </form>
+                    <label htmlFor="messages-center-draft" className="sr-only">
+                      Escribe un mensaje para el cliente
+                    </label>
+                    <textarea
+                      id="messages-center-draft"
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      rows={2}
+                      placeholder="Escribe una respuesta segura para el cliente…"
+                      className="flex-1 min-h-[72px] sm:min-h-[44px] rounded-xl border border-[#1C1917]/15 bg-white px-3 py-2.5 text-sm text-[#1A1816] placeholder:text-[#78716C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] resize-y"
+                    />
+                    <ActionButton
+                      type="submit"
+                      variant="primary"
+                      size="md"
+                      className="sm:self-end"
+                      disabled={!draft.trim()}
+                    >
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                      <span>Enviar</span>
+                    </ActionButton>
+                  </form>
+                  <p className="text-[11px] text-[#57534E]">
+                    Por seguridad Escrow, teléfonos y enlaces externos se reemplazan por “{CENSOR_TOKEN}”.
+                  </p>
+                </div>
               </>
+            ) : (
+              <div className="flex-1 flex items-center justify-center p-8 text-center">
+                <div className="max-w-sm space-y-2">
+                  <MessageCircle className="w-10 h-10 mx-auto text-[#1C1917]/20" aria-hidden="true" />
+                  <p className="text-base font-semibold text-[#1A1816]">Selecciona una conversación</p>
+                  <p className="text-sm text-[#57534E]">
+                    Elige un hilo para ver la referencia del producto o pedido y responder al cliente.
+                  </p>
+                </div>
+              </div>
             )}
-          </div>
+          </section>
         </div>
       </div>
     </div>

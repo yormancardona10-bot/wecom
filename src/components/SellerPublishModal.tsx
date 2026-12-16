@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useMemo,
   useState,
@@ -261,8 +263,7 @@ export function SellerPublishModal({
         const views = await generateMultiViewsFromImage(
           processed[0].dataUrl,
           nextRear?.dataUrl,
-          effectiveTitle,
-          { categoryId: manualCategory ? categoryId : suggestion.categoryId }
+          effectiveTitle
         );
         setGeneratedViews(views);
         setDepthMap(dMap);
@@ -301,8 +302,7 @@ export function SellerPublishModal({
       const views = await generateMultiViewsFromImage(
         frontSrc,
         processedRear.dataUrl,
-        name.trim() || undefined,
-        { categoryId }
+        name.trim() || undefined
       );
       setGeneratedViews(views);
       setStagingMode(null);
@@ -358,43 +358,26 @@ export function SellerPublishModal({
     setStagingBusy(true);
     setErrorMsg(null);
 
-    const productLabel = name.trim() || selectedCategory.name;
+    const lifestyleIdx = generatedViews.findIndex((v) => v.id === 'lifestyle');
+    const sourceImage =
+      (lifestyleIdx >= 0 ? generatedViews[lifestyleIdx].image : '') ||
+      photos[0]?.dataUrl ||
+      basePhotoSrc;
 
     try {
-      const currentViews =
-        generatedViews.length > 0
-          ? generatedViews
-          : await generateMultiViewsFromImage(
-              basePhotoSrc,
-              rearPhoto?.dataUrl,
-              productLabel,
-              { categoryId }
-            );
-
-      const lifestyleIdx = currentViews.findIndex((v) => v.id === 'lifestyle');
-      const sourceImage =
-        (lifestyleIdx >= 0 ? currentViews[lifestyleIdx].image : '') ||
-        photos[0]?.dataUrl ||
-        basePhotoSrc;
-
       const res = await requestAiProductStaging({
         imageUrl: sourceImage,
         scene: 'lifestyle-in-use',
         categoryId,
-        productName: productLabel,
+        productName: name.trim() || selectedCategory.name,
       });
 
-      const updatedViews = currentViews.map((view) =>
-        view.id === 'lifestyle' ? { ...view, image: res.imageUrl } : view
+      setGeneratedViews((prev) =>
+        prev.map((view) =>
+          view.id === 'lifestyle' ? { ...view, image: res.imageUrl } : view
+        )
       );
-
-      setGeneratedViews(updatedViews);
       setStagingMode(res.mode);
-      if (lifestyleIdx >= 0) {
-        setRelief25D(false);
-        setPreviewCatalogRest(false);
-        setSelectedViewIdx(lifestyleIdx);
-      }
       setProcessedPulse((n) => n + 1);
       soundFx.playDrop();
       haptics.success();
@@ -548,8 +531,7 @@ export function SellerPublishModal({
           : await generateMultiViewsFromImage(
               basePhotoSrc,
               rearPhoto?.dataUrl,
-              name.trim(),
-              { categoryId }
+              name.trim()
             );
       const finalDepth =
         depthMap ?? (await generateDepthMapForImage(basePhotoSrc));
@@ -796,12 +778,7 @@ export function SellerPublishModal({
                               onClick={() => {
                                 setRearPhoto(null);
                                 setRearQuality(null);
-                                  void generateMultiViewsFromImage(
-                                    basePhotoSrc,
-                                    undefined,
-                                    name.trim() || undefined,
-                                    { categoryId }
-                                  ).then(
+                                  void generateMultiViewsFromImage(basePhotoSrc).then(
                                     (views) => {
                                       setGeneratedViews(views);
                                       setSelectedViewIdx(0);
@@ -1023,7 +1000,7 @@ export function SellerPublishModal({
                     ) : (
                       <div className="grid grid-cols-5 gap-1.5">
                         {(
-                          ['Estudio', 'Medidas', 'En Uso', 'Atrás 180°', 'Macro'] as const
+                          ['Frontal', '3/4 Izq', '3/4 Der', 'Atrás', 'Macro'] as const
                         ).map((lbl) => (
                           <div
                             key={lbl}
@@ -1165,6 +1142,34 @@ export function SellerPublishModal({
                         </div>
                       );
                     }
+
+                    const stageOverlay = (
+                      <div className="h-full flex flex-col justify-between p-3">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#F5F1E8]/90">
+                          <span className="bg-[#1A1816]/85 px-2 py-0.5 rounded border border-[#C49A45]/35">
+                            {ANGLE_SHORT_LABELS[activeViewId]} · {selectedFinish}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 bg-[#1A1816]/85 px-2 py-0.5 rounded border border-white/10">
+                            <span
+                              className="w-2 h-2 rounded-full border border-white/60 shrink-0"
+                              style={{ backgroundColor: dominantColor }}
+                              aria-hidden="true"
+                            />
+                            <span>{friendlyColorName}</span>
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#F5F1E8]/85">
+                          <span className="truncate font-semibold">
+                            {name.trim() || 'Tu pieza editorial en WECOM'}
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] text-[#C49A45]">
+                            {hasAuthenticRear
+                              ? 'Arrastra 360° · Foto Real Verificada'
+                              : 'Arrastra 360° · Reverso 180° + 3 pines'}
+                          </span>
+                        </div>
+                      </div>
+                    );
 
                     if (previewCatalogRest) {
                       return card2dPreview;

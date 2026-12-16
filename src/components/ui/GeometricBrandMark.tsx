@@ -1,111 +1,94 @@
-export type GeometricBrandVariant = 'W' | 'M' | 'V';
+export type GeometricBrandMarkVariant = 'W' | 'M' | 'V';
 
 export interface GeometricBrandMarkProps {
-  variant?: GeometricBrandVariant;
+  variant?: GeometricBrandMarkVariant;
   size?: number;
-  showWordmark?: boolean;
-  wordmarkLabel?: string;
   className?: string;
 }
 
-const DEFAULT_WORDMARK: Record<GeometricBrandVariant, string> = {
-  W: 'WECOM',
-  M: 'MERCADO',
-  V: 'VELOZA',
+const PALETTE = {
+  coral: '#E11D48',
+  lime: '#84CC16',
+  cyan: '#0284C7',
+  amber: '#F59E0B',
+  graphite: '#1A1816',
+} as const;
+
+interface Facet {
+  points: string;
+  fill: string;
+  opacity?: number;
+}
+
+const FACETS: Record<GeometricBrandMarkVariant, Facet[]> = {
+  W: [
+    { points: '8,12 18,12 32,44', fill: PALETTE.coral },
+    { points: '8,12 32,44 22,44', fill: PALETTE.amber, opacity: 0.92 },
+    { points: '22,44 32,44 38,18', fill: PALETTE.lime },
+    { points: '22,44 38,18 28,18', fill: PALETTE.cyan, opacity: 0.92 },
+    { points: '28,18 38,18 42,44', fill: PALETTE.graphite },
+    { points: '28,18 42,44 32,44', fill: PALETTE.coral, opacity: 0.9 },
+    { points: '32,44 42,44 56,12', fill: PALETTE.amber },
+    { points: '32,44 56,12 46,12', fill: PALETTE.cyan, opacity: 0.92 },
+  ],
+  M: [
+    { points: '8,52 18,52 32,16', fill: PALETTE.coral },
+    { points: '8,52 32,16 22,16', fill: PALETTE.amber, opacity: 0.92 },
+    { points: '22,16 32,16 38,40', fill: PALETTE.lime },
+    { points: '22,16 38,40 28,40', fill: PALETTE.cyan, opacity: 0.92 },
+    { points: '28,40 38,40 42,16', fill: PALETTE.graphite },
+    { points: '28,40 42,16 32,16', fill: PALETTE.coral, opacity: 0.9 },
+    { points: '32,16 42,16 56,52', fill: PALETTE.amber },
+    { points: '32,16 56,52 46,52', fill: PALETTE.cyan, opacity: 0.92 },
+  ],
+  V: [
+    { points: '8,12 18,12 32,34', fill: PALETTE.coral },
+    { points: '8,12 32,34 32,54', fill: PALETTE.amber, opacity: 0.92 },
+    { points: '32,34 46,12 56,12', fill: PALETTE.lime },
+    { points: '32,34 56,12 32,54', fill: PALETTE.cyan, opacity: 0.92 },
+  ],
 };
 
-/**
- * Isotipo geométrico facetado con estética origami poligonal multicolor
- * calibrada sobre papel editorial #F5F1E8.
- */
 export function GeometricBrandMark({
   variant = 'W',
-  size = 36,
-  showWordmark = false,
-  wordmarkLabel,
+  size = 64,
   className = '',
 }: GeometricBrandMarkProps) {
-  const label = wordmarkLabel ?? DEFAULT_WORDMARK[variant];
+  const facets = FACETS[variant];
 
   return (
-    <span
-      data-testid={`geometric-brand-mark-${variant}`}
-      data-variant={variant}
-      className={`inline-flex items-center gap-2 shrink-0 select-none ${className}`}
+    <svg
+      viewBox="0 0 64 64"
+      width={size}
+      height={size}
+      className={className}
+      aria-hidden="true"
+      focusable="false"
+      xmlns="http://www.w3.org/2000/svg"
     >
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 64 64"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        role="img"
-        aria-label={`Isotipo poligonal ${label}`}
-        className="shrink-0 overflow-visible"
+      <ellipse
+        cx="32"
+        cy="57.5"
+        rx="17"
+        ry="3"
+        fill={PALETTE.graphite}
+        opacity="0.14"
+      />
+      <g
+        stroke="#F5F1E8"
+        strokeWidth="0.75"
+        strokeLinejoin="round"
+        strokeLinecap="round"
       >
-        {/* Sombra elíptica sutil sobre el papel editorial */}
-        <ellipse cx="32" cy="57.5" rx="19" ry="3.2" fill="#1A1816" opacity="0.14" />
-
-        {variant === 'W' && (
-          <g data-monogram="W">
-            {/* Brazo izquierdo descendente: coral + sombra coral */}
-            <polygon points="8,14 19,14 23,48 15,48" fill="#E11D48" />
-            <polygon points="8,14 15,48 19,36" fill="#BE123C" />
-            {/* Pliegue central izquierdo ascendente: ámbar + grafito */}
-            <polygon points="15,48 23,48 32,27 26,27" fill="#F59E0B" />
-            <polygon points="23,48 32,27 29,39" fill="#1A1816" />
-            {/* Pliegue central derecho descendente: lima + sombra lima */}
-            <polygon points="32,27 38,27 49,48 41,48" fill="#84CC16" />
-            <polygon points="32,27 41,48 35,38" fill="#65A30D" />
-            {/* Brazo derecho ascendente: cian + grafito */}
-            <polygon points="41,48 49,48 56,14 45,14" fill="#0284C7" />
-            <polygon points="49,48 56,14 48,31" fill="#1A1816" opacity="0.88" />
-            {/* Vértice luminoso superior central */}
-            <polygon points="26,27 32,19 38,27 32,33" fill="#F59E0B" />
-          </g>
-        )}
-
-        {variant === 'M' && (
-          <g data-monogram="M">
-            {/* Pilar izquierdo: grafito + coral */}
-            <polygon points="10,49 10,14 20,14 20,49" fill="#1A1816" />
-            <polygon points="10,14 20,14 20,31" fill="#E11D48" />
-            {/* Diagonal izquierda hacia el centro: coral + ámbar */}
-            <polygon points="20,14 32,34 32,46 20,27" fill="#E11D48" />
-            <polygon points="20,27 32,34 25,38" fill="#F59E0B" />
-            {/* Diagonal derecha desde el centro: lima + cian */}
-            <polygon points="32,34 44,14 44,27 32,46" fill="#84CC16" />
-            <polygon points="32,34 44,14 39,28" fill="#0284C7" />
-            {/* Pilar derecho: cian + grafito */}
-            <polygon points="44,14 54,14 54,49 44,49" fill="#0284C7" />
-            <polygon points="44,30 54,49 44,49" fill="#1A1816" />
-            {/* Faceta dorada en el núcleo del pliegue */}
-            <polygon points="27,32 32,46 37,32 32,37" fill="#F59E0B" />
-          </g>
-        )}
-
-        {variant === 'V' && (
-          <g data-monogram="V">
-            {/* Ala izquierda: coral + ámbar */}
-            <polygon points="11,13 24,13 33,49 26,49" fill="#E11D48" />
-            <polygon points="11,13 26,49 18,32" fill="#F59E0B" />
-            {/* Pliegue interior izquierdo en grafito */}
-            <polygon points="24,13 32,35 28,49" fill="#1A1816" />
-            {/* Ala derecha: cian + lima */}
-            <polygon points="40,13 53,13 38,49 31,49" fill="#0284C7" />
-            <polygon points="40,13 53,13 42,31" fill="#84CC16" />
-            {/* Cierre triangular inferior en vértice */}
-            <polygon points="26,49 32,34 38,49" fill="#1A1816" />
-            <polygon points="32,34 42,31 38,49" fill="#84CC16" />
-          </g>
-        )}
-      </svg>
-
-      {showWordmark && (
-        <span className="font-extrabold text-sm tracking-[0.2em] text-[#1A1816] uppercase leading-none">
-          {label}
-        </span>
-      )}
-    </span>
+        {facets.map((facet, index) => (
+          <polygon
+            key={`${variant}-${index}`}
+            points={facet.points}
+            fill={facet.fill}
+            opacity={facet.opacity ?? 1}
+          />
+        ))}
+      </g>
+    </svg>
   );
 }

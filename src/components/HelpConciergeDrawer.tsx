@@ -27,7 +27,6 @@ interface HelpConciergeDrawerProps {
   initialTab?: HelpConciergeTab;
   onClose: () => void;
   onApplyCoupon?: (code: string) => void;
-  onContactStoreForOrder?: (orderId: string) => void;
 }
 
 const QUICK_TOPICS = ['Envíos 24–48h', 'Escrow', 'PIN', 'Devoluciones', 'WECOM30', 'VELOZA35', 'ENVIOGRATIS'];
@@ -37,7 +36,6 @@ export function HelpConciergeDrawer({
   initialTab = 'faq',
   onClose,
   onApplyCoupon,
-  onContactStoreForOrder,
 }: HelpConciergeDrawerProps) {
   const [activeTab, setActiveTab] = useState<HelpConciergeTab>(initialTab);
   const [query, setQuery] = useState('');
@@ -107,9 +105,9 @@ export function HelpConciergeDrawer({
         >
           {(
             [
-              { id: 'faq', label: 'Respuestas Rápidas' },
+              { id: 'faq', label: 'Respuestas' },
               { id: 'orders', label: `Mis Órdenes (${dbOrders.length})` },
-              { id: 'guarantee', label: 'Garantía WECOM' },
+              { id: 'guarantee', label: 'Garantía' },
             ] as const
           ).map((tab) => {
             const selected = activeTab === tab.id;
@@ -124,9 +122,9 @@ export function HelpConciergeDrawer({
                   haptics.tick();
                   setActiveTab(tab.id);
                 }}
-                className="w-full px-2.5 text-center"
+                className="w-full px-2 text-center whitespace-nowrap"
               >
-                <span className="truncate">{tab.label}</span>
+                <span>{tab.label}</span>
               </ActionButton>
             );
           })}
@@ -268,17 +266,7 @@ export function HelpConciergeDrawer({
                         {ord.items.map((it) => `${it.quantity}× ${it.productName}`).join(' · ')}
                       </p>
 
-                      <OrderEscrowTracker
-                        order={ord}
-                        onContactStore={
-                          onContactStoreForOrder
-                            ? (orderId) => {
-                                onContactStoreForOrder(orderId);
-                                onClose();
-                              }
-                            : undefined
-                        }
-                      />
+                      <OrderEscrowTracker order={ord} />
                     </article>
                   ))}
                 </div>
@@ -348,6 +336,7 @@ export function HelpConciergeDrawer({
                 variant="primary"
                 size="md"
                 fullWidth
+                className="w-full whitespace-normal text-center leading-snug"
                 onClick={() => {
                   haptics.tap();
                   setActiveTab('orders');

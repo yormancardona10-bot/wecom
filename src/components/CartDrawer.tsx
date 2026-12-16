@@ -16,7 +16,6 @@ import type {
   CheckoutFormData,
   ConfirmedOrder,
   CouponDefinition,
-  DbPromotionRecord,
   PriceLockToken,
   Product,
   ProductVariant,
@@ -113,13 +112,10 @@ export function CartDrawer({
     null
   );
 
-  const storePromotions = useLiveQuery(
-    () => wecomDb.promotions.toArray(),
+  const activeDbPromos = useLiveQuery(
+    () => wecomDb.promotions.filter((p) => p.active === true).toArray(),
     [],
-    [] as DbPromotionRecord[]
-  );
-  const activeStorePromos = storePromotions.filter(
-    (p) => p.active && p.expiresAt > Date.now()
+    []
   );
 
   useDialogA11y(isOpen, onClose);
@@ -138,15 +134,78 @@ export function CartDrawer({
 
   const handleCouponSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const raw = couponInput.trim().toUpperCase();
+    if (!raw) {
+      setCouponMsg({
+        ok: false,
+        message: 'Ingresa un código de cupón.',
+      });
+      haptics.tick();
+      return;
+    }
+
     const res = onApplyCoupon(couponInput);
-    setCouponMsg(res);
     if (res.ok) {
+      const promoDb = (activeDbPromos ?? []).find(
+        (p) => p.code.trim().toUpperCase() === raw
+      );
+      if (promoDb) {
+        if (subtotal < promoDb.minOrderCop) {
+          setCouponMsg({
+            ok: false,
+            message: `Cupón ${promoDb.code}: requiere pedido mínimo de ${formatCOP(promoDb.minOrderCop)}.`,
+          });
+          haptics.tick();
+          return;
+        }
+        const discountLabel =
+          promoDb.discountType === 'percent'
+            ? `descuento porcentual del ${promoDb.value}%`
+            : `descuento fijo de ${formatCOP(promoDb.value)} COP`;
+        setCouponMsg({
+          ok: true,
+          message: `Cupón ${promoDb.code} aplicado: ${discountLabel}${promoDb.minOrderCop > 0 ? ` (mín. ${formatCOP(promoDb.minOrderCop)})` : ''}.`,
+        });
+      } else {
+        setCouponMsg({
+          ok: true,
+          message:
+            res.message || 'Cupón aplicado correctamente.',
+        });
+      }
       haptics.success();
       setCouponInput('');
       setCouponExpanded(false);
-    } else {
-      haptics.tick();
+      return;
     }
+
+    const promo = (activeDbPromos ?? []).find(
+      (p) => p.code.trim().toUpperCase() === raw
+    );
+    if (!promo) {
+      setCouponMsg(res);
+      haptics.tick();
+      return;
+    }
+
+    if (subtotal < promo.minOrderCop) {
+      setCouponMsg({
+        ok: false,
+        message: `Cupón ${promo.code}: requiere pedido mínimo de ${formatCOP(promo.minOrderCop)}. No aplica (subtotal actual ${formatCOP(subtotal)}).`,
+      });
+      haptics.tick();
+      return;
+    }
+
+    const discountLabel =
+      promo.discountType === 'percent'
+        ? `descuento porcentual del ${promo.value}%`
+        : `descuento fijo de ${formatCOP(promo.value)} COP`;
+    setCouponMsg({
+      ok: false,
+      message: `Cupón ${promo.code} (tienda, activo): ${discountLabel}, pedido mínimo ${formatCOP(promo.minOrderCop)}. Este código aún no está habilitado en cupones base; no se pudo aplicar en el carrito.`,
+    });
+    haptics.tick();
   };
 
   const handleCheckoutSubmit = (e: React.FormEvent) => {
@@ -591,18 +650,9 @@ export function CartDrawer({
                     </form>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {[
-                        'WECOM30',
-                        'VELOZA35',
-                        'ENVIOGRATIS',
-                        ...activeStorePromos.map((p) => p.code.toUpperCase()),
-                      ]
-                        .filter((code, idx, arr) => arr.indexOf(code) === idx)
-                        .map((code) => {
+                      {(['WECOM30', 'VELOZA35', 'ENVIOGRATIS'] as const).map(
+                        (code) => {
                           const isSelected = activeCoupon?.code === code;
-                          const matchedStorePromo = activeStorePromos.find(
-                            (p) => p.code.toUpperCase() === code
-                          );
                           return (
                             <ActionButton
                               key={code}
@@ -621,16 +671,12 @@ export function CartDrawer({
                                 else haptics.tick();
                               }}
                               className="font-mono"
-                              title={
-                                matchedStorePromo
-                                  ? `Cupón de tienda: ${matchedStorePromo.title}`
-                                  : undefined
-                              }
                             >
                               {code}
                             </ActionButton>
                           );
-                        })}
+                        }
+                      )}
                     </div>
 
                     {couponMsg && (
