@@ -54,6 +54,8 @@ export async function recordOrderCompletedInDb(
     couponCode: order.couponCode,
     paymentMethod: order.customer.paymentMethod,
     customerCity: order.customer.city,
+    customerAddress: order.customer.address,
+    deliveryMode: order.customer.deliveryMode ?? 'domicilio',
     createdAt: now,
     displayDate: order.createdAt,
     escrowStatus: order.escrowStatus ?? 'HELD_IN_ESCROW',

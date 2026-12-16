@@ -5,7 +5,7 @@ import {
   TIER_2_EXTRA_DISCOUNT_THRESHOLD,
   TIER_3_MYSTERY_BOX_THRESHOLD,
 } from '../data/catalog';
-import type { CouponDefinition } from '../types/store';
+import type { CouponDefinition, DbPromotionRecord } from '../types/store';
 
 export interface PricedLineInput {
   unitPrice: number;
@@ -30,9 +30,53 @@ export interface CartTotalsSummary {
   total: number;
 }
 
+export function promotionToCouponDefinition(
+  promo: DbPromotionRecord
+): CouponDefinition {
+  const normalizedCode = promo.code.trim().toUpperCase();
+  const safeValue = Math.max(0, Math.round(promo.value));
+  return {
+    code: normalizedCode,
+    discountPercent:
+      promo.discountType === 'percent' ? Math.min(90, safeValue) : 0,
+    discountFixedCop: promo.discountType === 'fixed' ? safeValue : undefined,
+    freeShipping: false,
+    minOrder: Math.max(0, Math.round(promo.minOrderCop)),
+    description: promo.title || `Cupón de tienda ${normalizedCode}`,
+    source: 'store',
+    storeId: promo.storeId,
+  };
+}
+
+export function resolveCouponDefinition(
+  couponCode: string | null,
+  storePromotions: DbPromotionRecord[] = [],
+  now = Date.now()
+): CouponDefinition | null {
+  const normalized = couponCode ? couponCode.trim().toUpperCase() : null;
+  if (!normalized) return null;
+
+  if (COUPONS[normalized]) {
+    return { ...COUPONS[normalized], source: 'global' };
+  }
+
+  const matchedPromo = storePromotions.find(
+    (p) =>
+      p.active &&
+      p.expiresAt > now &&
+      p.code.trim().toUpperCase() === normalized
+  );
+  if (matchedPromo) {
+    return promotionToCouponDefinition(matchedPromo);
+  }
+
+  return null;
+}
+
 export function calculateCartTotals(
   lines: PricedLineInput[],
-  couponCode: string | null
+  couponCode: string | null,
+  storePromotions: DbPromotionRecord[] = []
 ): CartTotalsSummary {
   const subtotal = lines.reduce(
     (acc, line) => acc + line.unitPrice * line.quantity,
@@ -43,14 +87,19 @@ export function calculateCartTotals(
     0
   );
 
-  const normalizedCode = couponCode ? couponCode.trim().toUpperCase() : null;
-  const activeCoupon = normalizedCode ? COUPONS[normalizedCode] ?? null : null;
+  const activeCoupon = resolveCouponDefinition(couponCode, storePromotions);
   const couponEligible = activeCoupon ? subtotal >= activeCoupon.minOrder : false;
 
-  const discountAmount =
-    activeCoupon && couponEligible && activeCoupon.discountPercent > 0
-      ? Math.round((subtotal * activeCoupon.discountPercent) / 100)
-      : 0;
+  let discountAmount = 0;
+  if (activeCoupon && couponEligible) {
+    if (activeCoupon.discountFixedCop && activeCoupon.discountFixedCop > 0) {
+      discountAmount = Math.min(subtotal, activeCoupon.discountFixedCop);
+    } else if (activeCoupon.discountPercent > 0) {
+      discountAmount = Math.round(
+        (subtotal * activeCoupon.discountPercent) / 100
+      );
+    }
+  }
 
   const tier1Unlocked = subtotal >= FREE_SHIPPING_THRESHOLD;
   const tier2Unlocked = subtotal >= TIER_2_EXTRA_DISCOUNT_THRESHOLD;

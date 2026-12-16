@@ -1,6 +1,5 @@
 import {
   ArrowLeftRight,
-  ArrowRight,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -45,6 +44,11 @@ interface VelozaFlashGridProps {
   selectedStoreId?: OfficialStoreId | null;
   compareIds?: string[];
   wishlist?: string[];
+  activeSubfilter?: SubfilterId;
+  sortBy?: SortOptionId;
+  hideEmbeddedSubcategoryBar?: boolean;
+  onChangeSubfilter?: (id: SubfilterId) => void;
+  onChangeSort?: (sort: SortOptionId) => void;
   onClearStoreFilter?: () => void;
   onOpenOfficialStores?: () => void;
   onToggleCompare?: (productId: string) => void;
@@ -63,6 +67,11 @@ export function VelozaFlashGrid({
   selectedStoreId = null,
   compareIds = [],
   wishlist = [],
+  activeSubfilter: controlledSubfilter,
+  sortBy: controlledSortBy,
+  hideEmbeddedSubcategoryBar = false,
+  onChangeSubfilter,
+  onChangeSort,
   onClearStoreFilter,
   onToggleCompare,
   onToggleWishlist,
@@ -73,8 +82,21 @@ export function VelozaFlashGrid({
   const [addedId, setAddedId] = useState<string | null>(null);
   const addedTimerRef = useRef<number | null>(null);
   const [page, setPage] = useState(1);
-  const [activeSubfilter, setActiveSubfilter] = useState<SubfilterId>('all');
-  const [sortBy, setSortBy] = useState<SortOptionId>('curated');
+  const [internalSubfilter, setInternalSubfilter] = useState<SubfilterId>('all');
+  const [internalSortBy, setInternalSortBy] = useState<SortOptionId>('curated');
+
+  const activeSubfilter = controlledSubfilter ?? internalSubfilter;
+  const sortBy = controlledSortBy ?? internalSortBy;
+
+  const setActiveSubfilter = (next: SubfilterId) => {
+    setInternalSubfilter(next);
+    onChangeSubfilter?.(next);
+  };
+
+  const setSortBy = (next: SortOptionId) => {
+    setInternalSortBy(next);
+    onChangeSort?.(next);
+  };
 
   useEffect(() => {
     return () => {
@@ -99,8 +121,10 @@ export function VelozaFlashGrid({
 
   useEffect(() => {
     setPage(1);
-    setActiveSubfilter('all');
-  }, [activeLabel, products.length]);
+    if (controlledSubfilter === undefined) {
+      setInternalSubfilter('all');
+    }
+  }, [activeLabel, products.length, controlledSubfilter]);
 
   useEffect(() => {
     setPage(1);
@@ -112,7 +136,6 @@ export function VelozaFlashGrid({
     return refinedProducts.slice(start, start + ITEMS_PER_PAGE);
   }, [refinedProducts, page, totalPages]);
 
-  const bentoHighlightCats = CATEGORIES.slice(0, 4);
   const recommended = useMemo(
     () => getRecommendedProducts(catalogProducts, [], 4),
     [catalogProducts, activeLabel, products.length]
@@ -144,11 +167,11 @@ export function VelozaFlashGrid({
   };
 
   return (
-    <div className="px-4 sm:px-8 py-6 sm:py-8 space-y-8 max-w-[1440px] mx-auto w-full">
-      {/* Cabecera Editorial Limpia: Breadcrumb ghost + Título + Paginación 1px + Tabs de sub-filtro */}
-      <div className="space-y-4">
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
+    <div className="px-4 sm:px-8 py-4 sm:py-6 space-y-5 max-w-[1440px] mx-auto w-full">
+      {/* Cabecera Compacta sin banners redundantes para mostrar productos desde el primer pantallazo */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
             <ActionButton
               variant="ghost"
               size="sm"
@@ -157,7 +180,15 @@ export function VelozaFlashGrid({
             >
               <span>← Vista 4 Columnas</span>
             </ActionButton>
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#1A1816] truncate">
+              {activeLabel}{' '}
+              <span className="font-mono text-sm sm:text-base font-medium text-[#1A1816]/55 tabular-nums">
+                ({refinedProducts.length})
+              </span>
+            </h1>
+          </div>
 
+          <div className="flex items-center gap-2">
             {activeStore && (
               <div className="flex items-center gap-2 text-xs text-[#045743]">
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold">
@@ -178,29 +209,20 @@ export function VelozaFlashGrid({
                 )}
               </div>
             )}
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#1A1816]">
-              {activeLabel}{' '}
-              <span className="font-mono text-base sm:text-lg font-medium text-[#1A1816]/55 tabular-nums">
-                ({refinedProducts.length})
-              </span>
-            </h1>
 
             {totalPages > 1 && (
-              <div className="inline-flex items-center gap-1 self-start sm:self-auto border border-[#1A1816]/18 rounded-md px-1 bg-transparent">
+              <div className="inline-flex items-center gap-1 border border-[#1A1816]/18 rounded-md px-1 bg-transparent">
                 <ActionButton
                   variant="ghost"
                   size="icon"
                   disabled={page <= 1}
                   onClick={() => changePage(page - 1)}
                   aria-label="Página anterior"
-                  className="hover:no-underline"
+                  className="hover:no-underline min-h-[36px] min-w-[36px]"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </ActionButton>
-                <span className="font-mono text-[11px] font-semibold px-2 text-[#1A1816] tabular-nums">
+                <span className="font-mono text-[11px] font-semibold px-1.5 text-[#1A1816] tabular-nums">
                   {String(page).padStart(2, '0')} / {String(totalPages).padStart(2, '0')}
                 </span>
                 <ActionButton
@@ -209,7 +231,7 @@ export function VelozaFlashGrid({
                   disabled={page >= totalPages}
                   onClick={() => changePage(page + 1)}
                   aria-label="Página siguiente"
-                  className="hover:no-underline"
+                  className="hover:no-underline min-h-[36px] min-w-[36px]"
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </ActionButton>
@@ -218,7 +240,7 @@ export function VelozaFlashGrid({
           </div>
         </div>
 
-        {products.length > 0 && (
+        {!hideEmbeddedSubcategoryBar && products.length > 0 && (
           <SubcategoryBar
             facets={facets}
             activeSubfilter={effectiveSubfilter}
@@ -229,89 +251,7 @@ export function VelozaFlashGrid({
         )}
       </div>
 
-      {/* Bento Grid Comercial de Colores Sólidos */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {bentoHighlightCats.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onMouseEnter={() => prefetchProductImage(cat.heroImage)}
-            onClick={() => onSelectProduct(cat.id, '')}
-            style={{ backgroundColor: cat.bgColor }}
-            className="p-5 min-h-[88px] rounded-2xl text-left text-white flex items-center justify-between gap-4 hover:scale-[1.01] transition-transform duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
-          >
-            <div className="space-y-1.5">
-              <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/20">
-                -{cat.maxDiscountPercent}% HOY
-              </span>
-              <p className="text-lg font-semibold leading-tight">{cat.name}</p>
-              <p className="text-xs text-white/75 inline-flex items-center gap-1">
-                <span>Explorar</span>
-                <ArrowRight className="w-3 h-3" aria-hidden="true" />
-              </p>
-            </div>
-            <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-white/10 border border-white/15">
-              <ResilientImage
-                src={cat.heroImage}
-                alt={cat.name}
-                fallbackTitle={cat.name}
-                className="w-full h-full object-cover"
-              />
-            </div>
-          </button>
-        ))}
-      </div>
-
-      {/* Bloque Sutil "Curado para tu mirada" (Recomendador Local) */}
-      {recommended.length > 0 && (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between border-b border-[#1C1917]/10 pb-2">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#57534E] inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
-              <span>Curado para tu mirada</span>
-            </p>
-            <span className="font-mono text-[10px] text-[#57534E]">
-              100% local · COP
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {recommended.map(({ product, reason }) => (
-              <button
-                key={product.id}
-                type="button"
-                onMouseEnter={() => prefetchProductImage(product.image)}
-                onClick={() => {
-                  haptics.tap();
-                  onSelectProduct(product.categoryId, product.id);
-                }}
-                className="p-2.5 min-h-[64px] rounded-xl bg-white/80 hover:bg-white border border-[#1C1917]/10 flex items-center gap-3 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
-              >
-                <div className="w-12 h-12 rounded-lg overflow-hidden bg-[#EFECE4] shrink-0">
-                  <ResilientImage
-                    src={product.image}
-                    alt={product.name}
-                    fallbackTitle={product.shortLabel}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="font-mono text-[10px] text-[#045743] truncate">
-                    {reason}
-                  </p>
-                  <p className="text-xs font-semibold text-[#1C1917] truncate">
-                    {product.shortLabel}
-                  </p>
-                  <p className="text-xs font-bold text-[#C84B28] tabular-nums">
-                    {formatCOP(product.price)}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Grilla Paginada de Productos */}
+      {/* Grilla Paginada de Productos (Directo en el primer pantallazo) */}
       {refinedProducts.length === 0 ? (
         <div className="py-16 px-6 text-center bg-white/70 border border-[#1C1917]/10 rounded-2xl space-y-3">
           <p className="text-lg font-semibold text-[#1C1917]">
@@ -372,7 +312,6 @@ export function VelozaFlashGrid({
                       )}
                     </div>
 
-                    {/* Máximo 2 micro-acciones discretas en esquina superior derecha (44x44px, gap-2.5) */}
                     {(onToggleWishlist || onToggleCompare) && (
                       <div
                         className="absolute top-2.5 right-2.5 flex items-center gap-2.5 z-10"
@@ -449,7 +388,6 @@ export function VelozaFlashGrid({
                         {cleanTitle}
                       </h3>
 
-                      {/* Regla Cero 0 (0): muestra calificación real o máximo 1 badge editorial */}
                       <div className="flex items-center gap-2 text-[11px] text-[#57534E] tabular-nums">
                         {statusBadge.kind === 'rating' ? (
                           <>
@@ -486,7 +424,6 @@ export function VelozaFlashGrid({
                       </div>
                     </div>
 
-                    {/* 1 único botón primario por tarjeta (el clic en la foto/título abre la ficha inmersiva) */}
                     <div className="pt-2 border-t border-[#1C1917]/[0.06] space-y-2.5">
                       <div className="flex items-baseline gap-2 tabular-nums">
                         <span className="text-lg font-bold text-[#1C1917]">
@@ -545,6 +482,55 @@ export function VelozaFlashGrid({
             </div>
           )}
         </>
+      )}
+
+      {/* Recomendaciones curadas debajo de la grilla principal */}
+      {recommended.length > 0 && (
+        <div className="space-y-2.5 pt-4 border-t border-[#1C1917]/10">
+          <div className="flex items-center justify-between">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#57534E] inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+              <span>Curado para tu mirada</span>
+            </p>
+            <span className="font-mono text-[10px] text-[#57534E]">
+              100% local · COP
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {recommended.map(({ product, reason }) => (
+              <button
+                key={product.id}
+                type="button"
+                onMouseEnter={() => prefetchProductImage(product.image)}
+                onClick={() => {
+                  haptics.tap();
+                  onSelectProduct(product.categoryId, product.id);
+                }}
+                className="p-2.5 min-h-[64px] rounded-xl bg-white/80 hover:bg-white border border-[#1C1917]/10 flex items-center gap-3 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+              >
+                <div className="w-12 h-12 rounded-lg overflow-hidden bg-[#EFECE4] shrink-0">
+                  <ResilientImage
+                    src={product.image}
+                    alt={product.name}
+                    fallbackTitle={product.shortLabel}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-[10px] text-[#045743] truncate">
+                    {reason}
+                  </p>
+                  <p className="text-xs font-semibold text-[#1C1917] truncate">
+                    {product.shortLabel}
+                  </p>
+                  <p className="text-xs font-bold text-[#C84B28] tabular-nums">
+                    {formatCOP(product.price)}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   );

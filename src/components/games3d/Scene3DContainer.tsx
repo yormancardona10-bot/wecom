@@ -108,6 +108,20 @@ export function disposeThreeSceneResources(scene: THREE.Scene): void {
   scene.clear();
 }
 
+function canCreateWebGLContext(): boolean {
+  if (typeof document === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    const ctx =
+      canvas.getContext('webgl2') ||
+      canvas.getContext('webgl') ||
+      canvas.getContext('experimental-webgl');
+    return Boolean(ctx);
+  } catch {
+    return false;
+  }
+}
+
 export function Scene3DContainer({
   cameraPosition = [0, 1.45, 5.0],
   fov = 38,
@@ -119,6 +133,8 @@ export function Scene3DContainer({
 }: Scene3DContainerProps) {
   const sceneRef = useRef<THREE.Scene | null>(null);
   const glRef = useRef<THREE.WebGLRenderer | null>(null);
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const [webglAvailable] = useState<boolean>(() => canCreateWebGLContext());
 
   const fallbackUI = reducedMotionFallback ?? (
     <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#F5F1E8] text-[#1A1816]">
@@ -150,12 +166,18 @@ export function Scene3DContainer({
     };
   }, []);
 
+  const shouldShowFallback =
+    !webglAvailable || (prefersReducedMotion && Boolean(reducedMotionFallback));
+
   return (
     <div
       className={`h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/10 overflow-hidden relative bg-[#F5F1E8] select-none ${className}`}
     >
-      <WebGLErrorBoundary fallback={fallbackUI}>
-        <Canvas
+      {shouldShowFallback ? (
+        fallbackUI
+      ) : (
+        <WebGLErrorBoundary fallback={fallbackUI}>
+          <Canvas
           shadows
           dpr={[1, 1.5]}
           camera={{ position: cameraPosition, fov, near: 0.1, far: 100 }}
@@ -208,6 +230,7 @@ export function Scene3DContainer({
           <Suspense fallback={null}>{children}</Suspense>
         </Canvas>
       </WebGLErrorBoundary>
+      )}
       {overlay}
     </div>
   );

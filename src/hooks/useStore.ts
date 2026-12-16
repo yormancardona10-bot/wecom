@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useReducer } from 'react';
-import { COUPONS, PRODUCTS } from '../data/catalog';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { PRODUCTS } from '../data/catalog';
 import { getOfficialStoreForProduct } from '../data/officialStores';
+import { wecomDb } from '../db/wecomDb';
 import type {
   CartItem,
   CheckoutFormData,
   ConfirmedOrder,
+  DbPromotionRecord,
   OfficialStoreId,
   PriceLockToken,
   Product,
@@ -21,7 +24,10 @@ import {
   isPriceLockValid,
 } from '../utils/negotiation';
 import { calculateCheckoutShipping } from '../utils/checkout';
-import { calculateCartTotals } from '../utils/pricing';
+import {
+  calculateCartTotals,
+  resolveCouponDefinition,
+} from '../utils/pricing';
 import { generateDeterministicPin } from '../utils/qrSvg';
 
 interface PersistedState {
@@ -319,6 +325,17 @@ export function useStore(catalogProducts: Product[] = PRODUCTS) {
     [enrichedCart]
   );
 
+  const dbPromotions = useLiveQuery(
+    () => wecomDb.promotions.toArray(),
+    [],
+    [] as DbPromotionRecord[]
+  );
+
+  const activeStorePromotions = useMemo(() => {
+    const now = Date.now();
+    return dbPromotions.filter((p) => p.active && p.expiresAt > now);
+  }, [dbPromotions]);
+
   const totals = useMemo(
     () =>
       calculateCartTotals(
@@ -327,9 +344,10 @@ export function useStore(catalogProducts: Product[] = PRODUCTS) {
           unitOriginalPrice: item.unitOriginal,
           quantity: item.quantity,
         })),
-        state.couponCode
+        state.couponCode,
+        activeStorePromotions
       ),
-    [enrichedCart, state.couponCode]
+    [enrichedCart, state.couponCode, activeStorePromotions]
   );
 
   const getRemainingStock = (productId: string, variantId: string): number => {
@@ -343,17 +361,23 @@ export function useStore(catalogProducts: Product[] = PRODUCTS) {
   };
 
   const validateAndApplyCoupon = (
-    rawCode: string
+    rawCode: string,
+    extraPromotions: DbPromotionRecord[] = []
   ): { ok: boolean; message: string } => {
     const normalized = rawCode.trim().toUpperCase();
     if (!normalized) {
       return { ok: false, message: 'Ingresa un cupón válido (ej. WECOM30).' };
     }
-    const def = COUPONS[normalized];
+    const mergedPromos =
+      extraPromotions.length > 0
+        ? [...activeStorePromotions, ...extraPromotions]
+        : activeStorePromotions;
+    const def = resolveCouponDefinition(normalized, mergedPromos);
     if (!def) {
       return {
         ok: false,
-        message: 'Código no válido. Usa WECOM30, VELOZA20 o ENVIOGRATIS.',
+        message:
+          'Código no válido o pausado. Usa WECOM30, VELOZA20, ENVIOGRATIS o un cupón activo de tienda.',
       };
     }
     dispatch({ type: 'APPLY_COUPON', code: def.code });
@@ -364,9 +388,15 @@ export function useStore(catalogProducts: Product[] = PRODUCTS) {
         message: `Cupón ${def.code} guardado. Se activa al superar $${def.minOrder.toLocaleString('es-CO')}.`,
       };
     }
+    const benefitText =
+      def.discountFixedCop && def.discountFixedCop > 0
+        ? `-$${def.discountFixedCop.toLocaleString('es-CO')} COP`
+        : def.discountPercent > 0
+          ? `-${def.discountPercent}% extra`
+          : 'envío gratis';
     return {
       ok: true,
-      message: `Cupón ${def.code} aplicado (-${def.discountPercent}% extra).`,
+      message: `Cupón ${def.code} aplicado (${benefitText}).`,
     };
   };
 
@@ -376,7 +406,8 @@ export function useStore(catalogProducts: Product[] = PRODUCTS) {
     const shippingEstimate = calculateCheckoutShipping(
       totals.subtotal,
       state.couponCode,
-      customer.city
+      customer.city,
+      customer.deliveryMode ?? 'domicilio'
     );
     const finalTotal = Math.max(
       0,
@@ -431,6 +462,7 @@ export function useStore(catalogProducts: Product[] = PRODUCTS) {
     total: totals.total,
     activeCoupon: totals.activeCoupon,
     couponEligible: totals.couponEligible,
+    activeStorePromotions,
     getRemainingStock,
     getActivePriceLock,
     lockPrice: (token: PriceLockToken) =>
@@ -479,6 +511,8 @@ export function filterCatalogProducts(
   const normalized = query.trim().toLowerCase();
 
   return sourceProducts.filter((p) => {
+    if (p.paused) return false;
+
     if (officialStoreId && getOfficialStoreForProduct(p).id !== officialStoreId) {
       return false;
     }

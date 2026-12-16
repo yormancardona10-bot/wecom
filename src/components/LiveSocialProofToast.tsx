@@ -5,10 +5,12 @@ import type { CategoryId } from '../types/store';
 
 interface LiveSocialProofToastProps {
   onSelectEvent: (categoryId: CategoryId, productId: string) => void;
+  hideOnMobile?: boolean;
 }
 
 export function LiveSocialProofToast({
   onSelectEvent,
+  hideOnMobile = false,
 }: LiveSocialProofToastProps) {
   const [eventIdx, setEventIdx] = useState(0);
   const [visible, setVisible] = useState(false);
@@ -48,12 +50,14 @@ export function LiveSocialProofToast({
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-24 right-3 left-auto md:bottom-4 md:left-[72px] md:right-auto z-30 max-w-xs sm:max-w-sm bg-[#F5F1E8]/95 backdrop-blur-md border border-[#1C1917]/15 rounded-2xl shadow-xl px-3.5 py-2.5 flex items-center gap-3 transition-all duration-300 pointer-events-none"
+      className={`fixed bottom-24 right-3 left-auto md:bottom-4 md:left-[72px] md:right-auto z-30 max-w-xs sm:max-w-sm bg-[#F5F1E8]/95 backdrop-blur-md border border-[#1C1917]/15 rounded-2xl shadow-xl px-3.5 py-2.5 ${
+        hideOnMobile ? 'hidden md:flex' : 'flex'
+      } items-center gap-3 transition-all duration-300 pointer-events-none`}
     >
       <button
         type="button"
         onClick={() => onSelectEvent(current.categoryId, current.productId)}
-        className="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer group pointer-events-none"
+        className="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer group pointer-events-auto"
       >
         <span className="w-8 h-8 rounded-full bg-[#1C1917] text-[#FDBA74] flex items-center justify-center shrink-0">
           <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />

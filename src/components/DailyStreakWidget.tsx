@@ -33,17 +33,42 @@ interface DailyStreakWidgetProps {
 const DAYS = [
   { day: 1, reward: '+10 pts', kind: 'points' as const },
   { day: 2, reward: '+15 pts', kind: 'points' as const },
-  { day: 3, reward: 'Caja Misteriosa 3D', kind: 'coupon' as const, highlight: true },
-  { day: 4, reward: '+30 pts', kind: 'points' as const },
+  { day: 3, reward: 'RACHA15 (15%)', kind: 'coupon' as const, highlight: true },
+  { day: 4, reward: '+20 pts', kind: 'points' as const },
   { day: 5, reward: 'Envío Gratis', kind: 'shipping' as const, highlight: true },
-  { day: 6, reward: '+40 pts', kind: 'points' as const },
+  { day: 6, reward: '+35 pts', kind: 'points' as const },
   {
     day: 7,
-    reward: '35% OFF + Caja',
+    reward: 'RACHA30 (30%)',
     kind: 'mystery' as const,
     highlight: true,
   },
 ];
+
+function getLocalTodayISO(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function readDailyPetCare(fallback: boolean): { fed: boolean; petted: boolean } {
+  try {
+    const raw = window.localStorage.getItem('wecom_pet_care_v1');
+    if (!raw) return { fed: fallback, petted: fallback };
+    const parsed = JSON.parse(raw) as { date?: string; fed?: boolean; petted?: boolean };
+    if (parsed.date === getLocalTodayISO()) {
+      return {
+        fed: Boolean(parsed.fed || fallback),
+        petted: Boolean(parsed.petted || fallback),
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { fed: fallback, petted: fallback };
+}
 
 export function DailyStreakWidget({
   streakCount,
@@ -74,8 +99,12 @@ export function DailyStreakWidget({
       return 'Max';
     }
   });
-  const [fedToday, setFedToday] = useState(hasCheckedInToday);
-  const [pettedToday, setPettedToday] = useState(hasCheckedInToday);
+  const [fedToday, setFedToday] = useState(
+    () => readDailyPetCare(hasCheckedInToday).fed
+  );
+  const [pettedToday, setPettedToday] = useState(
+    () => readDailyPetCare(hasCheckedInToday).petted
+  );
   const [feedTrigger, setFeedTrigger] = useState(0);
   const [petTrigger, setPetTrigger] = useState(0);
 
@@ -87,6 +116,21 @@ export function DailyStreakWidget({
       // ignore
     }
   }, [species, petName]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        'wecom_pet_care_v1',
+        JSON.stringify({
+          date: getLocalTodayISO(),
+          fed: fedToday,
+          petted: pettedToday,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [fedToday, pettedToday]);
 
   const handleClaim = () => {
     const res = onClaimCheckIn();
@@ -122,7 +166,7 @@ export function DailyStreakWidget({
               Tu racha actual: {streakCount} de 7 días
             </p>
             <p className="text-xs text-[#57534E]">
-              Día 3: RACHA15 · Día 5: Envío Gratis · Día 7: Caja Misteriosa + 30%
+              Día 3: RACHA15 (15%) · Día 5: Envío Gratis · Día 7: RACHA30 (30%) + 100 pts
             </p>
           </div>
         </div>
@@ -245,7 +289,7 @@ export function DailyStreakWidget({
                   completed
                     ? 'bg-[#2F5E4E] text-white border-[#2F5E4E]'
                     : isCurrent
-                      ? 'bg-[#FDECE8] text-[#C84B28] border-[#C84B28] ring-2 ring-[#C84B28]/25 animate-pulse motion-reduce:animate-none'
+                      ? 'bg-[#FDECE8] text-[#C84B28] border-[#C84B28] ring-2 ring-[#C84B28]/35'
                       : item.highlight
                         ? 'bg-white text-[#1A1816] border-[#C84B28]/40'
                         : 'bg-white text-[#57534E] border-[#1C1917]/12'

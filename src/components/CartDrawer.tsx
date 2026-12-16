@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   CheckCircle2,
   Minus,
@@ -9,11 +10,13 @@ import {
 } from 'lucide-react';
 import { m, type PanInfo } from 'motion/react';
 import { formatCOP } from '../data/catalog';
+import { wecomDb } from '../db/wecomDb';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import type {
   CheckoutFormData,
   ConfirmedOrder,
   CouponDefinition,
+  DbPromotionRecord,
   PriceLockToken,
   Product,
   ProductVariant,
@@ -108,6 +111,15 @@ export function CartDrawer({
   const [formError, setFormError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<ConfirmedOrder | null>(
     null
+  );
+
+  const storePromotions = useLiveQuery(
+    () => wecomDb.promotions.toArray(),
+    [],
+    [] as DbPromotionRecord[]
+  );
+  const activeStorePromos = storePromotions.filter(
+    (p) => p.active && p.expiresAt > Date.now()
   );
 
   useDialogA11y(isOpen, onClose);
@@ -579,9 +591,18 @@ export function CartDrawer({
                     </form>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {(['WECOM30', 'VELOZA35', 'ENVIOGRATIS'] as const).map(
-                        (code) => {
+                      {[
+                        'WECOM30',
+                        'VELOZA35',
+                        'ENVIOGRATIS',
+                        ...activeStorePromos.map((p) => p.code.toUpperCase()),
+                      ]
+                        .filter((code, idx, arr) => arr.indexOf(code) === idx)
+                        .map((code) => {
                           const isSelected = activeCoupon?.code === code;
+                          const matchedStorePromo = activeStorePromos.find(
+                            (p) => p.code.toUpperCase() === code
+                          );
                           return (
                             <ActionButton
                               key={code}
@@ -600,12 +621,16 @@ export function CartDrawer({
                                 else haptics.tick();
                               }}
                               className="font-mono"
+                              title={
+                                matchedStorePromo
+                                  ? `Cupón de tienda: ${matchedStorePromo.title}`
+                                  : undefined
+                              }
                             >
                               {code}
                             </ActionButton>
                           );
-                        }
-                      )}
+                        })}
                     </div>
 
                     {couponMsg && (

@@ -526,7 +526,7 @@ export function PromoStudioModal({
             </div>
             <h2
               id="promo-studio-title"
-              className="text-lg sm:text-xl font-bold tracking-tight text-[#1A1816] truncate"
+              className="text-lg sm:text-xl font-bold tracking-tight text-[#1A1816] line-clamp-2 leading-snug"
             >
               Publicidad para {script.cleanTitle}
             </h2>

@@ -27,6 +27,7 @@ interface HelpConciergeDrawerProps {
   initialTab?: HelpConciergeTab;
   onClose: () => void;
   onApplyCoupon?: (code: string) => void;
+  onContactStoreForOrder?: (orderId: string) => void;
 }
 
 const QUICK_TOPICS = ['Envíos 24–48h', 'Escrow', 'PIN', 'Devoluciones', 'WECOM30', 'VELOZA35', 'ENVIOGRATIS'];
@@ -36,6 +37,7 @@ export function HelpConciergeDrawer({
   initialTab = 'faq',
   onClose,
   onApplyCoupon,
+  onContactStoreForOrder,
 }: HelpConciergeDrawerProps) {
   const [activeTab, setActiveTab] = useState<HelpConciergeTab>(initialTab);
   const [query, setQuery] = useState('');
@@ -266,7 +268,17 @@ export function HelpConciergeDrawer({
                         {ord.items.map((it) => `${it.quantity}× ${it.productName}`).join(' · ')}
                       </p>
 
-                      <OrderEscrowTracker order={ord} />
+                      <OrderEscrowTracker
+                        order={ord}
+                        onContactStore={
+                          onContactStoreForOrder
+                            ? (orderId) => {
+                                onContactStoreForOrder(orderId);
+                                onClose();
+                              }
+                            : undefined
+                        }
+                      />
                     </article>
                   ))}
                 </div>

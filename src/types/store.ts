@@ -114,6 +114,7 @@ export interface Product {
   depthMap?: ProductDepthMapData;
   promoVideoUrl?: string;
   promoVideoProvider?: AiVideoModelId;
+  paused?: boolean;
 }
 
 export interface CartItem {
@@ -125,9 +126,12 @@ export interface CartItem {
 export interface CouponDefinition {
   code: string;
   discountPercent: number;
+  discountFixedCop?: number;
   freeShipping: boolean;
   minOrder: number;
   description: string;
+  source?: 'global' | 'store';
+  storeId?: string;
 }
 
 export type CheckoutPaymentMethod =
@@ -136,12 +140,16 @@ export type CheckoutPaymentMethod =
   | 'tarjeta'
   | 'contraentrega';
 
+export type CheckoutDeliveryMode = 'domicilio' | 'recogida';
+
 export interface CheckoutFormData {
   fullName: string;
   phone: string;
   city: string;
   address: string;
   paymentMethod: CheckoutPaymentMethod;
+  deliveryMode?: CheckoutDeliveryMode;
+  pickupStoreLabel?: string;
 }
 
 export type EscrowStatus =
@@ -195,3 +203,94 @@ export type QuickFilterType =
   | 'tech'
   | 'living'
   | 'under49';
+
+export type UserRole = 'cliente' | 'comerciante';
+
+export type AburraMunicipality =
+  | 'Medellín'
+  | 'Itagüí'
+  | 'Envigado'
+  | 'Sabaneta'
+  | 'Bello';
+
+export interface DbUserRecord {
+  id: string;
+  role: UserRole;
+  fullName: string;
+  email: string;
+  phone: string;
+  city: string;
+  neighborhood: string;
+  passwordHash: string;
+  storeId?: string;
+  createdAt: number;
+}
+
+export interface DbStoreRecord {
+  id: string;
+  ownerUserId: string;
+  slug: string;
+  name: string;
+  description: string;
+  categoryId: CategoryId;
+  city: string;
+  neighborhood: string;
+  address: string;
+  whatsapp: string;
+  bannerAccent: string;
+  rating: number;
+  verified: boolean;
+  dispatchHours: string;
+  createdAt: number;
+}
+
+export interface DbPromotionRecord {
+  id: string;
+  storeId: string;
+  code: string;
+  title: string;
+  discountType: 'percent' | 'fixed';
+  value: number;
+  minOrderCop: number;
+  usageCount: number;
+  active: boolean;
+  expiresAt: number;
+}
+
+export interface DbConversationRecord {
+  id: string;
+  buyerId: string;
+  storeId: string;
+  buyerName: string;
+  storeName: string;
+  productId?: string;
+  orderNumber?: string;
+  lastMessage: string;
+  unreadBuyer: number;
+  unreadSeller: number;
+  updatedAt: number;
+}
+
+export interface DbMessageRecord {
+  id?: number;
+  conversationId: string;
+  senderRole: UserRole;
+  senderName: string;
+  text: string;
+  sanitizedByDlp: boolean;
+  createdAt: number;
+}
+
+export interface AuthSession {
+  userId: string;
+  role: UserRole;
+  fullName: string;
+  email: string;
+  phone: string;
+  city: string;
+  neighborhood: string;
+  storeId?: string;
+  storeName?: string;
+  loggedInAt: number;
+}
+

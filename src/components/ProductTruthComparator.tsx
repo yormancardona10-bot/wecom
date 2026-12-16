@@ -200,23 +200,30 @@ export function ProductTruthComparator({
 
           <div className="rounded-xl overflow-hidden bg-black/50 border border-white/15 aspect-square max-w-[260px] w-full mx-auto relative">
             {result ? (
-              <video
-                key={resultKey}
-                data-testid="promo-result-video"
-                aria-label="Reproductor HTML5 del resultado generado"
-                src={playable ? result.videoUrl : undefined}
-                poster={result.posterUrl || product.image}
-                controls
-                autoPlay
-                loop
-                muted
-                playsInline
-                className="w-full h-full object-cover"
-              />
+              <>
+                <video
+                  key={resultKey}
+                  data-testid="promo-result-video"
+                  aria-label="Reproductor HTML5 del resultado generado"
+                  src={playable ? result.videoUrl : undefined}
+                  poster={result.posterUrl || product.image}
+                  controls={playable}
+                  autoPlay={playable}
+                  loop={playable}
+                  muted
+                  playsInline
+                  className="w-full h-full object-cover"
+                />
+                {!playable && (
+                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-black/75 text-[10px] font-mono text-[#FDE68A] border border-white/15 pointer-events-none">
+                    Toma simulada offline · Poster fiel
+                  </span>
+                )}
+              </>
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center text-center p-4 gap-2">
                 <Sparkles
-                  className="w-6 h-6 text-[#C49A45] animate-pulse"
+                  className="w-6 h-6 text-[#C49A45]"
                   aria-hidden="true"
                 />
                 <p className="text-xs text-white/75">

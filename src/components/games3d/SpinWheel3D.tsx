@@ -587,7 +587,7 @@ export function SpinWheel3D({
         overlay={
           <>
             {spinning && (
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 w-[230px] bg-[#F5F1E8]/85 text-[#1A1816] px-3.5 py-2 rounded-full border border-[#1A1816]/10 shadow-sm backdrop-blur-md">
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 w-[230px] bg-[#F5F1E8]/95 text-[#1A1816] px-3.5 py-2 rounded-full border border-[#1A1816]/15 shadow-sm">
                 <div className="flex items-center justify-between text-[11px] font-mono">
                   <span>
                     {remainingSec > 0.1
