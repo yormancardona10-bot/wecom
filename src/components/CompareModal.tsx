@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { ShoppingBag, Trash2, X } from 'lucide-react';
 import { CATEGORIES, formatCOP } from '../data/catalog';
 import { useDialogA11y } from '../hooks/useDialogA11y';

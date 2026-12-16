@@ -23,7 +23,6 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { m } from 'motion/react';
 import { CATEGORIES, formatCOP, PRODUCTS } from '../data/catalog';
 import { getOfficialStoreForProduct } from '../data/officialStores';
 import type {

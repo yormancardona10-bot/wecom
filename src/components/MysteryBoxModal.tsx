@@ -133,15 +133,15 @@ export function MysteryBoxModal({
                 >
                   Romper sello ({sealTaps}/3)
                 </KineticRewardButton>
-                <KineticRewardButton
-                  variant="ink"
+                <ActionButton
+                  variant="secondary"
+                  size="md"
                   fullWidth
-                  readyPulse
                   onClick={triggerReveal}
                 >
                   <Gift className="w-4 h-4" aria-hidden="true" />
                   Abrir Caja Misteriosa
-                </KineticRewardButton>
+                </ActionButton>
               </div>
             </div>
           ) : (

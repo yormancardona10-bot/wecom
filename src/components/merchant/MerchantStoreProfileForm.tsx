@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Clock, Phone, Store, TrendingUp } from 'lucide-react';
+import { Phone, Store, TrendingUp } from 'lucide-react';
 import { ensureStoresSeeded, wecomDb } from '../../db/wecomDb';
 import type {
   AntioquiaMunicipality,

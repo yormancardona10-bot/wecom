@@ -23,7 +23,7 @@ const MIN_OPAQUE_ALPHA = 20;
 /** Umbrales de protección de zonas neutras / especulares (HSL normalizado). */
 const PROTECT_MAX_SATURATION = 0.08;
 const PROTECT_MIN_LIGHTNESS = 0.1;
-const PROTECT_MAX_LIGHTNESS = 0.9;
+const PROTECT_MAX_LIGHTNESS = 0.92;
 
 const EXPORT_QUALITY = 0.92;
 
@@ -145,7 +145,7 @@ function applyProductRecolor(imageData: ImageData, target: Rgb): void {
     // costuras blancas y sombras profundas.
     if (
       (s0 < PROTECT_MAX_SATURATION && !(targetL > 0.65 && l0 > 0.08 && l0 < 0.45)) ||
-      l0 > 0.92 ||
+      l0 > PROTECT_MAX_LIGHTNESS ||
       l0 < PROTECT_MIN_LIGHTNESS
     ) {
       continue;

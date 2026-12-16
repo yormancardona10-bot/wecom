@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useEffect,
   useMemo,
   useState,
@@ -122,7 +120,6 @@ export function SellerPublishModal({
   const [depthMap, setDepthMap] = useState<ProductDepthMapData | null>(null);
   const [relief25D, setRelief25D] = useState(false);
   const [previewCatalogRest, setPreviewCatalogRest] = useState(false);
-  const [processedPulse, setProcessedPulse] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -187,7 +184,6 @@ export function SellerPublishModal({
     generatedViews[selectedViewIdx]?.id ?? 'front';
   const activePreviewImage =
     generatedViews[selectedViewIdx]?.image ?? basePhotoSrc;
-  const rearPreviewImage = rearPhoto?.dataUrl;
 
   // Sugiere categoría por palabras clave del título si el vendedor no eligió otra manualmente
   useEffect(() => {
@@ -269,7 +265,6 @@ export function SellerPublishModal({
         setDepthMap(dMap);
         setSelectedViewIdx(0);
         setStagingMode(null);
-        setProcessedPulse((n) => n + 1);
       }
       soundFx.playDrop();
       haptics.success();
@@ -312,7 +307,6 @@ export function SellerPublishModal({
         setPreviewCatalogRest(false);
         setSelectedViewIdx(rearIdx);
       }
-      setProcessedPulse((n) => n + 1);
       soundFx.playDrop();
       haptics.success();
     } catch {
@@ -338,7 +332,6 @@ export function SellerPublishModal({
         res.mode === 'gateway' ? 'Reconstrucción IA (.glb)' : 'Malla 3D Estudio (.glb)'
       );
       setAi3dNotice(res.message);
-      setProcessedPulse((n) => n + 1);
       soundFx.playDrop();
       haptics.success();
     } catch {
@@ -378,7 +371,6 @@ export function SellerPublishModal({
         )
       );
       setStagingMode(res.mode);
-      setProcessedPulse((n) => n + 1);
       soundFx.playDrop();
       haptics.success();
     } catch {
@@ -428,7 +420,6 @@ export function SellerPublishModal({
       setErrorMsg(null);
       setRelief25D(false);
       setPreviewCatalogRest(false);
-      setProcessedPulse((n) => n + 1);
       soundFx.playDrop();
       haptics.success();
     } catch {
@@ -483,7 +474,6 @@ export function SellerPublishModal({
     setDepthMap(null);
     setRelief25D(false);
     setPreviewCatalogRest(false);
-    setProcessedPulse(0);
     setName('');
     setNameTouched(false);
     setManualCategory(false);
@@ -1142,34 +1132,6 @@ export function SellerPublishModal({
                         </div>
                       );
                     }
-
-                    const stageOverlay = (
-                      <div className="h-full flex flex-col justify-between p-3">
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#F5F1E8]/90">
-                          <span className="bg-[#1A1816]/85 px-2 py-0.5 rounded border border-[#C49A45]/35">
-                            {ANGLE_SHORT_LABELS[activeViewId]} · {selectedFinish}
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 bg-[#1A1816]/85 px-2 py-0.5 rounded border border-white/10">
-                            <span
-                              className="w-2 h-2 rounded-full border border-white/60 shrink-0"
-                              style={{ backgroundColor: dominantColor }}
-                              aria-hidden="true"
-                            />
-                            <span>{friendlyColorName}</span>
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#F5F1E8]/85">
-                          <span className="truncate font-semibold">
-                            {name.trim() || 'Tu pieza editorial en WECOM'}
-                          </span>
-                          <span className="shrink-0 font-mono text-[10px] text-[#C49A45]">
-                            {hasAuthenticRear
-                              ? 'Arrastra 360° · Foto Real Verificada'
-                              : 'Arrastra 360° · Reverso 180° + 3 pines'}
-                          </span>
-                        </div>
-                      </div>
-                    );
 
                     if (previewCatalogRest) {
                       return card2dPreview;
