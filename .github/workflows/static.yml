@@ -39,9 +39,7 @@ jobs:
       - name: Build with Vite
         env:
           VITE_BASE_PATH: ${{ endsWith(github.event.repository.name, '.github.io') && '/' || format('/{0}/', github.event.repository.name) }}
-        run: |
-          npm run build
-          cp dist/index.html dist/404.html
+        run: npm run build
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -82,13 +82,12 @@ describe('Fase 15: Ecosistema de Juegos Editorial, Didáctico y Táctil', () => 
     expect(host!.textContent).toContain('SFX');
 
     const tabs = Array.from(host!.querySelectorAll('[role="tab"]'));
-    expect(tabs.map((t) => t.textContent)).toEqual([
-      'Gira & Gana',
-      'Atrapa Cupones 3D',
-      'Raspa y Gana 3D',
-      'Racha 7 Días',
-      'Mis Premios',
-    ]);
+    expect(tabs).toHaveLength(5);
+    expect(tabs[0]?.textContent).toContain('Gira & Gana');
+    expect(tabs[1]?.textContent).toContain('Atrapa Cupones 3D');
+    expect(tabs[2]?.textContent).toContain('Raspa y Gana 3D');
+    expect(tabs[3]?.textContent).toContain('Racha 7 Días');
+    expect(tabs[4]?.textContent).toContain('Mis Premios');
 
     // Reglas desplegables
     const rulesBtn = Array.from(host!.querySelectorAll('button')).find((b) =>
@@ -109,7 +108,7 @@ describe('Fase 15: Ecosistema de Juegos Editorial, Didáctico y Táctil', () => 
     expect(host!.textContent).toContain('Sin monto mínimo · listo para usar');
 
     const applyBtns = Array.from(host!.querySelectorAll('button')).filter((b) =>
-      b.textContent?.includes('Aplicar ahora')
+      b.textContent?.includes('Aplicar en mi bolsa ahora')
     );
     expect(applyBtns.length).toBeGreaterThanOrEqual(2);
     act(() => {

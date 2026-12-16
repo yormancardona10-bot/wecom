@@ -139,11 +139,11 @@ describe('Fase 19A: PhotoQualityGate, Product Truth en CategoryImmersion y Harde
     });
 
     expect(host.textContent).toContain('Puntos de vista (5)');
-    expect(host.textContent).toContain('Vista 3D · 1 Foto');
+    expect(host.textContent).toContain('Previo de imagen · 1 Foto');
     expect(host.textContent).not.toContain(PRODUCT_TRUTH_REAR_HINT);
 
     const rearBtn = Array.from(host.querySelectorAll('button')).find((b) =>
-      b.getAttribute('aria-label')?.includes('Vista Posterior')
+      b.getAttribute('aria-label')?.includes('Atrás 180°')
     );
     expect(rearBtn).toBeDefined();
     expect(rearBtn?.disabled).toBe(false);
@@ -154,7 +154,7 @@ describe('Fase 19A: PhotoQualityGate, Product Truth en CategoryImmersion y Harde
       galleryViews: [
         {
           id: 'rear' as const,
-          label: '04 · Vista Posterior',
+          label: '04 · Atrás 180°',
           image: 'https://cdn.example.com/authentic-rear.jpg',
         },
       ],

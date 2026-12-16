@@ -64,6 +64,7 @@ export interface SlimRailProps {
   cartCount: number;
   favoritesCount: number;
   points?: number;
+  pendingRewardsCount?: number;
   activeView: 'store' | 'immersion' | 'dashboard';
   isToolsOpen?: boolean;
   onToolsOpenChange?: (open: boolean) => void;
@@ -117,6 +118,7 @@ export function SlimRail({
   cartCount,
   favoritesCount,
   points = 0,
+  pendingRewardsCount = 0,
   activeView,
   isToolsOpen,
   onToolsOpenChange,
@@ -478,11 +480,19 @@ export function SlimRail({
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => runAndClose(onOpenRewardsHub)}
-                  className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#ECE6DA] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                  className="group relative w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#ECE6DA] hover:border-[#C49A45]/60 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                 >
-                  <span className="w-7 h-7 rounded-lg bg-[#E8E1D3] text-[#E84A27] inline-flex items-center justify-center shrink-0">
-                    <Sparkles className="w-4 h-4" aria-hidden="true" />
-                  </span>
+                  <div className="flex items-center justify-between w-full">
+                    <span className="w-7 h-7 rounded-lg bg-[#E8E1D3] text-[#E84A27] inline-flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:rotate-12">
+                      <Sparkles className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                    {pendingRewardsCount > 0 && (
+                      <span
+                        title={`${pendingRewardsCount} juegos disponibles hoy`}
+                        className="w-2 h-2 rounded-full bg-[#C49A45] animate-pulse shrink-0"
+                      />
+                    )}
+                  </div>
                   <div className="min-w-0">
                     <p className="text-[13px] font-bold text-[#1A1816] leading-tight truncate">
                       Juegos

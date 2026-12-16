@@ -1,13 +1,15 @@
 import {
+  Component,
   Suspense,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ErrorInfo,
   type ReactNode,
 } from 'react';
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Text } from '@react-three/drei';
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { ContactShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type {
@@ -21,7 +23,10 @@ import {
   disposeObject3D,
   useDispose3D,
 } from './studioMaterials';
-import { ThreeStageWrapper } from './ThreeStageWrapper';
+import {
+  probeWebGLCapabilities,
+  useReducedMotionPreference,
+} from '../../utils/webglSupport';
 
 export type SellerFinishKind =
   | 'Edición Estudio'
@@ -77,21 +82,21 @@ const REAR_PINS: RearPinSpec[] = [
     code: '01',
     title: '01 · Material y Acabado',
     detail: 'Canto cerrado y relieve calibrado desde 1 fotografía',
-    position: [-0.42, 0.36, -0.135],
+    position: [-0.46, 0.34, -0.055],
   },
   {
     id: 'pin-garantia',
     code: '02',
     title: '02 · Garantía WECOM 30 días',
     detail: 'Custodia Escrow protegida hasta confirmar entrega',
-    position: [0.42, 0.04, -0.135],
+    position: [0.46, 0.02, -0.055],
   },
   {
     id: 'pin-envio',
     code: '03',
     title: '03 · Envío 24–48h Colombia',
     detail: 'Despacho prioritario asegurado a todo el país',
-    position: [-0.28, -0.36, -0.135],
+    position: [-0.34, -0.36, -0.055],
   },
 ];
 
@@ -107,9 +112,15 @@ const VIEW_CAMERA_TARGETS: Record<
   'right-34': { yaw: 0.56, pitch: 0.09, camZ: 3.7, camY: 0.76 },
   rear: { yaw: Math.PI, pitch: 0.07, camZ: 3.75, camY: 0.72 },
   macro: { yaw: 0.06, pitch: 0.03, camZ: 2.38, camY: 0.62 },
+  'scene-marble': { yaw: -0.18, pitch: 0.06, camZ: 3.65, camY: 0.72 },
+  'scene-terracotta': { yaw: 0.18, pitch: 0.06, camZ: 3.65, camY: 0.72 },
+  'scene-obsidian': { yaw: 0, pitch: 0.04, camZ: 3.55, camY: 0.7 },
+  'scene-botanic': { yaw: -0.12, pitch: 0.08, camZ: 3.7, camY: 0.74 },
+  params: { yaw: -0.08, pitch: 0.12, camZ: 3.3, camY: 0.68 },
+  lifestyle: { yaw: 0.14, pitch: 0.06, camZ: 3.8, camY: 0.75 },
 };
 
-function buildRoundedBoxFrameGeometry(
+function buildRoundedSlabGeometry(
   w: number,
   h: number,
   r: number,
@@ -129,67 +140,21 @@ function buildRoundedBoxFrameGeometry(
   shape.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
   shape.closePath();
 
+  // Lámina/relieve fino de estudio (profundidad total <= 0.035)
+  const safeDepth = Math.min(depth, 0.03);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth,
+    depth: safeDepth,
     bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.022,
-    bevelSegments: 3,
-    curveSegments: 12,
+    bevelThickness: 0.002,
+    bevelSize: 0.002,
+    bevelSegments: 2,
+    curveSegments: 16,
   });
   geo.translate(0, 0, -depth / 2);
   return geo;
 }
 
-function buildBrassBezelRingGeometry(
-  outerW: number,
-  outerH: number,
-  innerW: number,
-  innerH: number
-): THREE.ExtrudeGeometry {
-  const outer = new THREE.Shape();
-  const ohw = outerW / 2;
-  const ohh = outerH / 2;
-  const or = 0.085;
-  outer.moveTo(-ohw + or, -ohh);
-  outer.lineTo(ohw - or, -ohh);
-  outer.quadraticCurveTo(ohw, -ohh, ohw, -ohh + or);
-  outer.lineTo(ohw, ohh - or);
-  outer.quadraticCurveTo(ohw, ohh, ohw - or, ohh);
-  outer.lineTo(-ohw + or, ohh);
-  outer.quadraticCurveTo(-ohw, ohh, -ohw, ohh - or);
-  outer.lineTo(-ohw, -ohh + or);
-  outer.quadraticCurveTo(-ohw, -ohh, -ohw + or, -ohh);
-  outer.closePath();
-
-  const inner = new THREE.Path();
-  const ihw = innerW / 2;
-  const ihh = innerH / 2;
-  const ir = 0.055;
-  inner.moveTo(-ihw + ir, -ihh);
-  inner.lineTo(ihw - ir, -ihh);
-  inner.quadraticCurveTo(ihw, -ihh, ihw, -ihh + ir);
-  inner.lineTo(ihw, ihh - ir);
-  inner.quadraticCurveTo(ihw, ihh, ihw - ir, ihh);
-  inner.lineTo(-ihw + ir, ihh);
-  inner.quadraticCurveTo(-ihw, ihh, -ihw, ihh - ir);
-  inner.lineTo(-ihw, -ihh + ir);
-  inner.quadraticCurveTo(-ihw, -ihh, -ihw + ir, -ihh);
-  inner.closePath();
-
-  outer.holes.push(inner);
-
-  const geo = new THREE.ExtrudeGeometry(outer, {
-    depth: 0.028,
-    bevelEnabled: true,
-    bevelThickness: 0.01,
-    bevelSize: 0.01,
-    bevelSegments: 2,
-    curveSegments: 10,
-  });
-  geo.translate(0, 0, -0.014);
-  return geo;
-}
+// (Bezeles metálicos eliminados: el producto se presenta como lámina/relieve limpio)
 
 function buildTurntablePlinthGeometry(): THREE.LatheGeometry {
   const pts: THREE.Vector2[] = [
@@ -549,6 +514,44 @@ function useUploadedGlbScene(glbUrl?: string | null): THREE.Group | null {
   return scene;
 }
 
+interface StudioMonolithSceneProps
+  extends Omit<SellerPublish3DStageProps, 'fallback2d' | 'overlay' | 'heightClassName'> {
+  activeRearPinId: string;
+  onSelectRearPin: (id: string) => void;
+}
+
+function StudioEditorialBackdrop() {
+  const { scene, gl } = useThree();
+
+  useEffect(() => {
+    scene.background = new THREE.Color('#F5F1E8');
+    // Niebla muy suave para fundir el piso con el fondo editorial
+    scene.fog = new THREE.Fog('#F5F1E8', 7.5, 14);
+    gl.toneMappingExposure = 1.06;
+    return () => {
+      scene.fog = null;
+    };
+  }, [scene, gl]);
+
+  return (
+    <>
+      {/* Iluminación cálida de estudio (complementa/templa el entorno del wrapper) */}
+      <ambientLight intensity={0.28} color="#FFF6E8" />
+      <directionalLight
+        position={[2.8, 5.2, 4.2]}
+        intensity={0.75}
+        color="#FFF1DB"
+      />
+      <directionalLight
+        position={[-3.2, 2.8, 3.4]}
+        intensity={0.35}
+        color="#F6EBDD"
+      />
+      <pointLight position={[0, 2.2, 2.2]} intensity={0.22} color="#FFF8EE" />
+    </>
+  );
+}
+
 function StudioMonolithScene({
   frontImageSrc,
   rearImageSrc,
@@ -562,7 +565,9 @@ function StudioMonolithScene({
   productName,
   catalogRestMode,
   justProcessedPulse = 0,
-}: Omit<SellerPublish3DStageProps, 'fallback2d' | 'overlay' | 'heightClassName'>) {
+  activeRearPinId,
+  onSelectRearPin,
+}: StudioMonolithSceneProps) {
   const { camera } = useThree();
   const monolithGroupRef = useRef<THREE.Group>(null);
   const pulseRingRef = useRef<THREE.Mesh>(null);
@@ -576,7 +581,7 @@ function StudioMonolithScene({
   const prevPulseRef = useRef(justProcessedPulse);
   const pulseAnimRef = useRef({ running: false, progress: 0 });
 
-  const [selectedRearPinId, setSelectedRearPinId] = useState<string>(REAR_PINS[0].id);
+  // El pin activo se controla desde la barra exterior (sin texto sobre la imagen)
 
   const sparksPoolRef = useRef<SparkParticle[]>(
     Array.from({ length: SPARK_POOL_SIZE }, () => ({
@@ -625,46 +630,62 @@ function StudioMonolithScene({
   const geometries = useMemo(() => {
     const plinth = buildTurntablePlinthGeometry();
     const collar = buildTurntableCollarGeometry();
-    const frameBody = buildRoundedBoxFrameGeometry(1.66, 1.66, 0.095, 0.17);
-    const frontBezel = buildBrassBezelRingGeometry(1.61, 1.61, 1.44, 1.44);
-    const rearBezel = buildBrassBezelRingGeometry(1.58, 1.58, 1.42, 1.42);
-    const reliefFront = new THREE.PlaneGeometry(1.42, 1.42, 40, 40);
-    const reliefRear = new THREE.PlaneGeometry(1.4, 1.4, 28, 28);
+    // Lámina fina de estudio (<= 0.035) en lugar de bloque grueso
+    const slabBody = buildRoundedSlabGeometry(1.56, 1.56, 0.08, 0.032);
+    const reliefFront = new THREE.PlaneGeometry(1.42, 1.42, 48, 48);
+    const reliefRear = new THREE.PlaneGeometry(1.4, 1.4, 32, 32);
     const pulseRing = new THREE.RingGeometry(0.95, 1.06, 48);
     pulseRing.rotateX(-Math.PI / 2);
     const sparkFlake = new THREE.OctahedronGeometry(0.036, 0);
-    const pinRing = new THREE.TorusGeometry(0.068, 0.012, 10, 24);
-    const pinCore = new THREE.SphereGeometry(0.044, 16, 16);
+    const pinRing = new THREE.TorusGeometry(0.058, 0.008, 10, 24);
+    const pinCore = new THREE.CircleGeometry(0.034, 24);
+    const shadowPlane = new THREE.CircleGeometry(1.35, 48);
 
     return {
       plinth,
       collar,
-      frameBody,
-      frontBezel,
-      rearBezel,
+      slabBody,
       reliefFront,
       reliefRear,
       pulseRing,
       sparkFlake,
       pinRing,
       pinCore,
+      shadowPlane,
     };
   }, []);
 
   useEffect(() => {
-    applyDepthReliefToGeometry(geometries.reliefFront, depthMap, 0.19);
+    // Relieve suave para lectura de volumen sin "bloque"
+    applyDepthReliefToGeometry(geometries.reliefFront, depthMap, 0.12);
     // Relieve sutil de contorno en la cara trasera para cerrar volumen desde 1 foto
-    applyDepthReliefToGeometry(geometries.reliefRear, depthMap, 0.09);
+    applyDepthReliefToGeometry(geometries.reliefRear, depthMap, 0.05);
   }, [geometries.reliefFront, geometries.reliefRear, depthMap]);
 
   const materials = useMemo(() => {
-    const plinthCharcoal = createStudioPhysicalMaterial('satinCharcoal');
-    const brushedBrass = createStudioPhysicalMaterial('brushedBrass');
-    const frameMat = createStudioPhysicalMaterial('enamelCream', {
-      color: calibrateSRGBColor('#2A2623'),
+    const plinthStone = createStudioPhysicalMaterial('enamelCream', {
+      color: calibrateSRGBColor('#E7E1D6'),
+      roughness: 0.62,
+      metalness: 0.04,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.35,
+    });
+    const plinthAccent = createStudioPhysicalMaterial('enamelCream', {
+      color: calibrateSRGBColor('#D8D0C1'),
+      roughness: 0.48,
+      metalness: 0.06,
+      clearcoat: 0.28,
+    });
+    // Lámina fina neutra (sin bloque marrón)
+    const slabMat = createStudioPhysicalMaterial('enamelCream', {
+      color: calibrateSRGBColor('#EFEAE1'),
+      roughness: 0.42,
+      metalness: 0.06,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.22,
     });
     const pulseRingMat = new THREE.MeshBasicMaterial({
-      color: calibrateSRGBColor('#C49A45').multiplyScalar(2.4),
+      color: calibrateSRGBColor('#C49A45').multiplyScalar(2.0),
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
@@ -672,31 +693,31 @@ function StudioMonolithScene({
       toneMapped: false,
     });
     const sparkMat = new THREE.MeshStandardMaterial({
-      color: calibrateSRGBColor('#FDE68A'),
-      emissive: calibrateSRGBColor('#C84B28'),
-      emissiveIntensity: 1.45,
-      metalness: 0.85,
-      roughness: 0.18,
+      color: calibrateSRGBColor('#F6DFAE'),
+      emissive: calibrateSRGBColor('#C49A45'),
+      emissiveIntensity: 1.1,
+      metalness: 0.75,
+      roughness: 0.22,
       toneMapped: false,
     });
     const pinGoldMat = new THREE.MeshStandardMaterial({
       color: calibrateSRGBColor('#C49A45'),
       emissive: calibrateSRGBColor('#C49A45'),
-      emissiveIntensity: 0.42,
+      emissiveIntensity: 0.32,
       metalness: 0.82,
-      roughness: 0.22,
+      roughness: 0.24,
     });
     const pinActiveMat = new THREE.MeshStandardMaterial({
       color: calibrateSRGBColor('#F5F1E8'),
       emissive: calibrateSRGBColor('#C84B28'),
-      emissiveIntensity: 0.65,
+      emissiveIntensity: 0.55,
       metalness: 0.2,
       roughness: 0.3,
     });
     return {
-      plinthCharcoal,
-      brushedBrass,
-      frameMat,
+      plinthStone,
+      plinthAccent,
+      slabMat,
       pulseRingMat,
       sparkMat,
       pinGoldMat,
@@ -705,51 +726,45 @@ function StudioMonolithScene({
   }, []);
 
   useEffect(() => {
-    const mat = materials.frameMat;
+    const mat = materials.slabMat;
+    // Mantenemos la lámina neutra y fina; solo modulamos microacabado según finish
+    mat.color.copy(calibrateSRGBColor('#EFEAE1'));
     if (finishKind === 'Mate') {
-      mat.color.copy(calibrateSRGBColor('#23201D'));
-      mat.roughness = 0.78;
-      mat.metalness = 0.12;
+      mat.roughness = 0.7;
+      mat.metalness = 0.04;
       mat.clearcoat = 0.08;
-      mat.bumpScale = 0.008;
     } else if (finishKind === 'Texturizado') {
-      mat.color.copy(calibrateSRGBColor('#3B342D'));
-      mat.roughness = 0.56;
-      mat.metalness = 0.22;
-      mat.clearcoat = 0.26;
-      mat.bumpScale = 0.024;
+      mat.roughness = 0.58;
+      mat.metalness = 0.06;
+      mat.clearcoat = 0.16;
     } else if (finishKind === 'Personalizado') {
-      mat.color.copy(calibrateSRGBColor(dominantColor || '#C84B28'));
-      mat.roughness = 0.28;
-      mat.metalness = 0.24;
-      mat.clearcoat = 0.74;
-      mat.bumpScale = 0.006;
-    } else {
-      mat.color.copy(calibrateSRGBColor(dominantColor || '#1A1816'));
+      // Acento muy sutil para "personalizado" sin volverlo bloque de color
+      mat.color.copy(calibrateSRGBColor('#F1EAE0'));
       mat.roughness = 0.36;
-      mat.metalness = 0.18;
-      mat.clearcoat = 0.62;
-      mat.clearcoatRoughness = 0.18;
-      mat.bumpScale = 0.005;
+      mat.metalness = 0.08;
+      mat.clearcoat = 0.42;
+    } else {
+      mat.roughness = 0.42;
+      mat.metalness = 0.06;
+      mat.clearcoat = 0.32;
     }
     mat.needsUpdate = true;
-  }, [finishKind, dominantColor, materials.frameMat]);
+  }, [finishKind, materials.slabMat]);
 
   useDispose3D([
     geometries.plinth,
     geometries.collar,
-    geometries.frameBody,
-    geometries.frontBezel,
-    geometries.rearBezel,
+    geometries.slabBody,
     geometries.reliefFront,
     geometries.reliefRear,
     geometries.pulseRing,
     geometries.sparkFlake,
     geometries.pinRing,
     geometries.pinCore,
-    materials.plinthCharcoal,
-    materials.brushedBrass,
-    materials.frameMat,
+    geometries.shadowPlane,
+    materials.plinthStone,
+    materials.plinthAccent,
+    materials.slabMat,
     materials.pulseRingMat,
     materials.sparkMat,
     materials.pinGoldMat,
@@ -924,24 +939,27 @@ function StudioMonolithScene({
   };
 
   const activeRearPin =
-    REAR_PINS.find((pin) => pin.id === selectedRearPinId) ?? REAR_PINS[0];
+    REAR_PINS.find((pin) => pin.id === activeRearPinId) ?? REAR_PINS[0];
 
-  const monolithFallbackPedestal = (
+  const studioPedestalFallback = (
     <group>
       <mesh
         geometry={geometries.plinth}
-        material={materials.plinthCharcoal}
+        material={materials.plinthStone}
         receiveShadow
         castShadow
       />
       <mesh
         geometry={geometries.collar}
-        material={materials.brushedBrass}
+        material={materials.plinthAccent}
         receiveShadow
         castShadow
       />
     </group>
   );
+
+  const rearFaceZ = -0.018;
+  const frontFaceZ = 0.018;
 
   return (
     <group
@@ -949,25 +967,24 @@ function StudioMonolithScene({
       onPointerLeave={stopDragging}
       onPointerMove={handlePointerMove}
     >
+      <StudioEditorialBackdrop />
+
+      {/* Base de estudio discreta (no bloque protagonista) */}
       <AssetLoader3D
         modelName="seller-pedestal"
-        fallback={monolithFallbackPedestal}
+        fallback={studioPedestalFallback}
       />
 
-      <Suspense fallback={null}>
-        <Text
-          position={[0, 0.175, 0.99]}
-          rotation={[-Math.PI / 6, 0, 0]}
-          fontSize={0.068}
-          fontWeight={800}
-          letterSpacing={0.14}
-          color="#C49A45"
-          anchorX="center"
-          anchorY="middle"
-        >
-          WECOM · ESTUDIO 3D
-        </Text>
-      </Suspense>
+      {/* Sombra de contacto suave tipo editorial */}
+      <ContactShadows
+        position={[0, 0.02, 0]}
+        opacity={0.28}
+        scale={6.2}
+        blur={2.6}
+        far={2.8}
+        resolution={256}
+        color="#2A2724"
+      />
 
       <mesh
         ref={pulseRingRef}
@@ -990,24 +1007,17 @@ function StudioMonolithScene({
           <primitive object={uploadedGlbScene} />
         ) : (
           <>
+            {/* Lámina/relieve fino de estudio (profundidad real <= 0.035) */}
             <mesh
-              geometry={geometries.frameBody}
-              material={materials.frameMat}
+              geometry={geometries.slabBody}
+              material={materials.slabMat}
               castShadow
               receiveShadow
             />
 
+            {/* Cara frontal: producto recortado flotando limpio sobre la lámina */}
             <mesh
-              position={[0, 0, 0.088]}
-              geometry={geometries.frontBezel}
-              material={materials.brushedBrass}
-              castShadow
-              receiveShadow
-            />
-
-            {/* Cara frontal con mapa PBR (normalMap + relieve por profundidad) */}
-            <mesh
-              position={[0, 0, 0.092]}
+              position={[0, 0, frontFaceZ]}
               geometry={geometries.reliefFront}
               castShadow
               receiveShadow
@@ -1015,34 +1025,27 @@ function StudioMonolithScene({
               <meshPhysicalMaterial
                 map={frontTexture}
                 normalMap={normalMapTexture}
-                normalScale={new THREE.Vector2(0.75, 0.75)}
+                normalScale={new THREE.Vector2(0.55, 0.55)}
                 roughness={
-                  catalogRestMode ? 0.82 : finishKind === 'Mate' ? 0.65 : 0.34
+                  catalogRestMode ? 0.72 : finishKind === 'Mate' ? 0.58 : 0.28
                 }
-                metalness={0.04}
+                metalness={0.03}
                 clearcoat={
                   catalogRestMode
-                    ? 0.05
+                    ? 0.04
                     : finishKind === 'Edición Estudio'
-                      ? 0.38
-                      : 0.14
+                      ? 0.26
+                      : 0.1
                 }
-                color={catalogRestMode ? '#ACA79E' : '#FFFFFF'}
+                color={catalogRestMode ? '#B8B2A8' : '#FFFFFF'}
+                transparent
+                alphaTest={0.06}
               />
             </mesh>
 
+            {/* Cara trasera 180° (foto real verificada o reverso de estudio) */}
             <mesh
-              position={[0, 0, -0.088]}
-              rotation={[0, Math.PI, 0]}
-              geometry={geometries.rearBezel}
-              material={materials.brushedBrass}
-              castShadow
-              receiveShadow
-            />
-
-            {/* Cara trasera 180° desbloqueada desde 1 foto (o Foto Real Verificada Pro) */}
-            <mesh
-              position={[0, 0, -0.092]}
+              position={[0, 0, rearFaceZ]}
               rotation={[0, Math.PI, 0]}
               geometry={geometries.reliefRear}
               castShadow
@@ -1050,14 +1053,14 @@ function StudioMonolithScene({
             >
               <meshPhysicalMaterial
                 map={hasRealRearImage ? verifiedRearTexture : onePhotoRearTexture}
-                roughness={hasRealRearImage ? 0.42 : 0.48}
-                metalness={hasRealRearImage ? 0.05 : 0.22}
-                clearcoat={hasRealRearImage ? 0.22 : 0.36}
-                color={catalogRestMode ? '#A6A096' : '#FFFFFF'}
+                roughness={hasRealRearImage ? 0.4 : 0.46}
+                metalness={hasRealRearImage ? 0.04 : 0.12}
+                clearcoat={hasRealRearImage ? 0.18 : 0.24}
+                color={catalogRestMode ? '#AFA9A0' : '#FFFFFF'}
               />
             </mesh>
 
-            {/* 3 pines interactivos tipo Temu flotando sobre el reverso 180° */}
+            {/* Pines interactivos discretos (sin texto 3D superpuesto) */}
             {!hasRealRearImage &&
               REAR_PINS.map((pin) => {
                 const isActivePin = activeRearPin.id === pin.id;
@@ -1068,7 +1071,7 @@ function StudioMonolithScene({
                     rotation={[0, Math.PI, 0]}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setSelectedRearPinId(pin.id);
+                      onSelectRearPin(pin.id);
                     }}
                   >
                     <mesh
@@ -1080,40 +1083,11 @@ function StudioMonolithScene({
                       material={
                         isActivePin ? materials.pinActiveMat : materials.pinGoldMat
                       }
+                      position={[0, 0, 0.002]}
                     />
-                    <Suspense fallback={null}>
-                      <Text
-                        position={[0, 0, 0.052]}
-                        fontSize={0.046}
-                        fontWeight={800}
-                        color={isActivePin ? '#1A1816' : '#F5F1E8'}
-                        anchorX="center"
-                        anchorY="middle"
-                      >
-                        {pin.code}
-                      </Text>
-                    </Suspense>
                   </group>
                 );
               })}
-
-            <Suspense fallback={null}>
-              <Text
-                position={[0, -0.58, -0.14]}
-                rotation={[0, Math.PI, 0]}
-                fontSize={0.046}
-                fontWeight={700}
-                letterSpacing={0.04}
-                color="#F5F1E8"
-                anchorX="center"
-                anchorY="middle"
-                maxWidth={1.25}
-              >
-                {hasRealRearImage
-                  ? 'FOTO REAL VERIFICADA · 180°'
-                  : `${activeRearPin.title} · ${activeRearPin.detail}`}
-              </Text>
-            </Suspense>
           </>
         )}
       </group>
@@ -1127,23 +1101,158 @@ function StudioMonolithScene({
   );
 }
 
+interface LocalErrorBoundaryProps {
+  fallback: ReactNode;
+  children: ReactNode;
+}
+
+interface LocalErrorBoundaryState {
+  hasError: boolean;
+}
+
+class LocalErrorBoundary extends Component<
+  LocalErrorBoundaryProps,
+  LocalErrorBoundaryState
+> {
+  state: LocalErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): LocalErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo): void {
+    // Fallback silencioso al modo 2D accesible
+  }
+
+  render(): ReactNode {
+    if (this.state.hasError) return this.props.fallback;
+    return this.props.children;
+  }
+}
+
 export default function SellerPublish3DStage({
   fallback2d,
   overlay,
   heightClassName = 'h-[310px]',
   ...sceneProps
 }: SellerPublish3DStageProps) {
+  const reducedMotion = useReducedMotionPreference();
+  const probe = useMemo(() => probeWebGLCapabilities(), []);
+  const [contextLost, setContextLost] = useState(false);
+  const [activeRearPinId, setActiveRearPinId] = useState<string>(REAR_PINS[0].id);
+
+  const activeRearPin =
+    REAR_PINS.find((pin) => pin.id === activeRearPinId) ?? REAR_PINS[0];
+  const showRearPins = !sceneProps.hasAuthenticRear && !sceneProps.customGlbUrl;
+  const canRender3D = probe.supported && !reducedMotion && !contextLost;
+
   return (
-    <ThreeStageWrapper
-      ariaLabel="Estudio 3D interactivo para publicar pieza en WECOM"
-      cameraPosition={[0, 0.72, 3.75]}
-      fov={36}
-      backgroundColor="#1A1816"
-      heightClassName={heightClassName}
-      fallback2d={fallback2d}
-      overlay={overlay}
-    >
-      <StudioMonolithScene {...sceneProps} />
-    </ThreeStageWrapper>
+    <div className="w-full">
+      {canRender3D ? (
+        <LocalErrorBoundary fallback={fallback2d}>
+          <div
+            role="region"
+            aria-label="Estudio 3D interactivo para publicar pieza en WECOM"
+            className={`relative w-full ${heightClassName} overflow-hidden rounded-2xl border border-[#1A1816]/10 bg-[#F5F1E8] select-none touch-none`}
+          >
+            <Canvas
+              shadows={!probe.isSoftwareGl}
+              dpr={probe.isSoftwareGl ? 1 : [1, 1.5]}
+              camera={{ position: [0, 0.72, 3.75], fov: 36, near: 0.1, far: 60 }}
+              gl={{
+                antialias: !probe.isSoftwareGl,
+                powerPreference: 'high-performance',
+                alpha: false,
+              }}
+              onCreated={({ gl, scene }) => {
+                scene.background = new THREE.Color('#F5F1E8');
+                gl.outputColorSpace = THREE.SRGBColorSpace;
+                gl.toneMapping = THREE.ACESFilmicToneMapping;
+                gl.toneMappingExposure = 1.06;
+                const canvasEl = gl.domElement;
+                const onLost = (event: Event) => {
+                  event.preventDefault();
+                  setContextLost(true);
+                };
+                const onRestored = () => setContextLost(false);
+                canvasEl.addEventListener('webglcontextlost', onLost, false);
+                canvasEl.addEventListener('webglcontextrestored', onRestored, false);
+                // limpieza best-effort (el canvas se desmonta con el componente)
+                (canvasEl as unknown as { __wecomCleanup?: () => void }).__wecomCleanup = () => {
+                  canvasEl.removeEventListener('webglcontextlost', onLost, false);
+                  canvasEl.removeEventListener('webglcontextrestored', onRestored, false);
+                };
+              }}
+            >
+              <Suspense fallback={null}>
+                <StudioMonolithScene
+                  {...sceneProps}
+                  activeRearPinId={activeRearPinId}
+                  onSelectRearPin={setActiveRearPinId}
+                />
+              </Suspense>
+            </Canvas>
+          </div>
+        </LocalErrorBoundary>
+      ) : (
+        <>{fallback2d}</>
+      )}
+
+      {/* Barra exterior debajo del visor: cero textos superpuestos sobre la imagen */}
+      <div className="mt-3 rounded-xl border border-[#1A1816]/10 bg-[#F5F1E8] px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-5 items-center rounded-full border border-[#C49A45]/40 bg-[#C49A45]/10 px-2 text-[10px] font-semibold tracking-[0.14em] text-[#8A6A2F] uppercase">
+              Estudio 3D
+            </span>
+            <span className="text-[11px] text-[#5C5852]">
+              Giro 360° táctil · arrastra para inspeccionar
+            </span>
+          </div>
+          {sceneProps.hasAuthenticRear ? (
+            <span className="text-[10px] font-semibold tracking-[0.08em] text-[#1A7A4C]">
+              FOTO REAL VERIFICADA · 180°
+            </span>
+          ) : showRearPins ? (
+            <span className="text-[10px] font-medium tracking-[0.06em] text-[#6B6660]">
+              Reverso 180° generado desde 1 foto
+            </span>
+          ) : null}
+        </div>
+
+        {showRearPins && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              {REAR_PINS.map((pin) => {
+                const active = pin.id === activeRearPinId;
+                return (
+                  <button
+                    key={pin.id}
+                    type="button"
+                    onClick={() => setActiveRearPinId(pin.id)}
+                    className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-2 text-[10px] font-bold tracking-[0.06em] transition-colors ${
+                      active
+                        ? 'border-[#C84B28] bg-[#C84B28] text-[#F5F1E8]'
+                        : 'border-[#1A1816]/20 bg-white/70 text-[#1A1816] hover:border-[#C49A45] hover:text-[#8A6A2F]'
+                    }`}
+                    aria-pressed={active}
+                    aria-label={pin.title}
+                    title={pin.title}
+                  >
+                    {pin.code}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="min-w-0 flex-1 text-[11px] leading-snug text-[#3F3B37]">
+              <span className="font-semibold text-[#1A1816]">{activeRearPin.title}</span>
+              <span className="text-[#6B6660]"> · {activeRearPin.detail}</span>
+            </p>
+          </div>
+        )}
+
+        {overlay ? <div className="mt-2">{overlay}</div> : null}
+      </div>
+    </div>
   );
 }

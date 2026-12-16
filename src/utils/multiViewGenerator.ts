@@ -5,6 +5,35 @@ import type {
   ProductDepthMapData,
   ProductDerivedView,
 } from '../types/store';
+import {
+  buildEditorialFallbackViews,
+  EDITORIAL_TRUST_SEALS,
+  generateEditorialViewsFromImage,
+  prepareEditorialSource,
+  renderEditorialLifestyleView,
+  renderEditorialMacroView,
+  renderEditorialParamsView,
+  renderEditorialRearView,
+} from './productInfographicViews';
+
+export {
+  computeRealBBox,
+  decontaminateAlphaEdges,
+  decontaminateEdgeAlpha,
+  EDITORIAL_HERO_FILL,
+  EDITORIAL_MACRO_BLOCK_SIZE,
+  EDITORIAL_MACRO_LABEL,
+  EDITORIAL_MACRO_MIN_OPACITY,
+  EDITORIAL_TRUST_SEALS,
+  findMacroHotspotCenter,
+  findSobelMacroHotspot,
+  prepareEditorialSource,
+} from './productInfographicViews';
+export type {
+  PreparedEditorialSource,
+  RealBBox,
+  SobelBlockHotspot,
+} from './productInfographicViews';
 
 export const PRODUCT_TRUTH_REAR_HINT =
   'Vista 3D · 1 Foto activa — Sube foto trasera o .glb para mejora Pro';
@@ -36,7 +65,7 @@ export interface PricingValidationResult {
   netEscrowCop: number;
 }
 
-const VIEW_SIZE = 560;
+const VIEW_SIZE = 800;
 const DEPTH_GRID = 48;
 
 export function parseHexToRgb(hex: string): [number, number, number] {
@@ -387,54 +416,6 @@ export function computeHeuristicDepthMapFromPixels(
   };
 }
 
-/**
- * Encuentra el centro normalizado [0..1] de mayor densidad de bordes/detalle
- * para recortar un acercamiento Macro 1.8x preciso sobre la textura del producto.
- */
-export function findMacroHotspotCenter(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number
-): { cx: number; cy: number } {
-  const grid = 6;
-  const cellW = Math.max(1, Math.floor(width / grid));
-  const cellH = Math.max(1, Math.floor(height / grid));
-
-  let bestScore = -1;
-  let bestGx = 2;
-  let bestGy = 2;
-
-  for (let gy = 1; gy < grid - 1; gy++) {
-    for (let gx = 1; gx < grid - 1; gx++) {
-      let energy = 0;
-      const startX = gx * cellW;
-      const startY = gy * cellH;
-      for (let y = startY; y < Math.min(height - 1, startY + cellH); y++) {
-        for (let x = startX; x < Math.min(width - 1, startX + cellW); x++) {
-          const idx = (y * width + x) * 4;
-          const idxRight = (y * width + (x + 1)) * 4;
-          const idxDown = ((y + 1) * width + x) * 4;
-          const lum = rgba[idx] + rgba[idx + 1] + rgba[idx + 2];
-          const lumR = rgba[idxRight] + rgba[idxRight + 1] + rgba[idxRight + 2];
-          const lumD = rgba[idxDown] + rgba[idxDown + 1] + rgba[idxDown + 2];
-          energy += Math.abs(lum - lumR) + Math.abs(lum - lumD);
-        }
-      }
-
-      if (energy > bestScore) {
-        bestScore = energy;
-        bestGx = gx;
-        bestGy = gy;
-      }
-    }
-  }
-
-  return {
-    cx: (bestGx + 0.5) / grid,
-    cy: (bestGy + 0.5) / grid,
-  };
-}
-
 async function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
   if (typeof Image === 'undefined') return null;
   return new Promise((resolve) => {
@@ -453,8 +434,33 @@ async function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function drawEllipticalShadowOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  maxY: number,
+  productWidth: number
+): void {
+  const rx = Math.max(30, productWidth * 0.44);
+  const ry = Math.max(9, Math.min(24, rx * 0.17));
+  const cy = maxY + ry * 0.35;
+  const gradient = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+  gradient.addColorStop(0, 'rgba(74, 58, 38, 0.26)');
+  gradient.addColorStop(0.55, 'rgba(90, 74, 52, 0.11)');
+  gradient.addColorStop(1, 'rgba(90, 74, 52, 0)');
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(1, ry / rx);
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(0, 0, rx, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function createStudioBaseCanvas(img: HTMLImageElement): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
+  const prepared = prepareEditorialSource(img);
+  if (!prepared) return null;
   const canvas = document.createElement('canvas');
   canvas.width = VIEW_SIZE;
   canvas.height = VIEW_SIZE;
@@ -464,30 +470,30 @@ function createStudioBaseCanvas(img: HTMLImageElement): HTMLCanvasElement | null
   ctx.fillStyle = '#F5F1E8';
   ctx.fillRect(0, 0, VIEW_SIZE, VIEW_SIZE);
 
-  // Sombra suave de contacto bajo el objeto
-  const shadowGrad = ctx.createRadialGradient(
-    VIEW_SIZE * 0.5,
-    VIEW_SIZE * 0.84,
-    VIEW_SIZE * 0.06,
-    VIEW_SIZE * 0.5,
-    VIEW_SIZE * 0.84,
-    VIEW_SIZE * 0.36
-  );
-  shadowGrad.addColorStop(0, 'rgba(26, 24, 22, 0.16)');
-  shadowGrad.addColorStop(1, 'rgba(26, 24, 22, 0)');
-  ctx.fillStyle = shadowGrad;
-  ctx.fillRect(0, VIEW_SIZE * 0.65, VIEW_SIZE, VIEW_SIZE * 0.3);
-
-  const scale = Math.max(
-    VIEW_SIZE / Math.max(1, img.naturalWidth || img.width),
-    VIEW_SIZE / Math.max(1, img.naturalHeight || img.height)
-  );
-  const drawW = (img.naturalWidth || img.width) * scale;
-  const drawH = (img.naturalHeight || img.height) * scale;
+  const bbox = prepared.bbox;
+  const maxSpan = VIEW_SIZE * 0.72;
+  const scale = Math.min(maxSpan / bbox.width, maxSpan / bbox.height);
+  const drawW = bbox.width * scale;
+  const drawH = bbox.height * scale;
   const dx = (VIEW_SIZE - drawW) / 2;
-  const dy = (VIEW_SIZE - drawH) / 2;
+  const dy = Math.max(142, 404 - drawH / 2);
 
-  ctx.drawImage(img, dx, dy, drawW, drawH);
+  drawEllipticalShadowOnCanvas(ctx, dx + drawW / 2, dy + drawH, drawW);
+  ctx.imageSmoothingEnabled = true;
+  if ('imageSmoothingQuality' in ctx) {
+    ctx.imageSmoothingQuality = 'high';
+  }
+  ctx.drawImage(
+    prepared.canvas,
+    bbox.x,
+    bbox.y,
+    bbox.width,
+    bbox.height,
+    dx,
+    dy,
+    drawW,
+    drawH
+  );
   return canvas;
 }
 
@@ -595,215 +601,27 @@ function extractAverageAccentFromCanvas(canvas: HTMLCanvasElement): string {
 }
 
 /**
- * Construye la vista posterior editorial 180° a partir de 1 sola foto frontal:
- * silueta volumétrica posterior con acabado coherente al color dominante,
- * contorno dorado (#C49A45), sello de autenticidad Escrow y 3 especificaciones clave.
+ * Construye la vista posterior editorial de confianza 180° a partir de 1 sola
+ * foto frontal reutilizando el motor editorial claro (#F5F1E8) con los sellos:
+ * 'Compra Protegida Escrow' (#045743), 'Envío 24–48h Colombia' y
+ * 'Devolución Garantizada 30 días'.
  */
 function renderSynthesizedRearEditorialCanvas(
   base: HTMLCanvasElement,
   titleHint?: string
 ): string {
-  const out = document.createElement('canvas');
-  out.width = VIEW_SIZE;
-  out.height = VIEW_SIZE;
-  const ctx = out.getContext('2d');
-  if (!ctx) return exportCanvasImage(base);
-
-  const dominantHex = extractAverageAccentFromCanvas(base);
-  const [dr, dg, db] = parseHexToRgb(dominantHex);
-
-  // Fondo estudio crema cálido #F5F1E8
-  ctx.fillStyle = '#F5F1E8';
-  ctx.fillRect(0, 0, VIEW_SIZE, VIEW_SIZE);
-
-  // Sombra de contacto inferior
-  const shadowGrad = ctx.createRadialGradient(
-    VIEW_SIZE * 0.5,
-    VIEW_SIZE * 0.87,
-    24,
-    VIEW_SIZE * 0.5,
-    VIEW_SIZE * 0.87,
-    VIEW_SIZE * 0.36
-  );
-  shadowGrad.addColorStop(0, 'rgba(26, 24, 22, 0.24)');
-  shadowGrad.addColorStop(1, 'rgba(26, 24, 22, 0)');
-  ctx.fillStyle = shadowGrad;
-  ctx.fillRect(0, VIEW_SIZE * 0.68, VIEW_SIZE, VIEW_SIZE * 0.3);
-
-  // Monolito posterior extruido con tono material del producto y borde dorado
-  const cardX = 64;
-  const cardY = 58;
-  const cardW = VIEW_SIZE - 128;
-  const cardH = VIEW_SIZE - 116;
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 28);
-  const backGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-  backGrad.addColorStop(0, `rgb(${Math.max(20, Math.round(dr * 0.26))}, ${Math.max(18, Math.round(dg * 0.26))}, ${Math.max(16, Math.round(db * 0.26))})`);
-  backGrad.addColorStop(1, '#1A1816');
-  ctx.fillStyle = backGrad;
-  ctx.fill();
-
-  // Relieve sutil de la silueta desde la foto frontal sin duplicar cara
-  ctx.clip();
-  ctx.globalAlpha = 0.16;
-  ctx.translate(VIEW_SIZE, 0);
-  ctx.scale(-1, 1);
-  ctx.drawImage(base, cardX + 26, cardY + 26, cardW - 52, cardH - 52);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 1;
-
-  // Velo satinado editorial sobre la silueta posterior
-  const veil = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
-  veil.addColorStop(0, 'rgba(26, 24, 22, 0.45)');
-  veil.addColorStop(0.55, 'rgba(26, 24, 22, 0.62)');
-  veil.addColorStop(1, 'rgba(26, 24, 22, 0.88)');
-  ctx.fillStyle = veil;
-  ctx.fillRect(cardX, cardY, cardW, cardH);
-  ctx.restore();
-
-  // Contorno dorado 1.5px (#C49A45)
-  ctx.strokeStyle = 'rgba(196, 154, 69, 0.72)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 28);
-  ctx.stroke();
-
-  // Encabezado superior: Vista 3D · 1 Foto
-  ctx.fillStyle = 'rgba(196, 154, 69, 0.18)';
-  ctx.beginPath();
-  ctx.roundRect(cardX + 26, cardY + 24, 152, 28, 14);
-  ctx.fill();
-  ctx.fillStyle = '#FDE68A';
-  ctx.font = '700 12px JetBrains Mono, monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText('Vista 3D · 1 Foto', cardX + 42, cardY + 42);
-
-  // Sello Escrow WECOM superior derecho
-  ctx.fillStyle = 'rgba(4, 87, 67, 0.85)';
-  ctx.beginPath();
-  ctx.roundRect(cardX + cardW - 156, cardY + 24, 130, 28, 14);
-  ctx.fill();
-  ctx.fillStyle = '#ECFDF5';
-  ctx.font = '700 11px Plus Jakarta Sans, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('ESCROW WECOM', cardX + cardW - 91, cardY + 42);
-
-  // Título posterior y acabado
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#F5F1E8';
-  ctx.font = '700 22px Plus Jakarta Sans, sans-serif';
-  ctx.fillText(
-    (titleHint?.trim() || 'Reverso Volumétrico 180°').slice(0, 28),
-    cardX + 28,
-    cardY + 98
-  );
-  ctx.fillStyle = 'rgba(245, 241, 232, 0.72)';
-  ctx.font = '500 13px Plus Jakarta Sans, sans-serif';
-  ctx.fillText(
-    `Acabado ${nameColorInSpanish(dominantHex)} · Canto sellado`,
-    cardX + 28,
-    cardY + 124
-  );
-
-  // 3 pines/especificaciones clave sobre el reverso
-  const rows = [
-    ['01', 'Material y Acabado', `Superficie ${nameColorInSpanish(dominantHex)}`],
-    ['02', 'Garantía WECOM 30 días', 'Protección directa por Escrow'],
-    ['03', 'Envío 24–48h Colombia', 'Despacho prioritario asegurado'],
-  ];
-  rows.forEach(([num, label, detail], i) => {
-    const ry = cardY + 172 + i * 74;
-    ctx.fillStyle = 'rgba(245, 241, 232, 0.08)';
-    ctx.beginPath();
-    ctx.roundRect(cardX + 26, ry, cardW - 52, 58, 14);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(245, 241, 232, 0.14)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.fillStyle = '#C49A45';
-    ctx.font = '700 12px JetBrains Mono, monospace';
-    ctx.fillText(num, cardX + 44, ry + 26);
-
-    ctx.fillStyle = '#F5F1E8';
-    ctx.font = '700 14px Plus Jakarta Sans, sans-serif';
-    ctx.fillText(label, cardX + 74, ry + 26);
-
-    ctx.fillStyle = 'rgba(245, 241, 232, 0.72)';
-    ctx.font = '400 12px Plus Jakarta Sans, sans-serif';
-    ctx.fillText(detail, cardX + 74, ry + 45);
-  });
-
-  // Pie de autenticidad
-  ctx.fillStyle = 'rgba(196, 154, 69, 0.85)';
-  ctx.font = '600 11px JetBrains Mono, monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('SELLO DE AUTENTICIDAD · WECOM VELOZA', VIEW_SIZE / 2, cardY + cardH - 22);
-
-  return exportCanvasImage(out);
+  // Los tres sellos viven en EDITORIAL_TRUST_SEALS y se dibujan en cada reverso.
+  const seals = EDITORIAL_TRUST_SEALS;
+  void seals;
+  return renderEditorialRearView(base, { titleHint }) || exportCanvasImage(base);
 }
 
 function renderMacroCanvas(base: HTMLCanvasElement): string {
-  const out = document.createElement('canvas');
-  out.width = VIEW_SIZE;
-  out.height = VIEW_SIZE;
-  const ctx = out.getContext('2d');
-  if (!ctx) return exportCanvasImage(base);
-
-  const sampleCanvas = document.createElement('canvas');
-  sampleCanvas.width = 72;
-  sampleCanvas.height = 72;
-  const sctx = sampleCanvas.getContext('2d');
-  let cx = 0.5;
-  let cy = 0.5;
-
-  if (sctx) {
-    sctx.drawImage(base, 0, 0, 72, 72);
-    const rgba = sctx.getImageData(0, 0, 72, 72).data;
-    const center = findMacroHotspotCenter(rgba, 72, 72);
-    cx = center.cx;
-    cy = center.cy;
-  }
-
-  const cropSize = VIEW_SIZE / 1.8;
-  const sx = Math.max(
-    0,
-    Math.min(VIEW_SIZE - cropSize, cx * VIEW_SIZE - cropSize / 2)
+  // Macro con Sobel por bloques 32x32, opacidad >= 85% y retículo 'Detalle 2.2×'.
+  return (
+    renderEditorialMacroView(base) ||
+    exportCanvasImage(base)
   );
-  const sy = Math.max(
-    0,
-    Math.min(VIEW_SIZE - cropSize, cy * VIEW_SIZE - cropSize / 2)
-  );
-
-  ctx.drawImage(
-    base,
-    sx,
-    sy,
-    cropSize,
-    cropSize,
-    0,
-    0,
-    VIEW_SIZE,
-    VIEW_SIZE
-  );
-
-  // Viñeta editorial sutil para resaltar foco macro 1.8x
-  const vig = ctx.createRadialGradient(
-    VIEW_SIZE / 2,
-    VIEW_SIZE / 2,
-    VIEW_SIZE * 0.28,
-    VIEW_SIZE / 2,
-    VIEW_SIZE / 2,
-    VIEW_SIZE * 0.65
-  );
-  vig.addColorStop(0, 'rgba(26, 24, 22, 0)');
-  vig.addColorStop(1, 'rgba(26, 24, 22, 0.22)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, VIEW_SIZE, VIEW_SIZE);
-
-  return exportCanvasImage(out);
 }
 
 function exportCanvasImage(canvas: HTMLCanvasElement): string {
@@ -816,25 +634,216 @@ function exportCanvasImage(canvas: HTMLCanvasElement): string {
   }
 }
 
+type ContextualSceneId =
+  | 'scene-marble'
+  | 'scene-terracotta'
+  | 'scene-obsidian'
+  | 'scene-botanic';
+
+/**
+ * Extrae el sujeto principal aplicando un chroma/luminance keying suave
+ * basado en el color promedio de las 4 esquinas para integrarlo en fondos distintos.
+ */
+function extractSubjectWithSoftKey(base: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = VIEW_SIZE;
+  out.height = VIEW_SIZE;
+  const ctx = out.getContext('2d');
+  if (!ctx) return base;
+
+  ctx.drawImage(base, 0, 0);
+  const imgData = ctx.getImageData(0, 0, VIEW_SIZE, VIEW_SIZE);
+  const data = imgData.data;
+
+  // Muestrear 4 esquinas (margen de 8px)
+  const sampleOffsets = [
+    (8 * VIEW_SIZE + 8) * 4,
+    (8 * VIEW_SIZE + (VIEW_SIZE - 9)) * 4,
+    ((VIEW_SIZE - 9) * VIEW_SIZE + 8) * 4,
+    ((VIEW_SIZE - 9) * VIEW_SIZE + (VIEW_SIZE - 9)) * 4,
+  ];
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  for (const off of sampleOffsets) {
+    bgR += data[off];
+    bgG += data[off + 1];
+    bgB += data[off + 2];
+  }
+  bgR /= 4;
+  bgG /= 4;
+  bgB /= 4;
+
+  const lowThresh = 22;
+  const highThresh = 58;
+  for (let i = 0; i < data.length; i += 4) {
+    const dr = data[i] - bgR;
+    const dg = data[i + 1] - bgG;
+    const db = data[i + 2] - bgB;
+    const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+    if (dist < lowThresh) {
+      data[i + 3] = 0;
+    } else if (dist < highThresh) {
+      const alphaFactor = (dist - lowThresh) / (highThresh - lowThresh);
+      data[i + 3] = Math.round(data[i + 3] * alphaFactor);
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
+/**
+ * Renderiza el producto sobre un escenario editorial contextual (estilo Temu/WECOM).
+ */
+function renderContextualSceneCanvas(
+  subject: HTMLCanvasElement,
+  sceneId: ContextualSceneId
+): string {
+  const out = document.createElement('canvas');
+  out.width = VIEW_SIZE;
+  out.height = VIEW_SIZE;
+  const ctx = out.getContext('2d');
+  if (!ctx) return '';
+
+  // 1. Fondo editorial según escena
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, VIEW_SIZE);
+  if (sceneId === 'scene-marble') {
+    bgGrad.addColorStop(0, '#F7F3EB');
+    bgGrad.addColorStop(0.66, '#EAE2D3');
+    bgGrad.addColorStop(1, '#D8CCB8');
+  } else if (sceneId === 'scene-terracotta') {
+    bgGrad.addColorStop(0, '#EFE0D6');
+    bgGrad.addColorStop(0.65, '#DFB9A6');
+    bgGrad.addColorStop(1, '#C84B28');
+  } else if (sceneId === 'scene-obsidian') {
+    bgGrad.addColorStop(0, '#1A1816');
+    bgGrad.addColorStop(0.65, '#25211E');
+    bgGrad.addColorStop(1, '#12100E');
+  } else {
+    // scene-botanic
+    bgGrad.addColorStop(0, '#EDF2EC');
+    bgGrad.addColorStop(0.65, '#DCE5D9');
+    bgGrad.addColorStop(1, '#C3D1BF');
+  }
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, VIEW_SIZE, VIEW_SIZE);
+
+  // 2. Iluminación ambiental / halo / rayos de ventana
+  if (sceneId === 'scene-obsidian') {
+    const halo = ctx.createRadialGradient(
+      VIEW_SIZE / 2,
+      VIEW_SIZE * 0.44,
+      20,
+      VIEW_SIZE / 2,
+      VIEW_SIZE * 0.44,
+      VIEW_SIZE * 0.46
+    );
+    halo.addColorStop(0, 'rgba(196, 154, 69, 0.28)');
+    halo.addColorStop(1, 'rgba(196, 154, 69, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, VIEW_SIZE, VIEW_SIZE);
+  } else if (sceneId === 'scene-botanic') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 252, 240, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(VIEW_SIZE * 0.55, 0);
+    ctx.lineTo(VIEW_SIZE, VIEW_SIZE * 0.78);
+    ctx.lineTo(VIEW_SIZE * 0.35, VIEW_SIZE);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 3. Superficie / Podio arquitectónico inferior
+  const horizonY = VIEW_SIZE * 0.72;
+  ctx.fillStyle =
+    sceneId === 'scene-obsidian'
+      ? 'rgba(255, 255, 255, 0.04)'
+      : sceneId === 'scene-terracotta'
+        ? 'rgba(26, 24, 22, 0.08)'
+        : 'rgba(255, 255, 255, 0.36)';
+  ctx.fillRect(0, horizonY, VIEW_SIZE, VIEW_SIZE - horizonY);
+
+  ctx.strokeStyle =
+    sceneId === 'scene-obsidian'
+      ? 'rgba(196, 154, 69, 0.35)'
+      : 'rgba(26, 24, 22, 0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.lineTo(VIEW_SIZE, horizonY);
+  ctx.stroke();
+
+  // 4. Sombra de contacto elíptica realista
+  const shadowGrad = ctx.createRadialGradient(
+    VIEW_SIZE / 2,
+    VIEW_SIZE * 0.79,
+    12,
+    VIEW_SIZE / 2,
+    VIEW_SIZE * 0.79,
+    VIEW_SIZE * 0.32
+  );
+  shadowGrad.addColorStop(0, 'rgba(26, 24, 22, 0.34)');
+  shadowGrad.addColorStop(1, 'rgba(26, 24, 22, 0)');
+  ctx.fillStyle = shadowGrad;
+  ctx.fillRect(0, VIEW_SIZE * 0.66, VIEW_SIZE, VIEW_SIZE * 0.26);
+
+  // 5. Dibujar sujeto centrado sobre el podio
+  const scale = 0.84;
+  const dw = VIEW_SIZE * scale;
+  const dh = VIEW_SIZE * scale;
+  const dx = (VIEW_SIZE - dw) / 2;
+  const dy = (VIEW_SIZE - dh) / 2 - VIEW_SIZE * 0.03;
+  ctx.drawImage(subject, dx, dy, dw, dh);
+
+  return exportCanvasImage(out);
+}
+
+function hashTitleHint(titleHint?: string): number {
+  const text = titleHint?.trim() || 'WECOM';
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) {
+    hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+/**
+ * Ficha técnica editorial con cotas 1px desde el bbox real sobre #F5F1E8.
+ */
+export function renderInfographicParamsCanvas(
+  base: HTMLCanvasElement,
+  titleHint?: string
+): string {
+  if (typeof document === 'undefined') return '';
+  return renderEditorialParamsView(base, titleHint) || exportCanvasImage(base);
+}
+
+/**
+ * Escena de uso contextual (lifestyle) acorde a categoryId con 3 pines 1px.
+ */
+export function renderLifestyleBenefitsCanvas(
+  subject: HTMLCanvasElement,
+  titleHint?: string,
+  categoryArg?: MultiViewCategoryArg
+): string {
+  if (typeof document === 'undefined') return '';
+  const categoryId = resolveMultiViewCategoryId(categoryArg, titleHint);
+  return (
+    renderEditorialLifestyleView(subject, titleHint, categoryId) ||
+    exportCanvasImage(subject)
+  );
+}
+
 export function buildFallbackMultiViews(
   imageSrc: string,
-  authenticRearSrc?: string
+  authenticRearSrc?: string,
+  categoryArg?: MultiViewCategoryArg
 ): ProductDerivedView[] {
-  const hasRealRear = Boolean(
-    authenticRearSrc && authenticRearSrc.trim() !== '' && authenticRearSrc !== imageSrc
-  );
-  return [
-    { id: 'front', label: '01 · Frontal Estudio', image: imageSrc },
-    { id: 'left-34', label: '02 · 3/4 Izquierdo', image: imageSrc },
-    { id: 'right-34', label: '03 · 3/4 Derecho', image: imageSrc },
-    {
-      id: 'rear',
-      label: '04 · Vista Posterior',
-      image: hasRealRear && authenticRearSrc ? authenticRearSrc : imageSrc,
-      sourceBadge: hasRealRear ? 'Foto Real Verificada' : 'Vista 3D · 1 Foto',
-    },
-    { id: 'macro', label: '05 · Detalle Macro', image: imageSrc },
-  ];
+  const categoryId = resolveMultiViewCategoryId(categoryArg);
+  return buildEditorialFallbackViews(imageSrc, authenticRearSrc, categoryId);
 }
 
 const multiViewCache = new Map<string, ProductDerivedView[]>();
@@ -851,20 +860,49 @@ function canUseCanvas2D(): boolean {
 }
 
 /**
- * Genera los 5 puntos de vista editoriales completos desde 1 sola foto frontal en < 150ms:
- * Frontal Estudio, 3/4 Izquierdo, 3/4 Derecho, Vista Posterior 180° (composición volumétrica
- * editorial o foto trasera real Pro si el vendedor la añade) y Detalle Macro 1.8x.
+ * Genera las 5 vistas editoriales claras (800 × 800, #F5F1E8) desde 1 sola
+ * foto frontal en menos de 250ms y 100% offline: Estudio Hero 72%, Medidas y
+ * Ficha con cotas 1px desde bbox real, En Uso Real según categoryId, Confianza
+ * 180° con sellos (Compra Protegida Escrow #045743, Envío 24–48h Colombia,
+ * Devolución Garantizada 30 días) y Macro Sobel 32×32 'Detalle 2.2×'.
  */
+export type MultiViewCategoryArg =
+  | CategoryId
+  | {
+      categoryId?: CategoryId;
+      activeVariantLabel?: string;
+      activeVariantHex?: string;
+    };
+
+function resolveMultiViewCategoryId(
+  arg?: MultiViewCategoryArg,
+  titleHint?: string
+): CategoryId {
+  const explicit =
+    typeof arg === 'string' ? arg : arg?.categoryId;
+  if (explicit) return explicit;
+  // Si el llamador no envía categoría, inferimos por palabras del título.
+  return titleHint?.trim()
+    ? suggestCategoryByTextAndColor(titleHint, 'living-objects')
+    : 'living-objects';
+}
+
 export async function generateMultiViewsFromImage(
   imageSrc: string,
   authenticRearSrc?: string,
-  titleHint?: string
+  titleHint?: string,
+  categoryArg?: MultiViewCategoryArg
 ): Promise<ProductDerivedView[]> {
   if (!imageSrc) return [];
   const hasRealRear = Boolean(
     authenticRearSrc && authenticRearSrc.trim() !== '' && authenticRearSrc !== imageSrc
   );
-  const cacheKey = `${imageSrc}::${hasRealRear ? authenticRearSrc : '1photo'}::${titleHint ?? ''}`;
+  const categoryId = resolveMultiViewCategoryId(categoryArg, titleHint);
+  const activeVariantLabel =
+    typeof categoryArg === 'object' ? categoryArg?.activeVariantLabel : undefined;
+  const activeVariantHex =
+    typeof categoryArg === 'object' ? categoryArg?.activeVariantHex : undefined;
+  const cacheKey = `${imageSrc}::${hasRealRear ? authenticRearSrc : '1photo'}::${titleHint ?? ''}::${categoryId}::${activeVariantLabel ?? ''}::${activeVariantHex ?? ''}`;
   const cached = multiViewCache.get(cacheKey);
   if (cached) return cached;
 
@@ -878,36 +916,23 @@ export async function generateMultiViewsFromImage(
     const img = await loadHtmlImage(imageSrc);
     if (!img) return fallback;
 
-    const base = createStudioBaseCanvas(img);
-    if (!base) return fallback;
+    const rearImg =
+      hasRealRear && authenticRearSrc
+        ? await loadHtmlImage(authenticRearSrc)
+        : null;
 
-    const frontData = exportCanvasImage(base) || imageSrc;
-    const leftData = renderPerspectiveCanvas(base, 'left') || imageSrc;
-    const rightData = renderPerspectiveCanvas(base, 'right') || imageSrc;
-    const macroData = renderMacroCanvas(base) || imageSrc;
+    const views = generateEditorialViewsFromImage(img, {
+      titleHint,
+      categoryId,
+      activeVariantLabel,
+      activeVariantHex,
+      fallbackImageSrc: imageSrc,
+      hasAuthenticRear: hasRealRear,
+      authenticRearSrc: hasRealRear ? authenticRearSrc : undefined,
+      authenticRearImage: rearImg,
+    });
 
-    let rearData = '';
-    if (hasRealRear && authenticRearSrc) {
-      const rearImg = await loadHtmlImage(authenticRearSrc);
-      rearData = rearImg
-        ? renderAuthenticRearStudioCanvas(rearImg) || authenticRearSrc
-        : authenticRearSrc;
-    } else {
-      rearData = renderSynthesizedRearEditorialCanvas(base, titleHint) || frontData;
-    }
-
-    const views: ProductDerivedView[] = [
-      { id: 'front', label: '01 · Frontal Estudio', image: frontData },
-      { id: 'left-34', label: '02 · 3/4 Izquierdo', image: leftData },
-      { id: 'right-34', label: '03 · 3/4 Derecho', image: rightData },
-      {
-        id: 'rear',
-        label: '04 · Vista Posterior',
-        image: rearData,
-        sourceBadge: hasRealRear ? 'Foto Real Verificada' : 'Vista 3D · 1 Foto',
-      },
-      { id: 'macro', label: '05 · Detalle Macro', image: macroData },
-    ];
+    if (views.length === 0) return fallback;
 
     multiViewCache.set(cacheKey, views);
     return views;
@@ -1021,5 +1046,112 @@ export async function generateDepthMapForImage(
     return workerResult;
   } catch {
     return computeHeuristicDepthMapFromImage(imageSrc);
+  }
+}
+
+/**
+ * Recolorea el sujeto de una imagen hacia targetHex preservando la luminancia
+ * y las sombras originales. Devuelve imageSrc si Canvas 2D no está disponible
+ * o si la imagen no puede procesarse (CORS, carga fallida, etc.).
+ */
+export async function recolorVariantImage(
+  imageSrc: string,
+  targetHex: string
+): Promise<string> {
+  if (!imageSrc) return imageSrc;
+  if (!canUseCanvas2D()) return imageSrc;
+
+  try {
+    const img = await loadHtmlImage(imageSrc);
+    if (!img) return imageSrc;
+
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    if (!width || !height) return imageSrc;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return imageSrc;
+
+    ctx.drawImage(img, 0, 0, width, height);
+    const imageData = ctx.getImageData(0, 0, width, height);
+    const data = imageData.data;
+
+    const [targetR, targetG, targetB] = parseHexToRgb(targetHex);
+    const targetLuma = Math.max(
+      1,
+      0.299 * targetR + 0.587 * targetG + 0.114 * targetB
+    );
+
+    // Estimación de fondo por esquinas para no recolorear el fondo del estudio.
+    const samplePoints: Array<[number, number]> = [
+      [2, 2],
+      [Math.max(0, width - 3), 2],
+      [2, Math.max(0, height - 3)],
+      [Math.max(0, width - 3), Math.max(0, height - 3)],
+    ];
+    let bgR = 0;
+    let bgG = 0;
+    let bgB = 0;
+    let bgSamples = 0;
+    for (const [sx, sy] of samplePoints) {
+      const idx = (sy * width + sx) * 4;
+      if (data[idx + 3] > 10) {
+        bgR += data[idx];
+        bgG += data[idx + 1];
+        bgB += data[idx + 2];
+        bgSamples += 1;
+      }
+    }
+    const hasOpaqueBg = bgSamples > 0;
+    if (hasOpaqueBg) {
+      bgR /= bgSamples;
+      bgG /= bgSamples;
+      bgB /= bgSamples;
+    }
+
+    const lowThresh = 20;
+    const highThresh = 56;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const alpha = data[i + 3];
+      if (alpha === 0) continue;
+
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+
+      let subjectMask = 1;
+      if (hasOpaqueBg) {
+        const dr = r - bgR;
+        const dg = g - bgG;
+        const db = b - bgB;
+        const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+        if (dist < lowThresh) {
+          subjectMask = 0;
+        } else if (dist < highThresh) {
+          subjectMask = (dist - lowThresh) / (highThresh - lowThresh);
+        }
+      }
+      if (subjectMask <= 0) continue;
+
+      // Recoloreado multiplicativo: conserva relación luces/sombras.
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      const scale = luma / targetLuma;
+      const recoloredR = Math.max(0, Math.min(255, Math.round(targetR * scale)));
+      const recoloredG = Math.max(0, Math.min(255, Math.round(targetG * scale)));
+      const recoloredB = Math.max(0, Math.min(255, Math.round(targetB * scale)));
+
+      data[i] = Math.round(r + (recoloredR - r) * subjectMask);
+      data[i + 1] = Math.round(g + (recoloredG - g) * subjectMask);
+      data[i + 2] = Math.round(b + (recoloredB - b) * subjectMask);
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+    return exportCanvasImage(canvas) || imageSrc;
+  } catch {
+    return imageSrc;
   }
 }

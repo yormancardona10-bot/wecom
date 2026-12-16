@@ -12,6 +12,11 @@
     scroll-behavior: smooth;
     color: #1c1917;
     background-color: #f5f1e8;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
   }
 
   h1,

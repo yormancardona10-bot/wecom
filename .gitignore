@@ -7,5 +7,10 @@ coverage/
 .DS_Store
 *.log
 *.tsbuildinfo
-.env*
+*.local
+.env
+.env.*
 !.env.example
+opencode.json
+.opencode/
+.agents/

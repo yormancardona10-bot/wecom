@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { CATEGORIES, PRODUCTS } from '../data/catalog';
 import type {
+  AiVideoModelId,
   CategoryId,
   CheckoutPaymentMethod,
   EscrowHistoryEntry,
@@ -36,6 +37,8 @@ export interface DbProductRecord {
   image: string;
   isFlashDeal: boolean;
   isTopSeller: boolean;
+  promoVideoUrl?: string;
+  promoVideoProvider?: AiVideoModelId;
   updatedAt: number;
   productData?: Product;
 }
@@ -144,6 +147,15 @@ class WecomVelozaDatabase extends Dexie {
       searchLogs: '++id, query, mode, resultsCount, timestamp',
       favorites: 'productId, priceAtSaveCop, savedAt',
     });
+
+    this.version(4).stores({
+      products:
+        'id, category, priceCop, page, isFlashDeal, promoVideoProvider, updatedAt',
+      events: '++id, type, productId, category, amountCop, timestamp',
+      orders: 'id, paymentMethod, escrowStatus, createdAt, totalCop',
+      searchLogs: '++id, query, mode, resultsCount, timestamp',
+      favorites: 'productId, priceAtSaveCop, savedAt',
+    });
   }
 }
 
@@ -174,13 +186,23 @@ export function productToDbRecord(
     image: p.image,
     isFlashDeal: p.isFlashDeal,
     isTopSeller: p.isTopSeller,
+    promoVideoUrl: p.promoVideoUrl,
+    promoVideoProvider: p.promoVideoProvider,
     updatedAt,
     productData: p,
   };
 }
 
 export function dbRecordToProduct(record: DbProductRecord): Product {
-  if (record.productData) return record.productData;
+  if (record.productData) {
+    return {
+      ...record.productData,
+      promoVideoUrl:
+        record.promoVideoUrl ?? record.productData.promoVideoUrl,
+      promoVideoProvider:
+        record.promoVideoProvider ?? record.productData.promoVideoProvider,
+    };
+  }
   const fallback = BASE_PRODUCT_MAP.get(record.id);
   if (fallback) return fallback;
 
@@ -203,6 +225,8 @@ export function dbRecordToProduct(record: DbProductRecord): Product {
     specs: ['Garantía Escrow WECOM', 'Despacho nacional asegurado'],
     isFlashDeal: record.isFlashDeal,
     isTopSeller: record.isTopSeller,
+    promoVideoUrl: record.promoVideoUrl,
+    promoVideoProvider: record.promoVideoProvider,
     variants: [
       {
         id: `${record.id}-v1`,
@@ -307,6 +331,41 @@ export async function restoreBaseCatalog24(): Promise<number> {
   await wecomDb.products.clear();
   await wecomDb.products.bulkPut(records);
   return records.length;
+}
+
+export async function saveProductPromoVideo(
+  product: Product,
+  promoVideoUrl: string,
+  promoVideoProvider: AiVideoModelId
+): Promise<Product> {
+  const updatedProduct: Product = {
+    ...product,
+    promoVideoUrl,
+    promoVideoProvider,
+  };
+  try {
+    await ensureCatalogSeeded();
+    const existing = await wecomDb.products.get(product.id);
+    const base = existing ? dbRecordToProduct(existing) : product;
+    const merged: Product = {
+      ...base,
+      ...updatedProduct,
+      promoVideoUrl,
+      promoVideoProvider,
+    };
+    await wecomDb.products.put(productToDbRecord(merged, Date.now()));
+    await wecomDb.events.add({
+      type: 'product_published',
+      productId: product.id,
+      category: product.categoryId,
+      amountCop: product.price,
+      meta: `promo-video:${promoVideoProvider}`,
+      timestamp: Date.now(),
+    });
+    return merged;
+  } catch {
+    return updatedProduct;
+  }
 }
 
 export async function upsertPublishedProduct(product: Product): Promise<void> {

@@ -27,6 +27,8 @@ export interface ProductVariant {
   colorHex: string;
   stock: number;
   priceDelta?: number;
+  customImage?: string;
+  discountPercent?: number;
 }
 
 export interface ProductHotspot {
@@ -40,18 +42,30 @@ export interface ProductHotspot {
 
 export type LightingPreset = 'studio' | 'warm' | 'night';
 
-export type ProductViewAngleId =
+export type AiVideoModelId = 'kling-3.0' | 'veo-3.1' | 'seedance-2.0';
+
+export type EditorialViewAngleId =
   | 'front'
-  | 'left-34'
-  | 'right-34'
+  | 'params'
+  | 'lifestyle'
   | 'rear'
   | 'macro';
+
+export type ProductViewAngleId =
+  | EditorialViewAngleId
+  | 'left-34'
+  | 'right-34'
+  | 'scene-marble'
+  | 'scene-terracotta'
+  | 'scene-obsidian'
+  | 'scene-botanic';
 
 export interface ProductDerivedView {
   id: ProductViewAngleId;
   label: string;
   image: string;
-  sourceBadge?: 'Vista 3D · 1 Foto' | 'Foto Real Verificada';
+  sourceBadge?: 'Vista 3D · 1 Foto' | 'Foto Real Verificada' | 'Escena IA · Fondo';
+  sceneTheme?: string;
 }
 
 export interface ProductDepthMapData {
@@ -82,6 +96,9 @@ export interface Product {
   soldCount: number;
   viewsCount: number;
   image: string;
+  dimensionsLabel?: string;
+  weightLabel?: string;
+  materialLabel?: string;
   imageAlt: string;
   description: string;
   specs: string[];
@@ -95,6 +112,8 @@ export interface Product {
   lightingPreset?: LightingPreset;
   galleryViews?: ProductDerivedView[];
   depthMap?: ProductDepthMapData;
+  promoVideoUrl?: string;
+  promoVideoProvider?: AiVideoModelId;
 }
 
 export interface CartItem {

@@ -7,10 +7,20 @@
 ---
 
 ## Índice Rápido
+0. [Estado Actual (Showroom Editorial 2D, Publicador e IA Local)](#estado-actual-showroom-editorial-2d-publicador-e-ia-local)
 1. [Visión por Fuera: Diseño Editorial, Experiencia de Usuario, Vistas y Controles](#1-visión-por-fuera-diseño-editorial-experiencia-de-usuario-vistas-y-controles)
 2. [Arquitectura por Dentro: Árbol Real, Estado, Persistencia, Workers, Bundles y Pruebas](#2-arquitectura-por-dentro-árbol-real-estado-persistencia-workers-bundles-y-pruebas)
 3. [Dossier Técnico Exacto para Fase 18A (Contratos Reales de `package.json`, `GamificationHubModal.tsx`, Escenas 3D y `src/types/store.ts`)](#3-dossier-técnico-exacto-para-fase-18a-contratos-reales-de-packagejson-gamificationhubmodaltxs-escenas-3d-y-srctypesstorets)
 4. [Historial Consolidado de Fases (0–18) y Hoja de Ruta (19–22)](#4-historial-consolidado-de-fases-018-y-hoja-de-ruta-1922)
+
+---
+
+## Estado Actual (Showroom Editorial 2D, Publicador e IA Local)
+
+- **Showroom Editorial 2D (`src/components/EditorialProductShowroom.tsx`):** Visor editorial de producto con **5 láminas editoriales** —`front`, `params`, `lifestyle`, `rear` y `macro`— montadas sobre lienzo `#F5F1E8` con carrusel táctil `snap-x`, flechas de `44×44px`, lupa móvil `2.2×`, modo comparador *Macro vs. Base*, parallax/tilt sutil y respeto por `prefers-reduced-motion`. Traduce la terminología 3D a lenguaje editorial 2D (`toEditorial`).
+- **Previo de imagen en el publicador (`src/components/SellerPublishModal.tsx`):** Panel **«Previo de imagen»** que renderiza las 5 láminas generadas (`N láminas editoriales generadas (5 / 5)`), con conmutador **Vista catálogo (reposo)** —tarjeta `2D` sobre `#F5F1E8` con pieza difuminada— frente a la vista nítida/Showroom Editorial 2D, además del botón **«Ambientar en escena real»** conectado al adapter de staging IA.
+- **Recoloreado en Canvas 2D (`src/utils/recolorProductCanvas.ts`):** `recolorProductCanvas(baseImageUrl, targetColorHex)` convierte píxeles opacos de RGB a HSL, protege zonas neutras y especulares (`s < 0.08`, `l > 0.90`, `l < 0.10`) y conserva la luminancia original; caché FIFO en memoria de `128` entradas, validación estricta de hex y fallback seguro devolviendo `baseImageUrl` si falla Canvas 2D o CORS. Se usa en `CategoryImmersionView` para variantes de color en vivo.
+- **Adapter de ambientación fotográfica IA (`src/utils/aiProductStagingAdapter.ts`):** `requestAiProductStaging()` opera con gateway opcional (`VITE_AI_STAGING_GATEWAY_URL`) y, si no está configurado o falla, resuelve en **modo local inmediato** vía Canvas 2D sin claves ni red. Escenas: `studio-relight`, `lifestyle-in-use`, `model-tryon` y `color-variant`; caché acotada de `32` entradas, timeout de carga y contrato que nunca lanza (`{ imageUrl, mode, scene }`).
 
 ---
 

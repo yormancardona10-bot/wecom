@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /wecom/
+
+Sitemap: https://yormancardona10-bot.github.io/wecom/sitemap.xml

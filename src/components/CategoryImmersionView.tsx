@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -21,6 +21,8 @@ import {
   ShoppingBag,
   Sun,
   Truck,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { m } from 'motion/react';
@@ -33,6 +35,10 @@ import type {
   ProductDerivedView,
 } from '../types/store';
 import { trackEvent } from '../utils/analytics';
+import {
+  getAiVideoModel,
+  isPlayableVideoUrl,
+} from '../utils/aiVideoProviders';
 import { formatEditorialTitle } from '../utils/catalogFormatters';
 import { haptics } from '../utils/haptics';
 import {
@@ -41,6 +47,7 @@ import {
   hasVerifiedRealRear,
   PRODUCT_TRUTH_REAR_HINT,
 } from '../utils/multiViewGenerator';
+import { recolorProductCanvas } from '../utils/recolorProductCanvas';
 import { formatRemainingCountdown, isPriceLockValid } from '../utils/negotiation';
 import { recordProductInteraction } from '../utils/recommender';
 import { InteractiveDepth25DView } from './InteractiveDepth25DView';
@@ -85,6 +92,12 @@ const ANGLE_SHORT_LABELS: Record<ProductDerivedView['id'], string> = {
   'right-34': '3/4 Der',
   rear: 'Atrás',
   macro: 'Macro',
+  'scene-marble': 'Mármol',
+  'scene-terracotta': 'Terracota',
+  'scene-obsidian': 'Nocturno',
+  'scene-botanic': 'Natural',
+  params: 'Medidas',
+  lifestyle: 'En uso',
 };
 
 const SELECTOR_PAGE_SIZE = 5;
@@ -134,6 +147,8 @@ export function CategoryImmersionView({
   const [lightingMode, setLightingMode] = useState<'day' | 'night'>('day');
   const [loupeActive, setLoupeActive] = useState(false);
   const [relief25D, setRelief25D] = useState(false);
+  const [promoVideoMuted, setPromoVideoMuted] = useState(true);
+  const promoVideoRef = useRef<HTMLVideoElement | null>(null);
   const [derivedViews, setDerivedViews] = useState<ProductDerivedView[]>(() => {
     if (!activeProduct) return [];
     const realRear = activeProduct.galleryViews?.find(
@@ -189,10 +204,18 @@ export function CategoryImmersionView({
 
     setDerivedViews(buildFallbackMultiViews(activeProduct.image, realRear));
     let cancelled = false;
+    const activeVar =
+      activeProduct.variants.find((v) => v.id === selectedVariantId) ??
+      activeProduct.variants[0];
     void generateMultiViewsFromImage(
       activeProduct.image,
       realRear,
-      activeProduct.shortLabel
+      activeProduct.shortLabel,
+      {
+        categoryId: activeProduct.categoryId,
+        activeVariantLabel: activeVar?.label,
+        activeVariantHex: activeVar?.colorHex,
+      }
     ).then((views) => {
       if (!cancelled && views.length > 0) {
         setDerivedViews(views);
@@ -201,7 +224,14 @@ export function CategoryImmersionView({
     return () => {
       cancelled = true;
     };
-  }, [activeProduct?.id, activeProduct?.image, activeProduct?.galleryViews, activeProduct?.shortLabel]);
+  }, [
+    activeProduct?.id,
+    activeProduct?.image,
+    activeProduct?.galleryViews,
+    activeProduct?.shortLabel,
+    activeProduct?.categoryId,
+    selectedVariantId,
+  ]);
 
   useEffect(() => {
     if (!activeProduct) return;
@@ -214,6 +244,7 @@ export function CategoryImmersionView({
     setAngleIndex(0);
     setLoupeActive(false);
     setRelief25D(false);
+    setPromoVideoMuted(true);
     setLightingMode(activeProduct.lightingPreset === 'night' ? 'night' : 'day');
     setIsTryOnOpen(false);
     setIsNegotiationOpen(false);
@@ -261,6 +292,57 @@ export function CategoryImmersionView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isTryOnOpen, isNegotiationOpen, onBack]);
 
+  const promoVideoUrl = activeProduct?.promoVideoUrl?.trim() ?? '';
+  const hasPlayablePromoVideo = isPlayableVideoUrl(promoVideoUrl);
+
+  useEffect(() => {
+    if (promoVideoRef.current) {
+      promoVideoRef.current.muted = promoVideoMuted;
+    }
+  }, [promoVideoMuted, promoVideoUrl]);
+
+  // Ticket 2 · Variante en vivo: si el color elegido difiere del color original
+  // (variante base) de la SKU, la vista activa se recolorea en tiempo real.
+  const activeImage =
+    derivedViews[angleIndex]?.image ?? activeProduct?.image ?? '';
+  const originalColorHex = activeProduct?.variants[0]?.colorHex ?? '';
+  const selectedColorHex = activeVariant?.colorHex ?? '';
+  const variantColorDiffers =
+    Boolean(activeImage) &&
+    Boolean(originalColorHex) &&
+    Boolean(selectedColorHex) &&
+    selectedColorHex.toLowerCase() !== originalColorHex.toLowerCase();
+
+  const [liveVariantImage, setLiveVariantImage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stale = false;
+    if (!variantColorDiffers || !activeImage || !selectedColorHex) {
+      setLiveVariantImage(null);
+      return;
+    }
+
+    setLiveVariantImage(null);
+    recolorProductCanvas(activeImage, selectedColorHex)
+      .then((recolored) => {
+        if (stale) return;
+        // Si el recoloreado devolvió la misma URL (sin Canvas 2D / CORS),
+        // se muestra la imagen original para no dejar el visor vacío.
+        setLiveVariantImage(
+          recolored && recolored !== activeImage ? recolored : null
+        );
+      })
+      .catch(() => {
+        if (!stale) setLiveVariantImage(null);
+      });
+
+    return () => {
+      stale = true;
+    };
+  }, [variantColorDiffers, activeImage, selectedColorHex]);
+
+  const displayedImage = liveVariantImage ?? activeImage;
+
   if (!activeProduct) return null;
 
   const remaining = activeVariant
@@ -272,7 +354,11 @@ export function CategoryImmersionView({
   const unitPrice = validLock ? validLock.lockedUnitPriceCop : listUnitPrice;
   const unitOriginal =
     activeProduct.originalPrice + (activeVariant?.priceDelta ?? 0);
-  const dynamicTotal = unitPrice * clampedQty;
+  // Kit Completo (3+ uds): -15% EXTRA real sobre el total, igual que el badge.
+  const dynamicTotal =
+    clampedQty >= 3
+      ? Math.round(unitPrice * clampedQty * 0.85)
+      : unitPrice * clampedQty;
 
   const variantIdx = activeProduct.variants.findIndex(
     (v) => v.id === activeVariant?.id
@@ -311,7 +397,7 @@ export function CategoryImmersionView({
       type: 'add_to_cart',
       productId: activeProduct.id,
       category: activeProduct.categoryId,
-      amountCop: unitPrice * clampedQty,
+      amountCop: dynamicTotal,
     });
     pushEditorialToast({
       title: '¡Agregado a Tu Selección!',
@@ -510,15 +596,17 @@ export function CategoryImmersionView({
                 Especificaciones
               </button>
 
+              {/* Móvil: sin truncate — se envuelve (whitespace-normal) en vez de cortarse a "Reseñas y Preg…" */}
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeInfoTab === 'reviews'}
+                aria-label="Reseñas y Preguntas"
                 onClick={() => {
                   haptics.tick();
                   setActiveInfoTab('reviews');
                 }}
-                className={`min-h-[38px] px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer truncate ${
+                className={`min-h-[38px] px-2 py-1.5 text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer whitespace-normal text-center leading-tight ${
                   activeInfoTab === 'reviews'
                     ? 'bg-[#F5F1E8] text-[#1A1816]'
                     : 'text-white/80 hover:bg-white/10 hover:text-white'
@@ -622,7 +710,7 @@ export function CategoryImmersionView({
                   />
                   <div className="absolute inset-x-0 bottom-3 flex justify-center">
                     <span className="font-mono text-[10px] uppercase tracking-wider px-3 py-1 rounded-full bg-black/55 text-white border border-white/20">
-                      Cargando visor 3D...
+                      Cargando previo de imagen...
                     </span>
                   </div>
                 </div>
@@ -651,12 +739,12 @@ export function CategoryImmersionView({
               className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[360px] lg:h-[360px] rounded-3xl overflow-hidden bg-white/10 border border-white/20 shadow-2xl transition-transform duration-300 ${sizeScaleClass}`}
             >
               <OpticalLoupe
-                src={derivedViews[angleIndex]?.image ?? activeProduct.image}
+                src={displayedImage}
                 active={stageMode === 'photos' && loupeActive}
                 nightMode={lightingMode === 'night'}
               >
                 <ResilientImage
-                  src={derivedViews[angleIndex]?.image ?? activeProduct.image}
+                  src={displayedImage}
                   alt={derivedViews[angleIndex]?.label ?? activeProduct.imageAlt}
                   fallbackTitle={activeProduct.name}
                   className={`w-full h-full object-cover transition-all duration-300 ${
@@ -710,7 +798,7 @@ export function CategoryImmersionView({
                 }`}
               >
                 <Box className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Vista 3D / 360°</span>
+                <span>Previo de imagen</span>
               </ActionButton>
             </div>
 
@@ -801,6 +889,72 @@ export function CategoryImmersionView({
               </ActionButton>
             )}
           </div>
+
+          {/* Video IA Promocional publicado desde el Estudio (bucle silencioso + botón de sonido) */}
+          {promoVideoUrl && (
+            <div className="w-full max-w-[360px] rounded-2xl overflow-hidden bg-black/35 backdrop-blur-md border border-white/20 shadow-xl">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 bg-black/30">
+                <span className="text-[10px] font-mono font-bold text-[#FDE68A] inline-flex items-center gap-1.5">
+                  <Megaphone className="w-3 h-3" aria-hidden="true" />
+                  Video IA ·{' '}
+                  {activeProduct.promoVideoProvider
+                    ? getAiVideoModel(activeProduct.promoVideoProvider).label
+                    : 'Editorial'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.tick();
+                    setPromoVideoMuted((prev) => !prev);
+                  }}
+                  aria-label={
+                    promoVideoMuted
+                      ? 'Activar sonido del video'
+                      : 'Silenciar video'
+                  }
+                  aria-pressed={!promoVideoMuted}
+                  className="min-h-[32px] min-w-[32px] px-2 rounded-lg bg-white/10 border border-white/20 text-white hover:bg-white/20 inline-flex items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer"
+                >
+                  {promoVideoMuted ? (
+                    <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>{promoVideoMuted ? 'Sonido' : 'Silenciar'}</span>
+                </button>
+              </div>
+
+              {hasPlayablePromoVideo ? (
+                <video
+                  ref={promoVideoRef}
+                  data-testid="sku-promo-video"
+                  src={promoVideoUrl}
+                  poster={activeProduct.image}
+                  autoPlay
+                  loop
+                  muted={promoVideoMuted}
+                  playsInline
+                  preload="metadata"
+                  aria-label={`Video promocional de ${activeProduct.shortLabel}`}
+                  className="w-full aspect-video object-cover bg-black"
+                />
+              ) : (
+                <div
+                  data-testid="sku-promo-animatic"
+                  className="relative w-full aspect-video overflow-hidden bg-black"
+                >
+                  <img
+                    src={promoVideoUrl}
+                    alt={`Video promocional simulado de ${activeProduct.shortLabel}`}
+                    className="w-full h-full object-cover animate-pulse"
+                  />
+                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-black/70 text-[9px] font-mono text-[#FDE68A] border border-white/15">
+                    Toma local offline
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ZONA 3: Bloque de Decisión / Compra (Desktop + Ángulos + Cantidad) */}
@@ -819,7 +973,7 @@ export function CategoryImmersionView({
                 >
                   {hasVerifiedRealRear(activeProduct)
                     ? 'Foto Real Verificada'
-                    : 'Vista 3D · 1 Foto'}
+                    : 'Previo de imagen · 1 Foto'}
                 </span>
                 <p className="text-[11px] font-medium text-white/75 lg:text-right">
                   Puntos de vista ({derivedViews.length})
@@ -895,6 +1049,50 @@ export function CategoryImmersionView({
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               </ActionButton>
             </div>
+          </div>
+
+          {/* Selectores de Kit / Paquete estilo Temu editorial (visibles también en móvil) */}
+          <div className="grid grid-cols-3 gap-2 w-full lg:w-80 mb-2">
+            {[
+              { qty: 1, title: '1 Unidad', badge: null, badgeBg: '' },
+              {
+                qty: 2,
+                title: 'Dúo Ahorro (2 uds)',
+                badge: 'MÁS ELEGIDO',
+                badgeBg: 'bg-[#C84B28] text-white',
+              },
+              {
+                qty: 3,
+                title: 'Kit Completo (3 uds)',
+                badge: '-15% EXTRA',
+                badgeBg: 'bg-[#045743] text-white',
+              },
+            ].map((kit) => {
+              const active = clampedQty === kit.qty;
+              const disabled = kit.qty > remaining;
+              return (
+                <button
+                  key={kit.qty}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setQuantity(kit.qty)}
+                  className={`relative min-w-0 text-left px-2.5 py-2 rounded-lg border transition-colors ${
+                    active
+                      ? 'border-[#C49A45] bg-white/15 text-white'
+                      : 'border-white/15 bg-white/5 text-white/80 hover:border-white/35'
+                  } ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+                >
+                  {kit.badge && (
+                    <span
+                      className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded mb-1 ${kit.badgeBg}`}
+                    >
+                      {kit.badge}
+                    </span>
+                  )}
+                  <p className="text-[11px] font-semibold leading-tight">{kit.title}</p>
+                </button>
+              );
+            })}
           </div>
 
           {/* Precio Total + Exactamente 2 botones juntos en Desktop (Primary + Secondary suave) */}

@@ -54,6 +54,10 @@ import {
 import { soundFx } from '../utils/soundFx';
 import { reconstructGlbFromSingleImage } from '../utils/ai3dAdapter';
 import {
+  requestAiProductStaging,
+  type AiProductStagingMode,
+} from '../utils/aiProductStagingAdapter';
+import {
   autoCatalogFromPhoto,
   type PromoBadgeOption,
 } from '../utils/autoCataloger';
@@ -61,7 +65,7 @@ import { CameraCaptureOverlay } from './CameraCaptureOverlay';
 import { InteractiveDepth25DView } from './InteractiveDepth25DView';
 import { ActionButton } from './ui/ActionButton';
 
-const LazySellerPublish3DStage = lazy(() => import('./three/SellerPublish3DStage'));
+import { EditorialProductShowroom } from './EditorialProductShowroom';
 
 interface SellerPublishModalProps {
   isOpen: boolean;
@@ -84,6 +88,12 @@ const ANGLE_SHORT_LABELS: Record<ProductDerivedView['id'], string> = {
   'right-34': '3/4 Der',
   rear: 'Atrás',
   macro: 'Macro',
+  'scene-marble': 'Mármol',
+  'scene-terracotta': 'Terracota',
+  'scene-obsidian': 'Nocturno',
+  'scene-botanic': 'Natural',
+  params: 'Medidas',
+  lifestyle: 'En uso',
 };
 
 export function SellerPublishModal({
@@ -102,6 +112,10 @@ export function SellerPublishModal({
   const [customGlbName, setCustomGlbName] = useState<string | null>(null);
   const [ai3dBusy, setAi3dBusy] = useState(false);
   const [ai3dNotice, setAi3dNotice] = useState<string | null>(null);
+  const [stagingBusy, setStagingBusy] = useState(false);
+  const [stagingMode, setStagingMode] = useState<AiProductStagingMode | null>(
+    null
+  );
   const [cameraTarget, setCameraTarget] = useState<'front' | 'rear' | null>(null);
   const [generatedViews, setGeneratedViews] = useState<ProductDerivedView[]>([]);
   const [selectedViewIdx, setSelectedViewIdx] = useState(0);
@@ -254,6 +268,7 @@ export function SellerPublishModal({
         setGeneratedViews(views);
         setDepthMap(dMap);
         setSelectedViewIdx(0);
+        setStagingMode(null);
         setProcessedPulse((n) => n + 1);
       }
       soundFx.playDrop();
@@ -290,6 +305,7 @@ export function SellerPublishModal({
         name.trim() || undefined
       );
       setGeneratedViews(views);
+      setStagingMode(null);
       const rearIdx = views.findIndex((v) => v.id === 'rear');
       if (rearIdx >= 0) {
         setRelief25D(false);
@@ -329,6 +345,48 @@ export function SellerPublishModal({
       setErrorMsg('No se pudo generar el modelo .glb desde la fotografía.');
     } finally {
       setAi3dBusy(false);
+    }
+  };
+
+  /**
+   * Ambienta la lámina `lifestyle` (En Uso) en una escena real con el adapter
+   * de staging IA: gateway opcional `VITE_AI_STAGING_GATEWAY_URL` o modo local
+   * inmediato sin API keys en el cliente.
+   */
+  const handleAmbientInRealScene = async () => {
+    if (stagingBusy || processing) return;
+    setStagingBusy(true);
+    setErrorMsg(null);
+
+    const lifestyleIdx = generatedViews.findIndex((v) => v.id === 'lifestyle');
+    const sourceImage =
+      (lifestyleIdx >= 0 ? generatedViews[lifestyleIdx].image : '') ||
+      photos[0]?.dataUrl ||
+      basePhotoSrc;
+
+    try {
+      const res = await requestAiProductStaging({
+        imageUrl: sourceImage,
+        scene: 'lifestyle-in-use',
+        categoryId,
+        productName: name.trim() || selectedCategory.name,
+      });
+
+      setGeneratedViews((prev) =>
+        prev.map((view) =>
+          view.id === 'lifestyle' ? { ...view, image: res.imageUrl } : view
+        )
+      );
+      setStagingMode(res.mode);
+      setProcessedPulse((n) => n + 1);
+      soundFx.playDrop();
+      haptics.success();
+    } catch {
+      setErrorMsg(
+        'No se pudo ambientar la lámina En Uso en escena real. Intenta de nuevo.'
+      );
+    } finally {
+      setStagingBusy(false);
     }
   };
 
@@ -417,6 +475,8 @@ export function SellerPublishModal({
     setCustomGlbUrl(null);
     setCustomGlbName(null);
     setAi3dNotice(null);
+    setStagingBusy(false);
+    setStagingMode(null);
     setCameraTarget(null);
     setGeneratedViews([]);
     setSelectedViewIdx(0);
@@ -631,7 +691,7 @@ export function SellerPublishModal({
           onSubmit={(e) => void handlePublish(e)}
           className="flex-1 flex flex-col overflow-hidden"
         >
-          <div className="flex-1 overflow-y-auto p-5 sm:p-7">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden p-5 sm:p-7">
             {errorMsg && (
               <div
                 role="alert"
@@ -718,12 +778,13 @@ export function SellerPublishModal({
                               onClick={() => {
                                 setRearPhoto(null);
                                 setRearQuality(null);
-                                void generateMultiViewsFromImage(basePhotoSrc).then(
-                                  (views) => {
-                                    setGeneratedViews(views);
-                                    setSelectedViewIdx(0);
-                                  }
-                                );
+                                  void generateMultiViewsFromImage(basePhotoSrc).then(
+                                    (views) => {
+                                      setGeneratedViews(views);
+                                      setSelectedViewIdx(0);
+                                      setStagingMode(null);
+                                    }
+                                  );
                               }}
                               className="p-1 hover:text-[#9E1B32] cursor-pointer"
                             >
@@ -733,7 +794,7 @@ export function SellerPublishModal({
                         ) : (
                           <label className="min-h-[38px] px-2.5 rounded-xl bg-white border border-[#1A1816]/15 hover:bg-[#ECE6DA] text-xs font-semibold text-[#1A1816] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
                             <Upload className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
-                            <span className="truncate">Foto trasera</span>
+                            <span>Foto trasera opcional</span>
                             <input
                               type="file"
                               accept="image/*"
@@ -745,7 +806,7 @@ export function SellerPublishModal({
 
                         {customGlbUrl ? (
                           <div className="min-h-[38px] px-2.5 rounded-xl bg-[#045743]/10 border border-[#045743]/25 text-xs font-semibold text-[#045743] flex items-center justify-between gap-1.5">
-                            <span className="truncate">{customGlbName ?? 'Modelo .glb'}</span>
+                            <span>{customGlbName ?? 'Modelo .glb'}</span>
                             <button
                               type="button"
                               aria-label="Quitar modelo .glb"
@@ -761,7 +822,7 @@ export function SellerPublishModal({
                         ) : (
                           <label className="min-h-[38px] px-2.5 rounded-xl bg-white border border-[#1A1816]/15 hover:bg-[#ECE6DA] text-xs font-semibold text-[#1A1816] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
                             <Box className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
-                            <span className="truncate">Modelo .glb</span>
+                            <span>Modelo .glb</span>
                             <input
                               type="file"
                               accept=".glb,model/gltf-binary"
@@ -779,7 +840,7 @@ export function SellerPublishModal({
                           className="min-h-[38px] px-2.5 rounded-xl bg-white border border-[#C49A45]/40 hover:bg-[#ECE6DA] text-xs font-semibold text-[#1A1816] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                         >
                           <Wand2 className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
-                          <span className="truncate">
+                          <span>
                             {ai3dBusy ? 'Creando...' : '3D .glb IA'}
                           </span>
                         </button>
@@ -828,7 +889,7 @@ export function SellerPublishModal({
                         <div className="flex items-center gap-2">
                           <p className="text-xs font-bold text-[#1A1816]">
                             {generatedViews.length > 0
-                              ? `${generatedViews.length} puntos de vista desbloqueados`
+                              ? `${generatedViews.length} láminas editoriales generadas (5 / 5)`
                               : '5 vistas 360° desde 1 foto'}
                           </p>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#1A1816]/8 text-[#1A1816] border border-[#1A1816]/15">
@@ -867,7 +928,7 @@ export function SellerPublishModal({
 
                     {generatedViews.length > 0 ? (
                       <div className="grid grid-cols-5 gap-1.5">
-                        {(['front', 'left-34', 'right-34', 'rear', 'macro'] as const).map(
+                        {(['front', 'params', 'lifestyle', 'rear', 'macro'] as const).map(
                           (slotId) => {
                             const matchedIdx = generatedViews.findIndex(
                               (v) => v.id === slotId
@@ -907,12 +968,26 @@ export function SellerPublishModal({
                                     : 'border-[#1A1816]/12 hover:border-[#1A1816]/35'
                                 }`}
                               >
-                                <div className="aspect-square w-full overflow-hidden bg-white">
+                                <div className="relative aspect-square w-full overflow-hidden bg-white">
                                   <img
                                     src={matchedView.image}
                                     alt={matchedView.label}
                                     className="w-full h-full object-cover"
                                   />
+                                  {slotId === 'lifestyle' && stagingMode && (
+                                    <span
+                                      aria-label={`Lámina En Uso generada en ${
+                                        stagingMode === 'gateway'
+                                          ? 'Gateway IA'
+                                          : 'Modo local'
+                                      }`}
+                                      className="absolute top-1 left-1 max-w-[calc(100%-0.5rem)] truncate px-1 py-px rounded text-[9px] leading-tight font-mono font-semibold bg-[#1A1816]/85 text-[#F5F1E8] border border-white/15"
+                                    >
+                                      {stagingMode === 'gateway'
+                                        ? 'Gateway IA'
+                                        : 'Modo local'}
+                                    </span>
+                                  )}
                                 </div>
                                 <span className="block px-1 py-1 text-[10px] font-semibold text-[#1A1816] truncate text-center">
                                   {ANGLE_SHORT_LABELS[matchedView.id]}
@@ -950,7 +1025,7 @@ export function SellerPublishModal({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E]">
                       <Box className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
-                      <span>Estudio 3D · Previsualización</span>
+                      <span>Previo de imagen</span>
                     </span>
                     <button
                       type="button"
@@ -970,6 +1045,35 @@ export function SellerPublishModal({
                           : 'Vista catálogo (reposo)'}
                       </span>
                     </button>
+                  </div>
+
+                  {/* Ambientación IA opcional de la lámina En Uso en escena real */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <ActionButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={stagingBusy}
+                      disabled={stagingBusy || processing}
+                      title="Genera la lámina En Uso en una escena real: gateway IA opcional o modo local sin claves"
+                      onClick={() => void handleAmbientInRealScene()}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+                      <span>Ambientar en escena real</span>
+                    </ActionButton>
+
+                    {stagingMode && (
+                      <span
+                        aria-live="polite"
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${
+                          stagingMode === 'gateway'
+                            ? 'bg-[#045743]/10 border-[#045743]/30 text-[#045743]'
+                            : 'bg-[#1A1816]/8 border-[#1A1816]/20 text-[#57534E]'
+                        }`}
+                      >
+                        {stagingMode === 'gateway' ? 'Gateway IA' : 'Modo local'}
+                      </span>
+                    )}
                   </div>
 
                   {(() => {
@@ -1071,26 +1175,57 @@ export function SellerPublishModal({
                       return card2dPreview;
                     }
 
+                    if (photos.length === 0 && generatedViews.length === 0) {
+                      return (
+                        <div className="min-h-[280px] sm:min-h-[340px] rounded-2xl border border-[#1A1816]/12 bg-[#F5F1E8] p-4 sm:p-5 flex flex-col justify-between gap-4">
+                          <div className="flex items-center justify-between border-b border-[#1A1816]/12 pb-2.5">
+                            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#57534E]">
+                              Previo de imagen · Esperando foto
+                            </span>
+                            <span className="font-mono text-[10px] text-[#045743] font-semibold">
+                              5 láminas automáticas
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-5 gap-2 flex-1 items-center">
+                            {[
+                              '01 · Estudio',
+                              '02 · Cotas',
+                              '03 · En Uso',
+                              '04 · Confianza',
+                              '05 · Macro',
+                            ].map((title) => (
+                              <div
+                                key={title}
+                                className="h-28 sm:h-36 rounded-lg border border-dashed border-[#1A1816]/25 bg-white/70 flex flex-col items-center justify-center p-1.5 text-center"
+                              >
+                                <span className="font-mono text-[9px] font-semibold text-[#1A1816]/80 leading-tight">
+                                  {title}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          <p className="text-[11px] text-[#57534E] text-center">
+                            Sube 1 fotografía frontal para generar tus 5 láminas editoriales sobre #F5F1E8.
+                          </p>
+                        </div>
+                      );
+                    }
+
                     return (
-                      <Suspense fallback={card2dPreview}>
-                        <LazySellerPublish3DStage
-                          frontImageSrc={basePhotoSrc}
-                          rearImageSrc={rearPreviewImage}
-                          hasAuthenticRear={hasAuthenticRear}
-                          customGlbUrl={customGlbUrl}
-                          activeViewId={activeViewId}
-                          depthMap={depthMap}
-                          finishKind={selectedFinish}
-                          dominantColor={dominantColor}
-                          categoryColor={selectedCategory.bgColor}
-                          productName={name.trim() || 'WECOM Studio'}
-                          catalogRestMode={previewCatalogRest}
-                          justProcessedPulse={processedPulse}
-                          heightClassName="h-[310px]"
-                          fallback2d={card2dPreview}
-                          overlay={stageOverlay}
-                        />
-                      </Suspense>
+                      <EditorialProductShowroom
+                        views={generatedViews}
+                        activeViewId={activeViewId}
+                        onSelectView={(id) => {
+                          const idx = generatedViews.findIndex((v) => v.id === id);
+                          if (idx >= 0) setSelectedViewIdx(idx);
+                        }}
+                        productName={name.trim() || 'WECOM Studio'}
+                        activeImageUrl={
+                          generatedViews.find((v) => v.id === activeViewId)?.image ||
+                          basePhotoSrc
+                        }
+                        compact
+                      />
                     );
                   })()}
                 </div>

@@ -282,7 +282,7 @@ export function EditorialColumnsGrid({
         })}
 
         {/* Paginador minimalista 01 / 02 con área táctil 44x44px y gap-2 */}
-        <div className="fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2 bg-[#F5F1E8]/92 backdrop-blur-sm border border-[#1C1917]/12 rounded-full p-1.5 shadow-md">
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex flex-row items-center gap-1.5 sm:bottom-auto sm:left-auto sm:right-5 sm:top-1/2 sm:-translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:gap-2 bg-[#F5F1E8]/92 backdrop-blur-sm border border-[#1C1917]/12 rounded-full p-1.5 shadow-md">
           <ActionButton
             variant={page === 1 ? 'primary' : 'ghost'}
             size="icon"
@@ -297,13 +297,12 @@ export function EditorialColumnsGrid({
             variant="ghost"
             size="icon"
             onClick={() => onPageChange(page === 1 ? 2 : 1)}
-            className="font-mono text-[11px] font-semibold text-[#1A1816] flex-col gap-0 hover:no-underline rounded-full"
+            className="w-auto min-w-[44px] px-2 font-mono text-[11px] font-semibold text-[#1A1816] whitespace-nowrap hover:no-underline rounded-full"
             title="Alternar página 01 / 02"
             aria-label="Alternar página 01 o 02"
           >
-            <span>{page === 1 ? '01' : '02'}</span>
-            <span className="text-[#57534E] text-[9px] leading-none mt-0.5">
-              /02
+            <span className="whitespace-nowrap tabular-nums">
+              {page === 1 ? '01 / 02' : '02 / 02'}
             </span>
           </ActionButton>
 

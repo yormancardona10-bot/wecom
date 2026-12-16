@@ -121,6 +121,8 @@ export function CheckoutFlowModal({
     [cart]
   );
 
+  const totalUnits = cart.reduce((sum, line) => sum + line.quantity, 0);
+
   const finalTotal = Math.max(
     0,
     subtotal - discountAmount - tier2DiscountAmount + shippingEstimate.shippingCost
@@ -331,7 +333,7 @@ export function CheckoutFlowModal({
               id="checkout-step-1-form"
               onSubmit={handleContinueToPayment}
               noValidate
-              className="space-y-5"
+              className="space-y-5 bg-[#F5F1E8]"
             >
               <div className="flex items-center justify-between gap-2">
                 <ActionButton
@@ -346,7 +348,7 @@ export function CheckoutFlowModal({
                   <span>Volver a Tu Selección</span>
                 </ActionButton>
                 <span className="font-mono text-[11px] text-[#57534E] tabular-nums">
-                  {cart.reduce((sum, item) => sum + item.quantity, 0)} producto(s)
+                  {totalUnits === 1 ? '1 producto' : `${totalUnits} productos`}
                 </span>
               </div>
 
@@ -518,7 +520,7 @@ export function CheckoutFlowModal({
               </div>
             </form>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-5 bg-[#F5F1E8]">
               {/* Resumen compacto del destino */}
               <div className="p-3.5 rounded-xl bg-white border border-[#1C1917]/12 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
@@ -595,7 +597,8 @@ export function CheckoutFlowModal({
               <div className="p-4 rounded-xl bg-white border border-[#1C1917]/12 space-y-2.5 text-xs tabular-nums">
                 <div className="flex justify-between text-[#57534E]">
                   <span>
-                    Subtotal ({cart.reduce((s, l) => s + l.quantity, 0)} unidades)
+                    Subtotal (
+                    {totalUnits === 1 ? '1 unidad' : `${totalUnits} unidades`})
                   </span>
                   <span>{formatCOP(subtotal)}</span>
                 </div>
@@ -604,9 +607,9 @@ export function CheckoutFlowModal({
                   <div className="flex justify-between text-[#045743] font-semibold">
                     <span className="inline-flex items-center gap-1">
                       <Lock className="w-3 h-3" aria-hidden="true" />
-                      <span>Precio protegido aplicado</span>
+                      <span>Precio protegido activo</span>
                     </span>
-                    <span>Activa</span>
+                    <span>Activo</span>
                   </div>
                 )}
 
@@ -692,9 +695,11 @@ export function CheckoutFlowModal({
                   variant="primary"
                   size="md"
                   onClick={handleConfirmOrder}
-                  className="flex-1 sm:flex-none bg-[#C84B28] border-[#C84B28] hover:bg-[#B13D1D] hover:border-[#B13D1D]"
+                  className="flex-1 sm:flex-none min-w-0 whitespace-normal text-center leading-tight bg-[#C84B28] border-[#C84B28] hover:bg-[#B13D1D] hover:border-[#B13D1D]"
                 >
-                  <span>Confirmar y Proteger Pago ·</span>
+                  <span className="whitespace-normal text-center leading-tight">
+                    Confirmar y Proteger Pago ·
+                  </span>
                   <AnimatedCOP value={finalTotal} />
                   <span>COP</span>
                 </ActionButton>

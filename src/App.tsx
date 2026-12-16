@@ -323,6 +323,12 @@ export default function App() {
               cartCount={store.totalItems}
               favoritesCount={activeWishlistIds.length}
               points={gamify.points}
+              pendingRewardsCount={
+                (!gamify.hasSpunWheelToday ? 1 : 0) +
+                (!gamify.hasScratchedToday ? 1 : 0) +
+                (!gamify.hasPlayedFlashToday ? 1 : 0) +
+                (!gamify.hasCheckedInToday ? 1 : 0)
+              }
               activeView={
                 view.kind === 'dashboard'
                   ? 'dashboard'
@@ -364,6 +370,12 @@ export default function App() {
               selectedStoreId={selectedStoreId}
               isCategoryContext={view.kind === 'immersion' || isFilteredMode}
               points={gamify.points}
+              pendingRewardsCount={
+                (!gamify.hasSpunWheelToday ? 1 : 0) +
+                (!gamify.hasScratchedToday ? 1 : 0) +
+                (!gamify.hasPlayedFlashToday ? 1 : 0) +
+                (!gamify.hasCheckedInToday ? 1 : 0)
+              }
               cartCount={store.totalItems}
               subtotal={store.subtotal}
               onGoHome={resetToEditorialHome}

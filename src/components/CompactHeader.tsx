@@ -25,6 +25,7 @@ interface CompactHeaderProps {
   selectedStoreId?: OfficialStoreId | null;
   isCategoryContext?: boolean;
   points: number;
+  pendingRewardsCount?: number;
   cartCount: number;
   subtotal: number;
   onGoHome: () => void;
@@ -56,6 +57,7 @@ export function CompactHeader({
   selectedStoreId = null,
   isCategoryContext = false,
   points,
+  pendingRewardsCount = 0,
   cartCount,
   subtotal,
   onGoHome,
@@ -100,9 +102,9 @@ export function CompactHeader({
   return (
     <header className="sticky top-0 z-30 w-full">
       {/* NIVEL 1: Barra Principal Sticky (56px, <= 98px total con Nivel 2) */}
-      <div className="relative z-20 h-[56px] bg-[#F5F1E8]/95 backdrop-blur-md border-b border-[#E2DBD0] px-2.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+      <div className="relative z-20 h-[56px] w-full min-w-0 bg-[#F5F1E8]/95 backdrop-blur-md border-b border-[#E2DBD0] px-2 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-3">
         {/* Izquierda: Menú móvil + Wordmark editorial */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <ActionButton
             variant="ghost"
             size="icon"
@@ -131,9 +133,9 @@ export function CompactHeader({
         <button
           type="button"
           onClick={onOpenSearchPalette}
-          className="flex-1 max-w-md min-h-[44px] sm:min-h-[38px] px-3.5 rounded-md bg-[#ECE6DA] hover:bg-[#E4DDD0] border border-[#1A1816]/12 flex items-center justify-between gap-2 text-left transition-colors duration-150 cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816]"
+          className="flex-1 max-w-md min-w-[40px] min-h-[40px] sm:min-h-[38px] px-2 sm:px-3.5 rounded-md bg-[#ECE6DA] hover:bg-[#E4DDD0] border border-[#1A1816]/12 flex items-center justify-between gap-2 text-left transition-colors duration-150 cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816]"
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <Search
               className="w-3.5 h-3.5 text-[#57534E] shrink-0"
               aria-hidden="true"
@@ -150,41 +152,56 @@ export function CompactHeader({
         </button>
 
         {/* Derecha limpia: Píldora Urgencia/Puntos + Perfil + Carrito (único primary) */}
-        <div className="flex items-center gap-2 shrink-0">
-          <ActionButton
-            variant="pill-filter"
-            size="sm"
-            onClick={onOpenRewardsHub}
-            title="Abrir Hub de Recompensas, Racha y Raspa y Gana"
-            className="bg-[#FDECE8] hover:bg-[#FADAD2] text-[#E84A27] px-2.5 sm:px-3"
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <m.div
+            key={points}
+            initial={false}
+            animate={points > 0 ? { scale: [1, 1.08, 1] } : undefined}
+            transition={{ duration: 0.35 }}
+            className="shrink-0"
           >
-            <Flame className="w-3.5 h-3.5 shrink-0 fill-[#E84A27]" aria-hidden="true" />
-            <span className="font-mono tabular-nums">
-              <span className="hidden sm:inline">{hours}:</span>
-              {mins}:{secs}
-            </span>
-            <span className="hidden sm:inline text-[#E84A27]/40">·</span>
-            <span className="hidden sm:inline tabular-nums">
-              <AnimatedCount value={points} suffix=" pts" />
-            </span>
-          </ActionButton>
+            <ActionButton
+              variant="pill-filter"
+              size="sm"
+              onClick={onOpenRewardsHub}
+              title="Abrir Hub de Recompensas, Racha y Raspa y Gana"
+              className="relative overflow-hidden bg-[#FDECE8] hover:bg-[#FADAD2] text-[#E84A27] border border-[#C49A45]/60 px-2 sm:px-3"
+            >
+              <Flame className="w-3.5 h-3.5 shrink-0 fill-[#E84A27]" aria-hidden="true" />
+              <span className="font-mono tabular-nums">
+                <span className="hidden sm:inline">{hours}:</span>
+                {mins}:{secs}
+              </span>
+              <span className="hidden sm:inline text-[#E84A27]/40">·</span>
+              <span className="hidden sm:inline tabular-nums">
+                <AnimatedCount value={points} suffix=" pts" />
+              </span>
+              {pendingRewardsCount > 0 && (
+                <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#C49A45] text-[#1A1816] font-mono text-[9px] font-bold leading-none tabular-nums">
+                  {pendingRewardsCount} hoy
+                </span>
+              )}
+            </ActionButton>
+          </m.div>
 
-          <ActionButton
-            variant="ghost"
-            size="icon"
-            onClick={onOpenProfile}
-            aria-label="Perfil y Dashboard WECOM"
-            className="hover:no-underline"
-          >
-            <User className="w-4 h-4 stroke-[1.75]" aria-hidden="true" />
-          </ActionButton>
+          <div className="hidden sm:block shrink-0">
+            <ActionButton
+              variant="ghost"
+              size="icon"
+              onClick={onOpenProfile}
+              aria-label="Perfil y Dashboard WECOM"
+              className="hover:no-underline"
+            >
+              <User className="w-4 h-4 stroke-[1.75]" aria-hidden="true" />
+            </ActionButton>
+          </div>
 
           <ActionButton
             variant="primary"
             size="sm"
             onClick={onOpenCart}
             aria-label={`Abrir bolsa (${cartCount} artículos)`}
-            className="px-3 sm:px-3.5"
+            className="px-2.5 sm:px-3.5 min-w-[40px]"
           >
             <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <AnimatedCount value={cartCount} />
@@ -208,10 +225,10 @@ export function CompactHeader({
             : 'translate-y-0 opacity-100'
         }`}
       >
-        <div className="flex items-center justify-between gap-3 sm:gap-5 w-full">
+        <div className="flex items-center justify-between gap-2 sm:gap-5 w-full min-w-0">
           <nav
             aria-label="Filtros rápidos de catálogo"
-            className={`flex-1 min-w-0 flex items-center gap-2 sm:gap-3 lg:gap-4 overflow-x-auto no-scrollbar snap-x py-0.5 ${
+            className={`flex-1 min-w-0 flex flex-nowrap items-center gap-2 sm:gap-3 lg:gap-4 overflow-x-auto overscroll-x-contain no-scrollbar snap-x snap-proximity py-0.5 ${
               isCategoryContext
                 ? 'justify-start'
                 : 'lg:justify-between lg:max-w-5xl'
@@ -240,7 +257,7 @@ export function CompactHeader({
             })}
           </nav>
 
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
             <span
               aria-hidden="true"
               className="hidden sm:block h-5 w-px bg-[#1A1816]/12 shrink-0"
@@ -250,7 +267,7 @@ export function CompactHeader({
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.97 }}
               onClick={onOpenOfficialStores}
-              className={`min-h-[44px] sm:min-h-[38px] px-4 sm:px-5 rounded-lg text-[13px] font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+              className={`min-h-[44px] sm:min-h-[38px] px-3 sm:px-5 rounded-lg text-[13px] font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
                 activeStore
                   ? 'bg-[#045743] text-[#F5F1E8] border-[#045743] shadow-xs'
                   : 'bg-white/60 text-[#1A1816] border-[#1A1816]/12 hover:bg-[#ECE6DA] hover:border-[#045743]/35 hover:text-[#045743]'

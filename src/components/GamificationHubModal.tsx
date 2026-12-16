@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import confetti from 'canvas-confetti';
+import { m, useReducedMotion } from 'motion/react';
 import {
   Check,
   Copy,
@@ -18,15 +20,24 @@ import { useDialogA11y } from '../hooks/useDialogA11y';
 import { haptics } from '../utils/haptics';
 import {
   isSfxEnabled,
+  soundFx,
   subscribeSfx,
   toggleSfxEnabled,
 } from '../utils/soundFx';
-import { CouponCatchGame } from './CouponCatchGame';
 import { DailyStreakWidget } from './DailyStreakWidget';
-import { ScratchCardModal } from './ScratchCardModal';
-import { SpinWheel3D } from './SpinWheel3D';
 import { ActionButton } from './ui/ActionButton';
 import { AnimatedCount } from './ui/AnimatedNumber';
+import { KineticRewardButton } from './ui/KineticRewardButton';
+
+const SpinWheel3D = lazy(() =>
+  import('./games3d/SpinWheel3D').then((m) => ({ default: m.SpinWheel3D }))
+);
+const CouponCatch3D = lazy(() =>
+  import('./games3d/CouponCatch3D').then((m) => ({ default: m.CouponCatch3D }))
+);
+const ScratchCard3D = lazy(() =>
+  import('./games3d/ScratchCard3D').then((m) => ({ default: m.ScratchCard3D }))
+);
 
 export type HubTab = 'wheel' | 'flash' | 'scratch' | 'streak' | 'prizes';
 
@@ -115,7 +126,7 @@ function resolveBuyerRank(points: number): {
 } {
   if (points >= 500) {
     return {
-      title: 'Coleccionista Veloza',
+      title: 'Coleccionista WECOM',
       nextTitle: null,
       progressPct: 100,
       pointsToNext: 0,
@@ -124,7 +135,7 @@ function resolveBuyerRank(points: number): {
   if (points >= 200) {
     return {
       title: 'Curador Editorial',
-      nextTitle: 'Coleccionista Veloza',
+      nextTitle: 'Coleccionista WECOM',
       progressPct: Math.min(
         100,
         Math.round(((points - 200) / 300) * 100)
@@ -164,7 +175,9 @@ export function GamificationHubModal({
   const [tab, setTab] = useState<HubTab>('wheel');
   const [showRules, setShowRules] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [stampedCoupon, setStampedCoupon] = useState<string | null>(null);
   const [sfxActive, setSfxActive] = useState(isSfxEnabled);
+  const prefersReducedMotion = useReducedMotion();
 
   useDialogA11y(isOpen, onClose);
 
@@ -202,20 +215,17 @@ export function GamificationHubModal({
       onClick={onClose}
     >
       <div
+        data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-[#F5F1E8] border border-[#1C1917]/15 rounded-3xl text-[#1A1816] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden"
+        className="w-full max-w-2xl bg-[#F5F1E8] border border-[#1C1917]/15 rounded-3xl p-4 sm:p-6 space-y-4 text-[#1A1816] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden overflow-y-auto"
       >
-        <div
-          data-lenis-prevent
-          className="overflow-y-auto p-4 sm:p-6 space-y-4"
-        >
         {/* Cabecera Editorial de Progreso */}
-        <div className="space-y-3 border-b border-[#1C1917]/12 pb-4">
+        <div className="space-y-3 border-b border-[#1C1917]/12 pb-4 shrink-0">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#C84B28]">
-                  Club Veloza · {rank.title}
+                  Club WECOM · {rank.title}
                 </span>
                 <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white border border-[#1C1917]/12 text-[#2F5E4E] font-semibold">
                   {availableTodayCount}{' '}
@@ -270,7 +280,7 @@ export function GamificationHubModal({
           {/* Barra 1px de Nivel */}
           <div className="space-y-1">
             <div className="flex items-center justify-between font-mono text-[10px] text-[#57534E]">
-              <span>Explorador · Curador · Coleccionista Veloza</span>
+              <span>Explorador · Curador · Coleccionista WECOM</span>
               <span>
                 {rank.nextTitle
                   ? `Faltan ${rank.pointsToNext} pts para ${rank.nextTitle}`
@@ -293,14 +303,34 @@ export function GamificationHubModal({
           </div>
         </div>
 
-        {/* Navegación por Pestañas Editoriales 1px */}
+        {/* Navegación por Pestañas Cinéticas 1px */}
         <div
           role="tablist"
           aria-label="Juegos y premios disponibles"
-          className="grid grid-cols-2 sm:grid-cols-5 border border-[#1C1917]/15 rounded-xl overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-[#1C1917]/15 bg-white"
+          className="flex shrink-0 overflow-x-auto no-scrollbar border border-[#1C1917]/15 rounded-xl divide-x divide-[#1C1917]/15 bg-white"
         >
           {HUB_TABS.map(({ id, label, Icon }) => {
             const isSelected = tab === id;
+            const statusLabel =
+              id === 'wheel'
+                ? hasSpunWheelToday
+                  ? '✓ Hoy'
+                  : 'Listo'
+                : id === 'flash'
+                  ? hasPlayedFlashToday
+                    ? '✓ Hoy'
+                    : 'Listo'
+                  : id === 'scratch'
+                    ? hasScratchedToday
+                      ? '✓ Hoy'
+                      : 'Listo'
+                    : id === 'streak'
+                      ? hasCheckedInToday
+                        ? '✓ Hoy'
+                        : 'Listo'
+                      : `${unlockedCoupons.length}`;
+            const isDoneToday = statusLabel === '✓ Hoy';
+
             return (
               <button
                 key={id}
@@ -308,18 +338,57 @@ export function GamificationHubModal({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => {
-                  haptics.tick();
+                  haptics.tap();
                   setTab(id);
                   setShowRules(false);
                 }}
-                className={`min-h-[44px] px-2.5 py-2 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`group relative min-h-[44px] flex-1 shrink-0 whitespace-nowrap px-3 py-2 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#1A1816] text-[#F5F1E8]'
+                    ? 'text-[#F5F1E8]'
                     : 'text-[#57534E] hover:bg-[#F5F1E8]/80 hover:text-[#1A1816]'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{label}</span>
+                {isSelected && (
+                  <m.span
+                    layoutId="wecom-rewards-tab-pill"
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0 }
+                        : { type: 'spring', stiffness: 420, damping: 32 }
+                    }
+                    className="absolute inset-0 bg-[#1A1816] border-b-2 border-[#C49A45]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <m.span
+                    aria-hidden="true"
+                    className="inline-flex shrink-0"
+                    whileHover={
+                      prefersReducedMotion
+                        ? undefined
+                        : id === 'wheel'
+                          ? { rotate: 45 }
+                          : id === 'flash'
+                            ? { scale: [1, 1.2, 1] }
+                            : { y: -1.5 }
+                    }
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                  </m.span>
+                  <span>{label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full font-mono text-[9px] font-bold leading-none ${
+                      isDoneToday
+                        ? 'bg-[#045743] text-[#F5F1E8]'
+                        : isSelected
+                          ? 'bg-[#C49A45] text-[#1A1816]'
+                          : 'bg-[#F5F1E8] text-[#C84B28] border border-[#C84B28]/25'
+                    }`}
+                  >
+                    {statusLabel}
+                  </span>
+                </span>
               </button>
             );
           })}
@@ -353,7 +422,7 @@ export function GamificationHubModal({
                 className="font-mono text-[10px] px-2"
               >
                 <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{showRules ? 'Ocultar reglas' : '? Cómo funciona'}</span>
+                <span>{showRules ? 'Ocultar' : '? Cómo funciona'}</span>
               </ActionButton>
             </div>
 
@@ -365,45 +434,67 @@ export function GamificationHubModal({
           </div>
         )}
 
-        {/* Contenido Activo por Pestaña (solo se monta el Canvas 3D activo) */}
+        {/* Contenido Activo por Pestaña (un solo contexto WebGL activo a la vez) */}
         {tab === 'wheel' && (
-          <SpinWheel3D
-            hasSpunToday={hasSpunWheelToday}
-            lastWheelPrize={lastWheelPrize}
-            onCompleteSpin={(bonusPoints, prizeCode, prizeLabel) => {
-              onCompleteWheelSpin?.(bonusPoints, prizeCode, prizeLabel);
-            }}
-            onApplyCoupon={(code) => {
-              onApplyCoupon(code);
-              onClose();
-            }}
-            onOpenMyPrizes={() => setTab('prizes')}
-            onNavigateAlternativeGame={() => setTab('flash')}
-          />
+          <Suspense
+            fallback={
+              <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+                Cargando ruleta 3D...
+              </div>
+            }
+          >
+            <SpinWheel3D
+              hasSpunToday={hasSpunWheelToday}
+              lastWheelPrize={lastWheelPrize}
+              onCompleteSpin={(bonusPoints, prizeCode, prizeLabel) => {
+                onCompleteWheelSpin?.(bonusPoints, prizeCode, prizeLabel);
+              }}
+              onApplyCoupon={(code) => {
+                onApplyCoupon(code);
+                onClose();
+              }}
+            />
+          </Suspense>
         )}
 
         {tab === 'flash' && (
-          <CouponCatchGame
-            hasPlayedToday={hasPlayedFlashToday}
-            bestScore={catchBestScore}
-            onFinishGame={onFinishFlashGame}
-            onApplyCoupon={(code) => {
-              onApplyCoupon(code);
-              onClose();
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+                Cargando física 3D...
+              </div>
+            }
+          >
+            <CouponCatch3D
+              hasPlayedToday={hasPlayedFlashToday}
+              bestScore={catchBestScore}
+              onFinish={onFinishFlashGame}
+              onApplyCoupon={(code) => {
+                onApplyCoupon(code);
+                onClose();
+              }}
+            />
+          </Suspense>
         )}
 
         {tab === 'scratch' && (
-          <ScratchCardModal
-            hasScratchedToday={hasScratchedToday}
-            lastScratchPrize={lastScratchPrize}
-            onCompleteScratch={onCompleteScratch}
-            onApplyCoupon={(code) => {
-              onApplyCoupon(code);
-              onClose();
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+                Cargando tarjeta 3D...
+              </div>
+            }
+          >
+            <ScratchCard3D
+              hasScratchedToday={hasScratchedToday}
+              lastScratchPrize={lastScratchPrize}
+              onCompleteScratch={onCompleteScratch}
+              onApplyCoupon={(code) => {
+                onApplyCoupon(code);
+                onClose();
+              }}
+            />
+          </Suspense>
         )}
 
         {tab === 'streak' && (
@@ -498,22 +589,32 @@ export function GamificationHubModal({
                       </p>
                     </div>
 
-                    <ActionButton
-                      variant={isActive ? 'secondary' : 'primary'}
-                      size="sm"
+                    <KineticRewardButton
+                      variant={isActive || stampedCoupon === code ? 'forest' : 'ink'}
+                      readyPulse={!isActive && stampedCoupon !== code && meetsMinimum}
                       onClick={() => {
-                        haptics.tap();
+                        haptics.success();
+                        soundFx.playReward();
+                        setStampedCoupon(code);
                         onApplyCoupon(code);
+                        try {
+                          void confetti({
+                            particleCount: 28,
+                            spread: 52,
+                            origin: { y: 0.72 },
+                            colors: ['#C84B28', '#C49A45', '#1A1816'],
+                          });
+                        } catch {
+                          // ignore in headless test environments
+                        }
                         onClose();
                       }}
-                      className={
-                        isActive
-                          ? 'bg-[#2F5E4E]/12 border-[#2F5E4E]/35 text-[#2F5E4E] shrink-0'
-                          : 'shrink-0'
-                      }
+                      className="shrink-0"
                     >
-                      {isActive ? 'Activo en bolsa' : 'Aplicar ahora'}
-                    </ActionButton>
+                      {isActive || stampedCoupon === code
+                        ? 'Cupón Aplicado ✓'
+                        : 'Aplicar en mi bolsa ahora'}
+                    </KineticRewardButton>
                   </div>
                 );
               })}
@@ -521,13 +622,12 @@ export function GamificationHubModal({
               <p className="text-[11px] text-[#57534E] flex items-center gap-1.5 pt-1">
                 <Gift className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
                 <span>
-                  Juega Gira &amp; Gana, Atrapa Cupones 3D, Raspa y Gana 3D o Racha 7 Días para sumar más premios.
+                  Juega Gira & Gana, Atrapa Cupones 3D, Raspa y Gana 3D o Racha 7 Días para sumar más premios.
                 </span>
               </p>
             </div>
           </div>
         )}
-        </div>
       </div>
     </div>
   );

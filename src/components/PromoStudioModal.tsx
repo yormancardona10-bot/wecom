@@ -10,11 +10,23 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
+  Video,
   X,
 } from 'lucide-react';
 import { CATEGORIES } from '../data/catalog';
+import { saveProductPromoVideo } from '../db/wecomDb';
 import { useDialogA11y } from '../hooks/useDialogA11y';
-import type { Product } from '../types/store';
+import type { AiVideoModelId, Product } from '../types/store';
+import {
+  AI_VIDEO_GATEWAYS,
+  AI_VIDEO_MODELS,
+  buildSkuReferenceBundle,
+  generateAiVideo,
+  getAiVideoModel,
+  isAiVideoSimulationMode,
+  type AiVideoGatewayId,
+  type AiVideoGenerationResult,
+} from '../utils/aiVideoProviders';
 import { haptics } from '../utils/haptics';
 import {
   buildFallbackMultiViews,
@@ -31,6 +43,10 @@ import {
 import { renderPromoFlyerPng } from '../utils/promoFlyerCanvas';
 import { buildDeterministicQrMatrix } from '../utils/qrSvg';
 import { soundFx } from '../utils/soundFx';
+import {
+  ProductTruthComparator,
+  type ApprovePromoVideoPayload,
+} from './ProductTruthComparator';
 import { ActionButton } from './ui/ActionButton';
 import { pushEditorialToast } from './ui/EditorialToast';
 
@@ -45,7 +61,9 @@ export function PromoStudioModal({
   product,
   onClose,
 }: PromoStudioModalProps) {
-  const [activeTab, setActiveTab] = useState<'reel' | 'flyer'>('reel');
+  const [activeTab, setActiveTab] = useState<'reel' | 'flyer' | 'ai-video'>(
+    'reel'
+  );
   const [aspect, setAspect] = useState<PromoAspectRatio>('9:16');
   const [encoderSupported, setEncoderSupported] = useState<boolean>(
     () => detectVideoEncoderSupport().supported
@@ -64,6 +82,18 @@ export function PromoStudioModal({
   const [flyerUrl, setFlyerUrl] = useState<string | null>(null);
   const [flyerElapsedMs, setFlyerElapsedMs] = useState<number>(0);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Video IA Estudio state (Fase 21)
+  const [aiModel, setAiModel] = useState<AiVideoModelId>('kling-3.0');
+  const [aiGateway, setAiGateway] = useState<AiVideoGatewayId>('fal');
+  const [aiTakeSeed, setAiTakeSeed] = useState(1);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiResult, setAiResult] = useState<AiVideoGenerationResult | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [publishedPromoVideo, setPublishedPromoVideo] = useState<{
+    url: string;
+    provider: AiVideoModelId;
+  } | null>(null);
 
   const workerRef = useRef<Worker | null>(null);
   const videoUrlRef = useRef<string | null>(null);
@@ -92,6 +122,16 @@ export function PromoStudioModal({
     () => (shareUrl ? buildDeterministicQrMatrix(shareUrl, 21) : []),
     [shareUrl]
   );
+
+  const aiSkuReferences = useMemo(
+    () =>
+      product
+        ? buildSkuReferenceBundle(product, product.galleryViews)
+        : [],
+    [product]
+  );
+
+  const aiSimulationMode = useMemo(() => isAiVideoSimulationMode(), []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -131,7 +171,43 @@ export function PromoStudioModal({
     setGeneratingVideo(false);
     setLiveClockSec(0);
     setCopiedLink(false);
+    setAiResult(null);
+    setAiError(null);
+    setAiGenerating(false);
+    setAiTakeSeed(1);
+    setPublishedPromoVideo(null);
   }, [product?.id, aspect, isOpen]);
+
+  // Generar toma Image-to-Video al abrir la pestaña o cambiar motor/gateway/toma
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'ai-video' || !product) return;
+    let cancelled = false;
+    setAiGenerating(true);
+    setAiError(null);
+
+    void generateAiVideo({
+      product,
+      model: aiModel,
+      gateway: aiGateway,
+      referenceViews: product.galleryViews,
+      takeSeed: aiTakeSeed,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setAiResult(res);
+        setAiGenerating(false);
+        if (!res.ok) setAiError(res.message);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAiGenerating(false);
+        setAiError('No pudimos generar la toma IA con las vistas del SKU.');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeTab, aiModel, aiGateway, aiTakeSeed, product?.id]);
 
   // Animación en vivo del storyboard (también funciona como respaldo sin VideoEncoder)
   useEffect(() => {
@@ -404,6 +480,30 @@ export function PromoStudioModal({
     }
   };
 
+  const handleRegenerateAiVideo = () => {
+    if (aiGenerating) return;
+    setAiTakeSeed((prev) => prev + 1);
+  };
+
+  const handleApproveAiVideo = async (payload: ApprovePromoVideoPayload) => {
+    if (!product) return;
+    const modelSpec = getAiVideoModel(payload.promoVideoProvider);
+    const saved = await saveProductPromoVideo(
+      product,
+      payload.promoVideoUrl,
+      payload.promoVideoProvider
+    );
+    setPublishedPromoVideo({
+      url: saved.promoVideoUrl ?? payload.promoVideoUrl,
+      provider: saved.promoVideoProvider ?? payload.promoVideoProvider,
+    });
+    pushEditorialToast({
+      title: 'Video IA publicado en la ficha',
+      description: `${modelSpec.label} · ${product.shortLabel}`,
+      tone: 'success',
+    });
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
@@ -483,6 +583,24 @@ export function PromoStudioModal({
             >
               <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Flyer con QR</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'ai-video'}
+              onClick={() => {
+                haptics.tick();
+                setActiveTab('ai-video');
+              }}
+              className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                activeTab === 'ai-video'
+                  ? 'bg-[#1A1816] text-[#F5F1E8]'
+                  : 'text-[#57534E] hover:text-[#1A1816]'
+              }`}
+            >
+              <Video className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Video IA Estudio</span>
             </button>
           </div>
 
@@ -694,7 +812,7 @@ export function PromoStudioModal({
                 </div>
               </div>
             </div>
-          ) : (
+          ) : activeTab === 'flyer' ? (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
               {/* Preview Flyer PNG con respaldo QR */}
               <div className="md:col-span-5 flex flex-col items-center">
@@ -804,6 +922,161 @@ export function PromoStudioModal({
                   </ActionButton>
                 </div>
               </div>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {/* Configuración Multi-Modelo Image-to-Video */}
+              <div className="p-4 rounded-2xl bg-white border border-[#1A1816]/10 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#1A1816]">
+                      Router Multi-Modelo Image-to-Video
+                    </p>
+                    <p className="text-[11px] text-[#57534E]">
+                      Elige motor cinematográfico y gateway. Sin URL configurada se activa la simulación local offline.
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold ${
+                      aiSimulationMode
+                        ? 'bg-[#FEF3C7] text-[#92400E] border border-[#C49A45]/40'
+                        : 'bg-[#045743]/10 text-[#045743] border border-[#045743]/25'
+                    }`}
+                  >
+                    {aiSimulationMode
+                      ? 'Modo simulación local offline'
+                      : 'Gateway conectado'}
+                  </span>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Motor de video IA"
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+                >
+                  {AI_VIDEO_MODELS.map((engine) => (
+                    <button
+                      key={engine.id}
+                      type="button"
+                      aria-pressed={aiModel === engine.id}
+                      onClick={() => {
+                        haptics.tick();
+                        setAiModel(engine.id);
+                      }}
+                      className={`text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                        aiModel === engine.id
+                          ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
+                          : 'bg-[#F5F1E8] text-[#1A1816] border-[#1A1816]/12 hover:border-[#1A1816]/35'
+                      }`}
+                    >
+                      <span className="block text-xs font-bold">
+                        {engine.label}
+                      </span>
+                      <span
+                        className={`block text-[11px] font-semibold mt-0.5 ${
+                          aiModel === engine.id
+                            ? 'text-[#FDE68A]'
+                            : 'text-[#C84B28]'
+                        }`}
+                      >
+                        {engine.scenario}
+                      </span>
+                      <span
+                        className={`block text-[10px] mt-1 leading-snug ${
+                          aiModel === engine.id
+                            ? 'text-white/70'
+                            : 'text-[#57534E]'
+                        }`}
+                      >
+                        {engine.summary}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold text-[#57534E]">
+                    Gateway:
+                  </span>
+                  {AI_VIDEO_GATEWAYS.map((gw) => (
+                    <button
+                      key={gw.id}
+                      type="button"
+                      aria-pressed={aiGateway === gw.id}
+                      title={gw.summary}
+                      onClick={() => {
+                        haptics.tick();
+                        setAiGateway(gw.id);
+                      }}
+                      className={`min-h-[34px] px-3 rounded-lg text-[11px] font-mono font-bold border transition-colors cursor-pointer ${
+                        aiGateway === gw.id
+                          ? 'bg-[#C84B28] text-white border-[#C84B28]'
+                          : 'bg-white text-[#57534E] border-[#1A1816]/15 hover:text-[#1A1816]'
+                      }`}
+                    >
+                      {gw.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Fidelidad al SKU: 4 vistas obligatorias */}
+                <div className="rounded-xl bg-[#F5F1E8] border border-[#1A1816]/10 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#1A1816]">
+                      Fidelidad al SKU · Image-to-Video obligatorio
+                    </span>
+                    <span className="text-[10px] font-mono text-[#045743] font-semibold">
+                      4 referencias: front · left-34 · rear · macro
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {aiSkuReferences.map((frame) => (
+                      <div key={frame.view} className="space-y-1">
+                        <div className="rounded-lg overflow-hidden border border-[#1A1816]/12 bg-white aspect-square">
+                          <img
+                            src={frame.image}
+                            alt={`Referencia ${frame.label}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <p className="text-[10px] font-semibold text-center text-[#1A1816] truncate">
+                          {frame.label}
+                        </p>
+                        <p className="text-[9px] font-mono text-center text-[#57534E]">
+                          {frame.view}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {aiError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-[#9E1B32]/10 border border-[#9E1B32]/20 text-xs font-semibold text-[#9E1B32]"
+                >
+                  {aiError}
+                </div>
+              )}
+
+              {publishedPromoVideo && (
+                <div className="p-3.5 rounded-xl bg-[#045743]/10 border border-[#045743]/25 text-xs font-semibold text-[#045743] flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Video IA publicado en la ficha con{' '}
+                    {getAiVideoModel(publishedPromoVideo.provider).label}.
+                  </span>
+                </div>
+              )}
+
+              <ProductTruthComparator
+                product={product}
+                result={aiResult}
+                generating={aiGenerating}
+                onRegenerate={handleRegenerateAiVideo}
+                onApprove={handleApproveAiVideo}
+              />
             </div>
           )}
         </div>

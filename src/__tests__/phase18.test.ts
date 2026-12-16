@@ -298,7 +298,7 @@ describe('Fase 18: Gamificación 3D Avanzada (Gira & Gana, Rapier 3D, Raspa 3D y
       );
     });
 
-    expect(host.textContent).toContain('Estudio 3D · Previsualización');
+    expect(host.textContent).toContain('Previo de imagen');
     expect(host.textContent).toContain('Publicar nueva pieza');
 
     const nextBtn = Array.from(host.querySelectorAll('button')).find((b) =>

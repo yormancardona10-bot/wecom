@@ -28,12 +28,12 @@ export function SubcategoryBar({
       aria-label="Sub-filtros y ordenamiento contextual"
       className="w-full border-b border-[#1A1816]/12"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
         {/* Franja editorial de pestañas planas (sin cápsulas ni bordes repetidos) */}
         <div
           role="tablist"
           aria-label="Filtrar resultados de la colección"
-          className="flex items-center gap-5 overflow-x-auto no-scrollbar flex-1 min-w-0"
+          className="flex flex-nowrap items-center gap-5 overflow-x-auto overscroll-x-contain no-scrollbar flex-1 min-w-0 py-0.5"
         >
           {facets.map((facet) => {
             const isActive = activeSubfilter === facet.id;
@@ -71,7 +71,7 @@ export function SubcategoryBar({
         </div>
 
         {/* Selector minimalista de ordenamiento estilo ghost a la derecha */}
-        <div className="flex items-center gap-1.5 shrink-0 pb-1.5 sm:pb-0 sm:pl-4 sm:border-l sm:border-[#1A1816]/10">
+        <div className="flex items-center gap-1.5 shrink-0 min-w-fit pb-1.5 sm:pb-0 sm:pl-4 sm:border-l sm:border-[#1A1816]/10">
           <ArrowUpDown
             className="w-3.5 h-3.5 text-[#1A1816]/60 shrink-0"
             aria-hidden="true"

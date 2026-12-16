@@ -49,12 +49,14 @@ describe('Fase 17 & 19A: Generador Multi-Vista (Product Truth), Profundidad 2.5D
     expect(fallbackOnePhoto).toHaveLength(5);
     expect(fallbackOnePhoto.map((v) => v.id)).toEqual([
       'front',
-      'left-34',
-      'right-34',
+      'params',
+      'lifestyle',
       'rear',
       'macro',
     ]);
     expect(fallbackOnePhoto[3].sourceBadge).toBe('Vista 3D · 1 Foto');
+    expect(fallbackOnePhoto[1].label).toContain('Medidas y Ficha');
+    expect(fallbackOnePhoto[2].label).toContain('En Uso Real');
 
     const viewsOnePhoto = await generateMultiViewsFromImage(sampleDataUrl);
     expect(viewsOnePhoto).toHaveLength(5);
@@ -68,12 +70,12 @@ describe('Fase 17 & 19A: Generador Multi-Vista (Product Truth), Profundidad 2.5D
     expect(viewsWithRear).toHaveLength(5);
     expect(viewsWithRear.map((v) => v.id)).toEqual([
       'front',
-      'left-34',
-      'right-34',
+      'params',
+      'lifestyle',
       'rear',
       'macro',
     ]);
-    expect(viewsWithRear[3].label).toContain('Vista Posterior');
+    expect(viewsWithRear[3].label).toContain('Atrás 180°');
     expect(viewsWithRear[3].sourceBadge).toBe('Foto Real Verificada');
 
     // Buffer RGBA sintético 24x24 con sujeto de bordes nítidos
@@ -237,7 +239,7 @@ describe('Fase 17 & 19A: Generador Multi-Vista (Product Truth), Profundidad 2.5D
       galleryViews: [
         {
           id: 'rear' as const,
-          label: '04 · Vista Posterior',
+          label: '04 · Atrás 180°',
           image: 'https://cdn.example.com/rear-real.jpg',
         },
       ],
