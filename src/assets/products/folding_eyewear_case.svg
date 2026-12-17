@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="folding_eyewear_case">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pebble" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#292524"/><stop offset="100%" stop-color="#141210"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <polygon points="180,530 400,260 620,530" fill="url(#pebble)" stroke="#44403C" stroke-width="3" stroke-linejoin="round"/>
+    <polygon points="180,530 400,260 398,530" fill="#1F1C1A"/>
+    <path d="M235 462 L565 462" stroke="#57534E" stroke-width="3" stroke-dasharray="6 4"/>
+    <circle cx="400" cy="405" r="10" fill="#C49A45"/>
+</svg>

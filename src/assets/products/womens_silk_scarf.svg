@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="womens_silk_scarf">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="silk" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FAF7F2"/><stop offset="60%" stop-color="#EFE4D6"/><stop offset="100%" stop-color="#DEC9B0"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <polygon points="195,215 605,215 605,585 195,585" fill="url(#silk)" stroke="#C49A45" stroke-width="16"/>
+    <rect x="230" y="250" width="340" height="300" fill="none" stroke="#045743" stroke-width="4"/>
+    <path d="M275 400 Q400 265 525 400 Q400 535 275 400 Z" fill="#C84B28" fill-opacity="0.16" stroke="#C84B28" stroke-width="3"/>
+</svg>

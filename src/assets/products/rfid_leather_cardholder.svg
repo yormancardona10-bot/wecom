@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="rfid_leather_cardholder">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="calf" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2B2826"/><stop offset="100%" stop-color="#141312"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <rect x="255" y="210" width="290" height="400" rx="22" fill="url(#calf)" stroke="#44403C" stroke-width="3"/>
+    <path d="M268 310 Q400 335 532 310 M268 395 Q400 420 532 395 M268 480 Q400 505 532 480" fill="none" stroke="#57534E" stroke-width="3"/>
+    <rect x="285" y="182" width="230" height="40" rx="8" fill="#C49A45"/>
+    <rect x="305" y="196" width="190" height="32" rx="6" fill="#E7E5E4"/>
+</svg>

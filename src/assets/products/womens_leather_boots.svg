@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="womens_leather_boots">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cognac" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#A65E32"/><stop offset="100%" stop-color="#693518"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <path d="M285 215 L445 215 L455 410 Q565 450 605 510 Q610 545 555 550 L265 550 L265 480 Z" fill="url(#cognac)" stroke="#522710" stroke-width="3" stroke-linejoin="round"/>
+    <rect x="265" y="550" width="95" height="62" rx="6" fill="#291D16"/>
+    <rect x="265" y="544" width="335" height="16" rx="4" fill="#1C1917"/>
+    <rect x="330" y="255" width="36" height="165" rx="14" fill="#4A2511"/>
+</svg>

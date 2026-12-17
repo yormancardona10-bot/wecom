@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="womens_straight_jeans">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="denim" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3B5B84"/><stop offset="50%" stop-color="#2D486C"/><stop offset="100%" stop-color="#1E3452"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <path d="M275 168 L525 168 L548 625 L438 625 L404 345 L396 345 L362 625 L252 625 Z" fill="url(#denim)" stroke="#1E3452" stroke-width="3"/>
+    <rect x="275" y="168" width="250" height="34" fill="#274060"/>
+    <circle cx="400" cy="185" r="8" fill="#C49A45"/>
+    <path d="M282 245 Q325 245 340 202 M518 245 Q475 245 460 202" fill="none" stroke="#C49A45" stroke-width="2" stroke-dasharray="4 3"/>
+</svg>

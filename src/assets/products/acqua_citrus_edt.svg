@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="acqua_citrus_edt">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="citrusGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECFDF5" stop-opacity="0.9"/><stop offset="60%" stop-color="#A7F3D0" stop-opacity="0.65"/><stop offset="100%" stop-color="#047857" stop-opacity="0.4"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <rect x="342" y="185" width="116" height="82" rx="10" fill="#27272A"/>
+    <rect x="278" y="275" width="244" height="325" rx="28" fill="url(#citrusGlass)" stroke="#10B981" stroke-opacity="0.45" stroke-width="3"/>
+    <rect x="315" y="345" width="170" height="175" rx="12" fill="#FFFFFF" fill-opacity="0.88"/>
+    <line x1="350" y1="415" x2="450" y2="415" stroke="#045743" stroke-width="4"/>
+    <line x1="370" y1="440" x2="430" y2="440" stroke="#57534E" stroke-width="2"/>
+</svg>

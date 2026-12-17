@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="pets_ergonomic_harness">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="webbing" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#045743"/><stop offset="100%" stop-color="#022C22"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <ellipse cx="400" cy="340" rx="125" ry="95" fill="none" stroke="url(#webbing)" stroke-width="28"/>
+    <ellipse cx="400" cy="470" rx="155" ry="105" fill="none" stroke="url(#webbing)" stroke-width="28"/>
+    <rect x="368" y="370" width="64" height="58" rx="10" fill="#1C1917"/>
+    <circle cx="400" cy="245" r="16" fill="none" stroke="#C49A45" stroke-width="8"/>
+</svg>

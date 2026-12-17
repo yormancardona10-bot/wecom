@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="womens_knit_set">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ribbed" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#E5DDD0"/><stop offset="50%" stop-color="#D6CBB8"/><stop offset="100%" stop-color="#C7B9A3"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <path d="M285 165 L350 155 Q400 185 450 155 L515 165 L525 365 L275 365 Z" fill="url(#ribbed)" stroke="#B8A992" stroke-width="3"/>
+    <path d="M282 385 L518 385 L538 625 L430 625 L402 465 L398 465 L370 625 L262 625 Z" fill="url(#ribbed)" stroke="#B8A992" stroke-width="3"/>
+    <path d="M315 165 L315 360 M355 165 L355 360 M400 185 L400 360 M445 165 L445 360 M485 165 L485 360" stroke="#C0B19A" stroke-width="2"/>
+</svg>

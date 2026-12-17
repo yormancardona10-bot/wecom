@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="urban_runner_sneaker">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sole" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FAF9F6"/><stop offset="100%" stop-color="#E2DFD7"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <path d="M160 515 Q390 545 645 495 L655 545 Q400 580 155 548 Z" fill="url(#sole)" stroke="#D0CCC2" stroke-width="3"/>
+    <path d="M170 508 Q182 395 258 370 L320 315 Q378 355 430 330 L495 390 Q590 422 638 492 Q400 528 170 508 Z" fill="#2E2633"/>
+    <path d="M240 435 Q360 400 480 448 L455 495 Q340 505 220 485 Z" fill="#463A4E"/>
+    <path d="M350 345 L415 390 M375 335 L440 380 M400 325 L465 370" stroke="#F8F9FA" stroke-width="6" stroke-linecap="round"/>
+</svg>

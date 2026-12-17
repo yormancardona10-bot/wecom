@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="womens_cateye_glasses">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tort" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#78350F"/><stop offset="50%" stop-color="#B45309"/><stop offset="100%" stop-color="#451A03"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <path d="M135 335 L355 375 L340 465 Q235 490 165 425 Z" fill="#1C1917" fill-opacity="0.82" stroke="url(#tort)" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M665 335 L445 375 L460 465 Q565 490 635 425 Z" fill="#1C1917" fill-opacity="0.82" stroke="url(#tort)" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M355 385 Q400 368 445 385" fill="none" stroke="url(#tort)" stroke-width="14" stroke-linecap="round"/>
+</svg>

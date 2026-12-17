@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="toys_3d_puzzle">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="oak3d" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E6CCA9"/><stop offset="100%" stop-color="#BA976B"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <polygon points="400,205 565,300 400,395 235,300" fill="#F2DEC1" stroke="#A68256" stroke-width="3"/>
+    <polygon points="235,300 400,395 400,585 235,490" fill="url(#oak3d)" stroke="#A68256" stroke-width="3"/>
+    <polygon points="565,300 400,395 400,585 565,490" fill="#C29F74" stroke="#A68256" stroke-width="3"/>
+</svg>

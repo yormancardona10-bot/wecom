@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="beauty_vetiver_perfume">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vetiver" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#065F46" stop-opacity="0.72"/><stop offset="100%" stop-color="#022C22" stop-opacity="0.9"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <rect x="345" y="185" width="110" height="82" rx="10" fill="#5C4028"/>
+    <rect x="275" y="275" width="250" height="325" rx="22" fill="url(#vetiver)"/>
+    <rect x="320" y="345" width="160" height="170" rx="10" fill="#FAF9F6"/>
+</svg>

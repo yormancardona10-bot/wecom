@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="mens_chrono_watch">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="steelCase" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E4E4E7"/><stop offset="50%" stop-color="#A1A1AA"/><stop offset="100%" stop-color="#52525B"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <rect x="342" y="135" width="116" height="150" rx="12" fill="#4A2F1D"/>
+    <rect x="342" y="515" width="116" height="150" rx="12" fill="#4A2F1D"/>
+    <circle cx="400" cy="400" r="142" fill="url(#steelCase)"/>
+    <circle cx="400" cy="400" r="122" fill="#14171C"/>
+    <circle cx="352" cy="400" r="28" fill="none" stroke="#52525B" stroke-width="2"/>
+    <circle cx="448" cy="400" r="28" fill="none" stroke="#52525B" stroke-width="2"/>
+    <circle cx="400" cy="448" r="28" fill="none" stroke="#52525B" stroke-width="2"/>
+    <line x1="400" y1="400" x2="400" y2="315" stroke="#F8F9FA" stroke-width="5" stroke-linecap="round"/>
+    <line x1="400" y1="400" x2="462" y2="425" stroke="#C49A45" stroke-width="4" stroke-linecap="round"/>
+</svg>

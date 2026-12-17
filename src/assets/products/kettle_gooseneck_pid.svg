@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="kettle_gooseneck_pid">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="matteBlk" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#333230"/><stop offset="40%" stop-color="#1E1D1B"/><stop offset="100%" stop-color="#100F0E"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <rect x="240" y="595" width="320" height="32" rx="8" fill="#18181B"/>
+    <rect x="470" y="605" width="60" height="12" rx="4" fill="#C49A45" opacity="0.85"/>
+    <path d="M285 595 L312 275 Q316 250 345 250 L455 250 Q484 250 488 275 L515 595 Z" fill="url(#matteBlk)"/>
+    <path d="M300 320 C225 320 215 470 155 465 C132 463 130 435 148 425" fill="none" stroke="#1E1D1B" stroke-width="18" stroke-linecap="round"/>
+    <path d="M482 300 C568 300 578 465 498 475" fill="none" stroke="#1C1917" stroke-width="20" stroke-linecap="round"/>
+    <ellipse cx="400" cy="250" rx="68" ry="12" fill="#27272A"/>
+    <circle cx="400" cy="226" r="20" fill="#8C5A3C"/>
+</svg>

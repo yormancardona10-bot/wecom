@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="womens_ivory_blazer">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ivorySilk" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FCFBF8"/><stop offset="100%" stop-color="#E7E2D8"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <path d="M275 180 L345 155 L400 265 L455 155 L525 180 L615 470 L555 485 L510 315 L505 615 L295 615 L290 315 L245 485 L185 470 Z" fill="url(#ivorySilk)" stroke="#CFC8BA" stroke-width="4" stroke-linejoin="round"/>
+    <polygon points="345,155 400,320 355,345 315,215" fill="#F2EFE8" stroke="#CFC8BA" stroke-width="2"/>
+    <polygon points="455,155 400,320 445,345 485,215" fill="#F2EFE8" stroke="#CFC8BA" stroke-width="2"/>
+    <circle cx="400" cy="395" r="10" fill="#F5F5F2" stroke="#C49A45" stroke-width="3"/>
+    <circle cx="400" cy="455" r="10" fill="#F5F5F2" stroke="#C49A45" stroke-width="3"/>
+</svg>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="shoe_care_kit">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beech" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#DEC6A4"/><stop offset="100%" stop-color="#C2A37B"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <rect x="220" y="250" width="135" height="330" rx="22" fill="#261C29"/>
+    <rect x="242" y="195" width="90" height="58" rx="10" fill="#F8F9FA" stroke="#D4D4D8" stroke-width="3"/>
+    <rect x="242" y="340" width="90" height="125" rx="8" fill="#F8F9FA"/>
+    <rect x="405" y="455" width="215" height="52" rx="18" fill="url(#beech)" stroke="#A88860" stroke-width="3"/>
+    <rect x="415" y="505" width="195" height="72" rx="6" fill="#E7DFD1"/>
+    <path d="M430 508 L430 572 M455 508 L455 572 M480 508 L480 572 M505 508 L505 572 M530 508 L530 572 M555 508 L555 572 M580 508 L580 572" stroke="#B7A994" stroke-width="3"/>
+</svg>

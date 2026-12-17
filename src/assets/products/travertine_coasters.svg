@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="travertine_coasters">
+  <defs>
+    <radialGradient id="studioBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#F8F8F5"/>
+      <stop offset="65%" stop-color="#F2F1EC"/>
+      <stop offset="100%" stop-color="#E7E5DE"/>
+    </radialGradient>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A1816" stop-opacity="0.18"/>
+      <stop offset="65%" stop-color="#1A1816" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1A1816" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="trav" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#EAE3D5"/><stop offset="50%" stop-color="#D7CEBC"/><stop offset="100%" stop-color="#C4B9A5"/></linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#studioBg)"/>
+  <ellipse cx="400" cy="642" rx="235" ry="38" fill="url(#floorShadow)"/>
+  <g transform="translate(0,12)">
+      <rect x="235" y="470" width="330" height="36" rx="6" fill="#C4B9A5" stroke="#B3A792" stroke-width="2"/>
+      <rect x="235" y="428" width="330" height="36" rx="6" fill="url(#trav)" stroke="#B3A792" stroke-width="2"/>
+      <rect x="235" y="386" width="330" height="36" rx="6" fill="#E3DACB" stroke="#B3A792" stroke-width="2"/>
+      <rect x="235" y="344" width="330" height="36" rx="6" fill="url(#trav)" stroke="#B3A792" stroke-width="2"/>
+      <rect x="245" y="210" width="310" height="125" rx="12" fill="url(#trav)" stroke="#B3A792" stroke-width="2" transform="skewX(-8) translate(40,0)"/>
+      <path d="M275 245 Q360 265 480 238 M290 290 Q410 275 510 305" stroke="#B7AB96" stroke-width="3" fill="none" opacity="0.6"/>
+    </g>
+</svg>
