@@ -280,11 +280,7 @@ export function CartDrawer({
         animate={{ x: 0, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.8 }}
         onClick={(e) => e.stopPropagation()}
-<<<<<<< HEAD
         className="w-full max-w-md h-full bg-[#FFFFFF] border-l border-[#E5E5E5] flex flex-col justify-between text-[#1C1917] touch-pan-y"
-=======
-        className="w-full max-w-md h-full bg-[#F5F1E8] border-l border-[#1C1917]/14 flex flex-col justify-between text-[#1A1816] touch-pan-y"
->>>>>>> origin/main
       >
         {/* Header editorial + barra de progreso superior COP de 4px */}
         <div className="bg-[#FFFFFF] border-b border-[#1C1917]/12">
@@ -564,11 +560,7 @@ export function CartDrawer({
                       key={`${item.productId}-${item.variantId}`}
                       className="p-3 bg-[#FFFFFF] rounded-2xl border border-[#1C1917]/14 flex items-start gap-3"
                     >
-<<<<<<< HEAD
-                      <div className="w-18 h-18 rounded-xl overflow-hidden bg-[#F7F7F7] shrink-0">
-=======
-                      <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#EFE9DC] border border-[#1C1917]/10 shrink-0">
->>>>>>> origin/main
+                      <div className="w-18 h-18 rounded-xl overflow-hidden bg-[#F7F7F7] border border-[#E5E5E5] shrink-0">
                         <ResilientImage
                           src={item.product.image}
                           alt={item.product.imageAlt}
@@ -783,11 +775,7 @@ export function CartDrawer({
                     )}
 
                     {activeCoupon && (
-<<<<<<< HEAD
-                      <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-[#F7F7F7] border border-[#E5E5E5] text-xs">
-=======
-                      <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/12 text-xs">
->>>>>>> origin/main
+                      <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#F7F7F7] border border-[#E5E5E5] text-xs">
                         <span>
                           <strong className="font-mono">{activeCoupon.code}</strong>{' '}
                           {couponEligible ? 'activo' : 'pendiente'}

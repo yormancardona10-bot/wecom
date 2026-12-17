@@ -76,9 +76,9 @@ describe('Fase 28 UX Fusion: Navegación Híbrida + Estudio Galería 4+5+3 con D
       '[data-testid="category-immersion-studio"]'
     ) as HTMLElement | null;
     expect(section).not.toBeNull();
-    expect(section?.className).toContain('bg-[#F5F1E8]');
+    expect(section?.className).toContain('bg-[#FFFFFF]');
     expect(section?.className).toContain('text-[#1A1816]');
-    expect(section?.style.backgroundColor).toBe('');
+    expect(section?.style.backgroundColor).toBe('rgb(255, 255, 255)');
 
     const text = host.textContent ?? '';
     expect(text).toContain('1 · Color');
