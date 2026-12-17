@@ -522,16 +522,28 @@ interface StudioMonolithSceneProps
 
 function StudioEditorialBackdrop() {
   const { scene, gl } = useThree();
+  const warmOrbitalLightRef = useRef<THREE.PointLight | null>(null);
 
   useEffect(() => {
-    scene.background = new THREE.Color('#F5F1E8');
+    scene.background = new THREE.Color('#EFE9DC');
     // Niebla muy suave para fundir el piso con el fondo editorial
-    scene.fog = new THREE.Fog('#F5F1E8', 7.5, 14);
+    scene.fog = new THREE.Fog('#EFE9DC', 7.5, 14);
     gl.toneMappingExposure = 1.06;
     return () => {
       scene.fog = null;
     };
   }, [scene, gl]);
+
+  useFrame((state) => {
+    if (warmOrbitalLightRef.current) {
+      const t = state.clock.elapsedTime * 0.45;
+      warmOrbitalLightRef.current.position.set(
+        Math.cos(t) * 2.4,
+        2.1 + Math.sin(t * 0.7) * 0.25,
+        Math.sin(t) * 2.2 + 0.8
+      );
+    }
+  });
 
   return (
     <>
@@ -547,7 +559,12 @@ function StudioEditorialBackdrop() {
         intensity={0.35}
         color="#F6EBDD"
       />
-      <pointLight position={[0, 2.2, 2.2]} intensity={0.22} color="#FFF8EE" />
+      <pointLight
+        ref={warmOrbitalLightRef}
+        position={[0, 2.2, 2.2]}
+        intensity={0.28}
+        color="#FFF4DF"
+      />
     </>
   );
 }

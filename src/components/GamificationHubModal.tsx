@@ -5,10 +5,12 @@ import {
   Check,
   Coins,
   Copy,
+  Crown,
   Disc,
   Flame,
   Gift,
   HelpCircle,
+  Lock,
   Sparkles,
   Tag,
   Volume2,
@@ -163,6 +165,100 @@ function resolveBuyerRank(points: number): {
   };
 }
 
+type PrizesSubTab = 'available' | 'locked' | 'applied';
+
+interface CouponOriginMeta {
+  origin: string;
+  targetTab?: Exclude<HubTab, 'prizes'>;
+  unlockHint: string;
+}
+
+const COUPON_ORIGIN_META: Record<string, CouponOriginMeta> = {
+  WECOM30: {
+    origin: 'Bienvenida Club WECOM',
+    unlockHint: 'Activo desde el primer día en tu billetera Club WECOM.',
+  },
+  VELOZA20: {
+    origin: 'Gira & Gana',
+    targetTab: 'wheel',
+    unlockHint: 'Gira la ruleta diaria 3D para desbloquearlo.',
+  },
+  SCRATCH10: {
+    origin: 'Raspa y Gana 3D',
+    targetTab: 'scratch',
+    unlockHint: 'Raspa la tarjeta metálica 3D al 55%.',
+  },
+  SCRATCH15: {
+    origin: 'Raspa y Gana 3D',
+    targetTab: 'scratch',
+    unlockHint: 'Raspa la tarjeta metálica 3D al 55%.',
+  },
+  WECOM25: {
+    origin: 'Raspa y Gana 3D',
+    targetTab: 'scratch',
+    unlockHint: 'Revela la tarjeta privilegiada en Raspa y Gana 3D.',
+  },
+  FLASH25: {
+    origin: 'Atrapa Cupones 3D',
+    targetTab: 'flash',
+    unlockHint: 'Supera 60 pts atrapando cupones en 25s.',
+  },
+  RACHA15: {
+    origin: 'Racha 7 Días',
+    targetTab: 'streak',
+    unlockHint: 'Alcanza el Día 3 consecutivo cuidando a tu compañero 3D.',
+  },
+  ENVIOGRATIS: {
+    origin: 'Racha 7 Días',
+    targetTab: 'streak',
+    unlockHint: 'Alcanza el Día 5 consecutivo en Racha 7 Días.',
+  },
+  RACHA30: {
+    origin: 'Racha 7 Días',
+    targetTab: 'streak',
+    unlockHint: 'Completa los 7 días de Racha Diaria.',
+  },
+  MYSTERY35: {
+    origin: 'Caja Misteriosa 3D',
+    unlockHint: 'Desbloquea la Caja Misteriosa con compras desde $250.000.',
+  },
+  VELOZA25: {
+    origin: 'Gira & Gana',
+    targetTab: 'wheel',
+    unlockHint: 'Disponible en premios de la ruleta 3D.',
+  },
+  WECOM35: {
+    origin: 'Gira & Gana',
+    targetTab: 'wheel',
+    unlockHint: 'Premio especial de la ruleta diaria 3D.',
+  },
+  WECOM40: {
+    origin: 'Gira & Gana · VIP',
+    targetTab: 'wheel',
+    unlockHint: 'Premio mayor VIP de la ruleta 3D.',
+  },
+  VELOZA35: {
+    origin: 'Edición Veloza',
+    targetTab: 'wheel',
+    unlockHint: 'Premio especial en eventos relámpago.',
+  },
+  VELOZA40: {
+    origin: 'Edición Veloza · VIP',
+    targetTab: 'wheel',
+    unlockHint: 'Premio VIP exclusivo del Club WECOM.',
+  },
+  SET12: {
+    origin: 'Armar Set Editorial',
+    unlockHint: 'Combina 2–3 categorías en el Armador de Sets.',
+  },
+};
+
+const PET_ACCESSORY_TIERS = [
+  { day: 2, label: 'Listón Terracota', color: '#C84B28' },
+  { day: 4, label: 'Medalla Latón', color: '#C49A45' },
+  { day: 6, label: 'Corona Real', color: '#045743' },
+] as const;
+
 export function GamificationHubModal({
   isOpen,
   points,
@@ -185,6 +281,7 @@ export function GamificationHubModal({
   onApplyCoupon,
 }: GamificationHubModalProps) {
   const [tab, setTab] = useState<HubTab>('wheel');
+  const [prizesSubTab, setPrizesSubTab] = useState<PrizesSubTab>('available');
   const [showRules, setShowRules] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [stampedCoupon, setStampedCoupon] = useState<string | null>(null);
@@ -229,7 +326,7 @@ export function GamificationHubModal({
       <div
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-[#F5F1E8] border border-[#1A1816]/12 rounded-3xl p-5 sm:p-7 space-y-4 sm:space-y-5 text-[#1A1816] shadow-[0_24px_80px_rgba(26,24,22,0.18)] max-h-[92vh] flex flex-col overflow-hidden overflow-y-auto custom-modal-scrollbar"
+        className="w-full max-w-3xl bg-[#FFFFFF] border border-[#1A1816]/12 rounded-3xl p-5 sm:p-7 space-y-4 sm:space-y-5 text-[#1A1816] shadow-[0_24px_80px_rgba(26,24,22,0.18)] max-h-[92vh] flex flex-col overflow-hidden overflow-y-auto custom-modal-scrollbar"
       >
         {/* 1. Cabecera Editorial Bento: Identidad, Saldo y Utilidades */}
         <div className="space-y-4 border-b border-[#1A1816]/10 pb-4 shrink-0">
@@ -599,124 +696,370 @@ export function GamificationHubModal({
                 />
               )}
 
-              {tab === 'prizes' && (
-                <div className="space-y-3">
-                  <div className="p-4 rounded-2xl bg-white border border-[#1A1816]/10 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-                    <div>
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-[#57534E]">
-                        Billetera unificada de beneficios
-                      </p>
-                      <p className="text-sm font-bold text-[#1A1816]">
-                        {unlockedCoupons.length} cupones desbloqueados ·{' '}
-                        <AnimatedCount value={points} suffix=" pts" />
-                      </p>
+              {tab === 'prizes' && (() => {
+                const availableList = unlockedCoupons.filter((c) => Boolean(COUPONS[c]));
+                const lockedEntries = Object.values(COUPONS).filter(
+                  (def) => !unlockedCoupons.includes(def.code)
+                );
+                const appliedCode = activeCouponCode || stampedCoupon;
+                const appliedDef = appliedCode ? COUPONS[appliedCode] : null;
+                const bestDiscount = availableList.reduce((max, code) => {
+                  const pct = COUPONS[code]?.discountPercent ?? 0;
+                  return Math.max(max, pct);
+                }, 0);
+                const hasFreeShipUnlocked = availableList.some(
+                  (code) => COUPONS[code]?.freeShipping
+                );
+
+                return (
+                  <div className="space-y-3.5">
+                    {/* Resumen Bento de la Billetera */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="p-3 rounded-2xl bg-white border border-[#1A1816]/10">
+                        <p className="font-mono text-[9px] uppercase tracking-wider text-[#57534E]">
+                          Cupones activos
+                        </p>
+                        <p className="text-lg font-extrabold text-[#1A1816] tabular-nums mt-0.5">
+                          {availableList.length}
+                        </p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-white border border-[#1A1816]/10">
+                        <p className="font-mono text-[9px] uppercase tracking-wider text-[#57534E]">
+                          Saldo Club
+                        </p>
+                        <p className="text-lg font-extrabold text-[#C49A45] tabular-nums mt-0.5">
+                          <AnimatedCount value={points} suffix=" pts" />
+                        </p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-white border border-[#1A1816]/10">
+                        <p className="font-mono text-[9px] uppercase tracking-wider text-[#57534E]">
+                          Mejor beneficio
+                        </p>
+                        <p className="text-lg font-extrabold text-[#045743] tabular-nums mt-0.5">
+                          {bestDiscount > 0
+                            ? `-${bestDiscount}%`
+                            : hasFreeShipUnlocked
+                              ? 'Envío $0'
+                              : 'Activo'}
+                        </p>
+                      </div>
                     </div>
-                    <span className="font-mono text-[11px] text-[#045743] font-semibold">
-                      {cartSubtotal > 0
-                        ? `Tu bolsa actual: ${formatCOP(cartSubtotal)}`
-                        : 'Aplica cualquier código en 1 clic'}
-                    </span>
-                  </div>
 
-                  <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1 custom-modal-scrollbar">
-                    {unlockedCoupons.map((code) => {
-                      const def = COUPONS[code];
-                      if (!def) return null;
-                      const isActive = activeCouponCode === code;
-                      const isCopied = copied === code;
-                      const meetsMinimum =
-                        def.minOrder === 0 || cartSubtotal >= def.minOrder;
-                      const missingCop = Math.max(0, def.minOrder - cartSubtotal);
-
-                      return (
-                        <div
-                          key={code}
-                          className="p-3.5 bg-white rounded-2xl border border-[#1A1816]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
-                        >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-xs font-bold text-[#C84B28] px-2 py-0.5 rounded bg-[#F5F1E8] border border-[#1A1816]/10">
-                                {code}
-                              </span>
-                              <span className="text-xs font-bold text-[#1A1816]">
-                                {def.freeShipping
-                                  ? 'Envío nacional sin costo'
-                                  : `-${def.discountPercent}% en tu pedido`}
-                              </span>
-                              <ActionButton
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleCopy(code)}
-                                className="px-2 min-h-[32px]"
-                              >
-                                {isCopied ? (
-                                  <Check
-                                    className="w-3.5 h-3.5 text-[#045743]"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                                )}
-                                <span>{isCopied ? 'Copiado' : 'Copiar'}</span>
-                              </ActionButton>
-                            </div>
-
-                            <p className="text-[11px] text-[#57534E]">
-                              {def.description}
-                            </p>
-
-                            <p
-                              className={`font-mono text-[10px] font-semibold ${
-                                meetsMinimum ? 'text-[#045743]' : 'text-[#C84B28]'
+                    {/* Sub-pestañas + Estado de bolsa */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[#1A1816]/10">
+                      <div className="flex items-center gap-1.5">
+                        {(
+                          [
+                            {
+                              id: 'available',
+                              label: `Disponibles (${availableList.length})`,
+                            },
+                            {
+                              id: 'locked',
+                              label: `Por desbloquear (${lockedEntries.length})`,
+                            },
+                            {
+                              id: 'applied',
+                              label: `Aplicados (${appliedDef ? 1 : 0})`,
+                            },
+                          ] as const
+                        ).map((sub) => {
+                          const selected = prizesSubTab === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() => {
+                                haptics.tap();
+                                setPrizesSubTab(sub.id);
+                              }}
+                              className={`min-h-[36px] px-3 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                                selected
+                                  ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
+                                  : 'bg-white text-[#57534E] border-[#1A1816]/12 hover:text-[#1A1816]'
                               }`}
                             >
-                              {def.minOrder === 0
-                                ? 'Sin monto mínimo · listo para usar'
-                                : meetsMinimum
-                                  ? `Cumple el mínimo (${formatCOP(def.minOrder)}) con tu bolsa actual`
-                                  : `Te faltan ${formatCOP(missingCop)} en tu bolsa para activarlo`}
-                            </p>
-                          </div>
+                              {sub.label}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                          <KineticRewardButton
-                            variant={isActive || stampedCoupon === code ? 'forest' : 'ink'}
-                            readyPulse={!isActive && stampedCoupon !== code && meetsMinimum}
-                            onClick={() => {
-                              haptics.success();
-                              soundFx.playReward();
-                              setStampedCoupon(code);
-                              onApplyCoupon(code);
-                              try {
-                                void confetti({
-                                  particleCount: 28,
-                                  spread: 52,
-                                  origin: { y: 0.72 },
-                                  colors: ['#C84B28', '#C49A45', '#1A1816'],
-                                });
-                              } catch {
-                                // ignore in headless test environments
-                              }
-                              onClose();
-                            }}
-                            className="shrink-0"
-                          >
-                            {isActive || stampedCoupon === code
-                              ? 'Cupón Aplicado ✓'
-                              : 'Aplicar en mi bolsa ahora'}
-                          </KineticRewardButton>
+                      <span className="font-mono text-[11px] text-[#045743] font-semibold tabular-nums">
+                        {cartSubtotal > 0
+                          ? `Tu bolsa actual: ${formatCOP(cartSubtotal)}`
+                          : 'Aplica cualquier código en 1 clic'}
+                      </span>
+                    </div>
+
+                    {/* Lista con estética de voucher perforado editorial */}
+                    <div className="space-y-2.5 max-h-68 overflow-y-auto pr-1 custom-modal-scrollbar">
+                      {prizesSubTab === 'available' && (
+                        <>
+                          {availableList.length === 0 ? (
+                            <div className="p-5 rounded-2xl bg-white border border-[#1A1816]/10 text-center space-y-2">
+                              <p className="text-xs font-semibold text-[#1A1816]">
+                                Aún no tienes cupones disponibles en esta sesión.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setTab('wheel')}
+                                className="min-h-[40px] px-4 rounded-full bg-[#C84B28] text-white text-xs font-semibold cursor-pointer"
+                              >
+                                Jugar Gira & Gana ahora
+                              </button>
+                            </div>
+                          ) : (
+                            availableList.map((code) => {
+                              const def = COUPONS[code];
+                              if (!def) return null;
+                              const originMeta = COUPON_ORIGIN_META[code];
+                              const isActive =
+                                activeCouponCode === code || stampedCoupon === code;
+                              const isCopied = copied === code;
+                              const meetsMinimum =
+                                def.minOrder === 0 || cartSubtotal >= def.minOrder;
+                              const missingCop = Math.max(0, def.minOrder - cartSubtotal);
+
+                              return (
+                                <div
+                                  key={code}
+                                  className={`rounded-2xl border overflow-hidden transition-colors ${
+                                    isActive
+                                      ? 'bg-[#FFFDF9] border-[#045743]/40'
+                                      : 'bg-white border-[#1A1816]/12'
+                                  }`}
+                                >
+                                  <div className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="min-w-0 space-y-1.5">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-mono text-xs font-bold text-[#C84B28] px-2.5 py-0.5 rounded bg-[#F7F7F7] border border-dashed border-[#C84B28]/35">
+                                          {code}
+                                        </span>
+                                        <span className="text-xs font-bold text-[#1A1816]">
+                                          {def.freeShipping
+                                            ? 'Envío nacional sin costo'
+                                            : `-${def.discountPercent}% en tu pedido`}
+                                        </span>
+                                        <span className="font-mono text-[10px] text-[#57534E] px-2 py-0.5 rounded bg-[#F7F7F7]">
+                                          {originMeta?.origin || 'Club WECOM'}
+                                        </span>
+                                      </div>
+
+                                      <p className="text-[11px] text-[#57534E]">
+                                        {def.description}
+                                      </p>
+
+                                      <div className="flex flex-wrap items-center gap-3">
+                                        <p
+                                          className={`font-mono text-[10px] font-semibold tabular-nums ${
+                                            meetsMinimum
+                                              ? 'text-[#045743]'
+                                              : 'text-[#C84B28]'
+                                          }`}
+                                        >
+                                          {def.minOrder === 0
+                                            ? 'Sin monto mínimo · listo para usar'
+                                            : meetsMinimum
+                                              ? `Cumple el mínimo (${formatCOP(def.minOrder)}) con tu bolsa actual`
+                                              : `Te faltan ${formatCOP(missingCop)} en tu bolsa para activarlo`}
+                                        </p>
+                                        <span className="font-mono text-[9px] text-[#78716C]">
+                                          Vigente hoy · Club WECOM
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 shrink-0 sm:border-l sm:border-dashed sm:border-[#1A1816]/15 sm:pl-3">
+                                      <ActionButton
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => handleCopy(code)}
+                                        className="px-2.5 min-h-[40px]"
+                                        aria-label={`Copiar código ${code}`}
+                                      >
+                                        {isCopied ? (
+                                          <Check
+                                            className="w-3.5 h-3.5 text-[#045743]"
+                                            aria-hidden="true"
+                                          />
+                                        ) : (
+                                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                                        )}
+                                        <span>{isCopied ? 'Copiado' : 'Copiar'}</span>
+                                      </ActionButton>
+
+                                      <KineticRewardButton
+                                        variant={isActive ? 'forest' : 'ink'}
+                                        readyPulse={!isActive && meetsMinimum}
+                                        onClick={() => {
+                                          haptics.success();
+                                          soundFx.playReward();
+                                          setStampedCoupon(code);
+                                          onApplyCoupon(code);
+                                          try {
+                                            void confetti({
+                                              particleCount: 28,
+                                              spread: 52,
+                                              origin: { y: 0.72 },
+                                              colors: ['#C84B28', '#C49A45', '#1A1816'],
+                                            });
+                                          } catch {
+                                            // ignore in headless test environments
+                                          }
+                                          onClose();
+                                        }}
+                                        className="shrink-0"
+                                      >
+                                        {isActive
+                                          ? 'Cupón Aplicado ✓'
+                                          : 'Aplicar en mi bolsa ahora'}
+                                      </KineticRewardButton>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </>
+                      )}
+
+                      {prizesSubTab === 'locked' && (
+                        <div className="space-y-2">
+                          {lockedEntries.map((def) => {
+                            const meta = COUPON_ORIGIN_META[def.code];
+                            return (
+                              <div
+                                key={def.code}
+                                className="p-3.5 rounded-2xl bg-[#EFE9DC]/65 border border-[#1A1816]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                              >
+                                <div className="space-y-1 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Lock
+                                      className="w-3.5 h-3.5 text-[#78716C] shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="font-mono text-xs font-bold text-[#1A1816] px-2 py-0.5 rounded bg-white border border-[#1A1816]/12">
+                                      {def.code}
+                                    </span>
+                                    <span className="text-xs font-semibold text-[#1A1816]">
+                                      {def.freeShipping
+                                        ? 'Envío Gratis Nacional'
+                                        : `-${def.discountPercent}% Extra`}
+                                    </span>
+                                    <span className="font-mono text-[10px] text-[#57534E]">
+                                      {meta?.origin || 'Juego WECOM'}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#57534E]">
+                                    {meta?.unlockHint || def.description}
+                                  </p>
+                                </div>
+
+                                {meta?.targetTab && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      haptics.tap();
+                                      setTab(meta.targetTab!);
+                                    }}
+                                    className="min-h-[40px] px-3.5 rounded-full bg-white border border-[#1A1816]/15 hover:border-[#C84B28] hover:text-[#C84B28] text-xs font-semibold text-[#1A1816] transition-colors shrink-0 cursor-pointer"
+                                  >
+                                    Ir a {meta.origin}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
-                      );
-                    })}
+                      )}
 
-                    <p className="text-[11px] text-[#57534E] flex items-center gap-1.5 pt-1">
-                      <Gift className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+                      {prizesSubTab === 'applied' && (
+                        <div className="p-4 rounded-2xl bg-white border border-[#1A1816]/12 space-y-2.5">
+                          {appliedDef ? (
+                            <>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono text-xs font-bold text-[#045743] px-2.5 py-0.5 rounded bg-[#045743]/10">
+                                    {appliedDef.code}
+                                  </span>
+                                  <span className="text-xs font-bold text-[#1A1816]">
+                                    Cupón activo en tu bolsa
+                                  </span>
+                                </div>
+                                <span className="font-mono text-[11px] text-[#045743] font-semibold">
+                                  ✓ En uso
+                                </span>
+                              </div>
+                              <p className="text-xs text-[#57534E]">
+                                {appliedDef.description}
+                                {cartSubtotal > 0 && appliedDef.discountPercent > 0
+                                  ? ` · Ahorro estimado hoy: ${formatCOP(
+                                      Math.round(
+                                        (cartSubtotal * appliedDef.discountPercent) /
+                                          100
+                                      )
+                                    )}`
+                                  : ''}
+                              </p>
+                            </>
+                          ) : (
+                            <p className="text-xs text-[#57534E]">
+                              Todavía no has aplicado un cupón en tu bolsa. Elige uno desde{' '}
+                              <button
+                                type="button"
+                                onClick={() => setPrizesSubTab('available')}
+                                className="font-semibold text-[#C84B28] underline cursor-pointer"
+                              >
+                                Disponibles
+                              </button>
+                              .
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Vitrina de accesorios 3D desbloqueados por Racha */}
+                    <div className="p-3 rounded-2xl bg-[#EFE9DC]/75 border border-[#1A1816]/10 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Crown
+                          className="w-4 h-4 text-[#C49A45] shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="text-[11px] font-semibold text-[#1A1816]">
+                          Accesorios de tu Compañero 3D (Racha {streakCount}d):
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {PET_ACCESSORY_TIERS.map((acc) => {
+                          const unlockedAcc = streakCount >= acc.day;
+                          return (
+                            <span
+                              key={acc.label}
+                              className={`font-mono text-[10px] px-2 py-0.5 rounded-full border ${
+                                unlockedAcc
+                                  ? 'bg-white border-[#C49A45]/50 text-[#1A1816] font-semibold'
+                                  : 'bg-transparent border-[#1A1816]/10 text-[#78716C]'
+                              }`}
+                            >
+                              {unlockedAcc ? '✓ ' : `Día ${acc.day}: `}
+                              {acc.label}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-[#57534E] flex items-center gap-1.5">
+                      <Gift className="w-3.5 h-3.5 text-[#C84B28] shrink-0" aria-hidden="true" />
                       <span>
                         Juega Gira & Gana, Atrapa Cupones 3D, Raspa y Gana 3D o Racha 7 Días para sumar más premios.
                       </span>
                     </p>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </m.div>
         </div>
       </div>

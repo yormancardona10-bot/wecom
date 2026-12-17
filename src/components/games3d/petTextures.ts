@@ -118,15 +118,15 @@ const SPECIES_FUR_PALETTES: Record<
   }
 > = {
   caballo: {
-    rootHex: '#A76A35',
-    midHex: '#C98A4B',
-    tipHex: '#DDA56A',
-    bellyHex: '#BC7D42',
-    stripeHex: '#965D2C',
-    roughBase: 235,
-    strokeCount: 24000,
-    strokeLen: [4, 9],
-    normalStrength: 0.95,
+    rootHex: '#D8CFC4',
+    midHex: '#F3ECE2',
+    tipHex: '#FFFFFF',
+    bellyHex: '#ECE4D8',
+    stripeHex: '#C6BBB0',
+    roughBase: 224,
+    strokeCount: 28000,
+    strokeLen: [5, 11],
+    normalStrength: 1.05,
   },
   gato: {
     rootHex: '#CFA378',
@@ -368,7 +368,7 @@ export function createEyeIrisTexture(species: PetTextureSpecies): THREE.CanvasTe
       species === 'gato'
         ? { outer: '#3D7A3C', mid: '#6EB14D', inner: '#D5A946', limbal: '#1F3A1D' }
         : species === 'caballo'
-          ? { outer: '#140A05', mid: '#2A160B', inner: '#4A2815', limbal: '#090503' }
+          ? { outer: '#1B1009', mid: '#4E2914', inner: '#7E4721', limbal: '#0E0804' }
           : species === 'perro'
             ? { outer: '#2E190C', mid: '#633819', inner: '#8C5427', limbal: '#180D06' }
             : { outer: '#1C110C', mid: '#3A2117', inner: '#563425', limbal: '#0E0806' };

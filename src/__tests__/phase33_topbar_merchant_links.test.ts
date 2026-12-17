@@ -69,19 +69,34 @@ describe('Fase 33 · Barra Superior: Hamburguesa y Accesos Vender / Mi Comercio'
     return props;
   }
 
-  it('renderiza el botón hamburguesa arquitectónico junto a WECOM y dispara onOpenToolsMenu', async () => {
-    const props = await renderHeader();
+  it('elimina el botón hamburguesa, renderiza el botón textual Menú junto a WECOM y abre el Mega-Menú Editorial de 4 columnas', async () => {
+    const props = await renderHeader({
+      onSelectCategory: vi.fn(),
+      onOpenHelp: vi.fn(),
+    });
+    expect(
+      host!.querySelector('button[aria-label="Abrir menú de navegación"]')
+    ).toBeNull();
+    expect(host!.querySelector('path[d="M2 4H14M2 8H11M2 12H14"]')).toBeNull();
+
     const menuBtn = host!.querySelector(
-      'button[aria-label="Abrir menú de navegación"]'
+      'button[aria-label="Abrir Menú Editorial WECOM"]'
     ) as HTMLButtonElement | null;
     expect(menuBtn).not.toBeNull();
+    expect(menuBtn?.textContent).toContain('Menú');
     expect(menuBtn?.getAttribute('aria-expanded')).toBe('false');
     expect(host!.textContent).toContain('WECOM');
 
     await act(async () => {
       menuBtn?.click();
     });
-    expect(props.onOpenToolsMenu).toHaveBeenCalledTimes(1);
+    const megaMenu = host!.querySelector('#wecom-editorial-megamenu');
+    expect(megaMenu).not.toBeNull();
+    expect(megaMenu?.textContent).toContain('Colecciones y categorías');
+    expect(megaMenu?.textContent).toContain('Explorar tienda');
+    expect(megaMenu?.textContent).toContain('Juegos 3D y Mis Premios');
+    expect(megaMenu?.textContent).toContain('Comercio y Soporte');
+    expect(props.onGoHome).not.toHaveBeenCalled();
   });
 
   it('al hacer clic en Vender dispara onOpenSellerPublish', async () => {

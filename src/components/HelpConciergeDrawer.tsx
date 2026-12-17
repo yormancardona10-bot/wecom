@@ -102,10 +102,10 @@ export function HelpConciergeDrawer({
         animate={{ x: 0, opacity: 1 }}
         transition={{ duration: 0.2 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg h-full bg-[#F5F1E8] border-l border-[#1C1917]/15 flex flex-col text-[#1A1816]"
+        className="w-full max-w-lg h-full bg-[#FFFFFF] border-l border-[#1C1917]/15 flex flex-col text-[#1A1816]"
       >
-        {/* Cabecera arquitectónica #F5F1E8 con sello Escrow #045743 */}
-        <div className="px-5 sm:px-6 pt-5 pb-4 bg-[#F5F1E8] border-b border-[#1C1917]/12 space-y-3">
+        {/* Cabecera blanca galería con sello Escrow #045743 */}
+        <div className="px-5 sm:px-6 pt-5 pb-4 bg-[#FFFFFF] border-b border-[#1C1917]/12 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1.5 min-w-0">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#045743]/10 border border-[#045743]/25 text-[#045743] font-mono text-[10px] font-bold uppercase tracking-wider">
@@ -127,7 +127,7 @@ export function HelpConciergeDrawer({
               type="button"
               onClick={onClose}
               aria-label="Cerrar Centro de ayuda"
-              className="w-10 h-10 rounded-full border border-[#1C1917]/15 bg-[#FFFFFF] hover:bg-[#EFE9DC] flex items-center justify-center text-[#1A1816] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#1A1816]"
+              className="w-10 h-10 rounded-full border border-[#1C1917]/15 bg-[#F7F7F7] hover:bg-[#EFEFEF] flex items-center justify-center text-[#1A1816] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#1A1816]"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -137,7 +137,7 @@ export function HelpConciergeDrawer({
           <div
             role="tablist"
             aria-label="Secciones del Centro de Ayuda"
-            className="grid grid-cols-3 gap-1.5 p-1 bg-[#EFE9DC] rounded-xl border border-[#1C1917]/10"
+            className="grid grid-cols-3 gap-1.5 p-1 bg-[#F7F7F7] rounded-xl border border-[#1C1917]/10"
           >
             {(
               [
@@ -219,7 +219,7 @@ export function HelpConciergeDrawer({
                   {FEATURED_COUPONS.map((c) => (
                     <div
                       key={c.code}
-                      className="p-2.5 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/12 flex flex-col justify-between gap-2"
+                      className="p-2.5 rounded-xl bg-[#F7F7F7] border border-[#1C1917]/12 flex flex-col justify-between gap-2"
                     >
                       <div>
                         <p className="font-mono text-xs font-bold text-[#1A1816]">
@@ -253,7 +253,7 @@ export function HelpConciergeDrawer({
                               onApplyCoupon(c.code);
                               onClose();
                             }}
-                            className="min-h-[28px] px-2 rounded-lg bg-[#1A1816] text-[#F5F1E8] text-[10px] font-semibold cursor-pointer hover:bg-[#C84B28]"
+                            className="min-h-[28px] px-2 rounded-lg bg-[#1A1816] text-[#FFFFFF] text-[10px] font-semibold cursor-pointer hover:bg-[#C84B28]"
                           >
                             Usar
                           </button>
@@ -304,7 +304,7 @@ export function HelpConciergeDrawer({
                                 prev === item.id ? null : item.id
                               );
                             }}
-                            className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-[#FAF7F0] transition-colors"
+                            className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-[#F7F7F7] transition-colors"
                           >
                             <h3 className="text-xs font-bold text-[#1A1816]">
                               {item.title}
@@ -362,7 +362,7 @@ export function HelpConciergeDrawer({
                     Consulta tu estado Escrow en vivo, valida tu <strong>PIN/QR</strong> de entrega o abre una mediación sin salir de WECOM.
                   </span>
                 </div>
-                <span className="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EFE9DC] text-[#1A1816] tabular-nums shrink-0">
+                <span className="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F7F7F7] text-[#1A1816] tabular-nums shrink-0">
                   {dbOrders.length} orden(es)
                 </span>
               </div>
@@ -388,7 +388,7 @@ export function HelpConciergeDrawer({
                           <span className="font-mono font-bold text-[#1A1816]">
                             {ord.id}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#EFE9DC] text-[10px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-full bg-[#F7F7F7] text-[10px] font-semibold">
                             {formatPaymentMethodLabel(ord.paymentMethod)}
                           </span>
                         </div>
@@ -447,7 +447,7 @@ export function HelpConciergeDrawer({
                     return (
                       <li
                         key={item.step}
-                        className="p-3.5 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/12 flex items-start gap-3"
+                        className="p-3.5 rounded-xl bg-[#F7F7F7] border border-[#1C1917]/12 flex items-start gap-3"
                       >
                         <span className="w-8 h-8 rounded-lg bg-[#FFFFFF] border border-[#1C1917]/12 flex items-center justify-center text-[#045743] shrink-0">
                           <Icon className="w-4 h-4" aria-hidden="true" />

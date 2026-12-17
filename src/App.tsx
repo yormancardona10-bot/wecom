@@ -168,6 +168,8 @@ const FILTER_TITLES: Record<QuickFilterType, string> = {
   all: 'Colección Completa',
   flash: 'Ofertas Relámpago ⚡',
   top: 'Top Ventas 🔥',
+  premium: 'Piezas Premium 💎',
+  rated: 'Preferidos por Clientes ★',
   tech: 'Tech & Electro Lab',
   living: 'Hogar Inteligente & Botánica',
   under49: 'Esenciales por menos de $49.900',
@@ -179,12 +181,13 @@ export default function App() {
   const gamify = useGamificationStore();
   const auth = useAuthSession();
 
+  const [view, setView] = useState<ViewMode>({ kind: 'store' });
+
   useTabRetention({
     cartCount: store.totalItems,
     subtotal: store.subtotal,
+    disabled: view.kind === 'merchant',
   });
-
-  const [view, setView] = useState<ViewMode>({ kind: 'store' });
   const [editorialPage, setEditorialPage] = useState<1 | 2>(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [quickFilter, setQuickFilter] = useState<QuickFilterType>('all');
@@ -286,9 +289,18 @@ export default function App() {
     setIsCartOpen(true);
   };
 
-  // Seed IndexedDB local y registrar Service Worker PWA
+  // Seed IndexedDB local, restaurar tema visual y registrar Service Worker PWA
   useEffect(() => {
     void ensureCatalogSeeded();
+    try {
+      if (window.localStorage.getItem('wecom_surface_theme') === 'arena') {
+        document.documentElement.setAttribute('data-theme', 'arena');
+      } else {
+        document.documentElement.removeAttribute('data-theme');
+      }
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
     try {
       registerSW({ immediate: true });
     } catch {
@@ -388,47 +400,53 @@ export default function App() {
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
         <SmoothScrollProvider>
-          <div className="min-h-screen bg-[#FFFFFF] text-[#1A1816] md:pl-14 flex flex-col">
-            {/* Barra Lateral Izquierda Fija 56px (Desktop) + Menú de Herramientas */}
-            <SlimRail
-              cartCount={store.totalItems}
-              favoritesCount={activeWishlistIds.length}
-              points={gamify.points}
-              pendingRewardsCount={
-                (!gamify.hasSpunWheelToday ? 1 : 0) +
-                (!gamify.hasScratchedToday ? 1 : 0) +
-                (!gamify.hasPlayedFlashToday ? 1 : 0) +
-                (!gamify.hasCheckedInToday ? 1 : 0)
-              }
-              activeView={view.kind}
-              isToolsOpen={isToolsMenuOpen}
-              onToolsOpenChange={setIsToolsMenuOpen}
-              onGoHome={resetToEditorialHome}
-              onSelectCategory={(catId) => openCategoryImmersion(catId)}
-              onOpenFlashDeals={() => {
-                setView({ kind: 'store' });
-                setSelectedStoreId(null);
-                setQuickFilter('flash');
-                setSearchQuery('');
-              }}
-              onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
-              onOpenWatchlist={() => setIsWatchlistOpen(true)}
-              onOpenBundleBuilder={() => {
-                setBundleInitialProductId(undefined);
-                setIsBundleOpen(true);
-              }}
-              onOpenRewardsHub={() => setIsRewardsHubOpen(true)}
-              onOpenWelcomeModal={() => setIsAuthPortalOpen(true)}
-              onOpenCart={() => setIsCartOpen(true)}
-              onOpenDashboard={() => setView({ kind: 'dashboard' })}
-              onOpenOrders={() => setView({ kind: 'orders' })}
-              onOpenMerchant={() => setView({ kind: 'merchant' })}
-              onOpenPublish={() => setIsPublishOpen(true)}
-              onOpenHelp={() => {
-                setHelpInitialTab('faq');
-                setIsHelpOpen(true);
-              }}
-            />
+          <div
+            className={`wecom-theme-canvas min-h-screen bg-[#FFFFFF] text-[#1A1816] ${
+              view.kind === 'merchant' ? '' : 'md:pl-14'
+            } flex flex-col`}
+          >
+            {/* Barra Lateral Izquierda Fija 56px (Desktop) + Menú de Herramientas (oculta en Mi Comercio) */}
+            {view.kind !== 'merchant' && (
+              <SlimRail
+                cartCount={store.totalItems}
+                favoritesCount={activeWishlistIds.length}
+                points={gamify.points}
+                pendingRewardsCount={
+                  (!gamify.hasSpunWheelToday ? 1 : 0) +
+                  (!gamify.hasScratchedToday ? 1 : 0) +
+                  (!gamify.hasPlayedFlashToday ? 1 : 0) +
+                  (!gamify.hasCheckedInToday ? 1 : 0)
+                }
+                activeView={view.kind}
+                isToolsOpen={isToolsMenuOpen}
+                onToolsOpenChange={setIsToolsMenuOpen}
+                onGoHome={resetToEditorialHome}
+                onSelectCategory={(catId) => openCategoryImmersion(catId)}
+                onOpenFlashDeals={() => {
+                  setView({ kind: 'store' });
+                  setSelectedStoreId(null);
+                  setQuickFilter('flash');
+                  setSearchQuery('');
+                }}
+                onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
+                onOpenWatchlist={() => setIsWatchlistOpen(true)}
+                onOpenBundleBuilder={() => {
+                  setBundleInitialProductId(undefined);
+                  setIsBundleOpen(true);
+                }}
+                onOpenRewardsHub={() => setIsRewardsHubOpen(true)}
+                onOpenWelcomeModal={() => setIsAuthPortalOpen(true)}
+                onOpenCart={() => setIsCartOpen(true)}
+                onOpenDashboard={() => setView({ kind: 'dashboard' })}
+                onOpenOrders={() => setView({ kind: 'orders' })}
+                onOpenMerchant={() => setView({ kind: 'merchant' })}
+                onOpenPublish={() => setIsPublishOpen(true)}
+                onOpenHelp={() => {
+                  setHelpInitialTab('faq');
+                  setIsHelpOpen(true);
+                }}
+              />
+            )}
 
             {/* Franja móvil continua superior (~30px), oculta en Centro del Comerciante */}
             <TopMarqueeBanner
@@ -442,53 +460,85 @@ export default function App() {
                   setSearchQuery('');
                 });
               }}
+              onOpenEscrowGuarantee={() => {
+                haptics.tap();
+                setHelpInitialTab('orders');
+                setIsHelpOpen(true);
+              }}
+              onOpenRewardsHub={() => {
+                haptics.tap();
+                setIsRewardsHubOpen(true);
+              }}
             />
 
-            {/* Cabecera Compacta de 2 Niveles (<= 98px, Smart Hide-on-Scroll) */}
-            <CompactHeader
-              query={searchQuery}
-              quickFilter={quickFilter}
-              selectedStoreId={selectedStoreId}
-              isCategoryContext={view.kind === 'immersion' || isFilteredMode}
-              points={gamify.points}
-              pendingRewardsCount={
-                (!gamify.hasSpunWheelToday ? 1 : 0) +
-                (!gamify.hasScratchedToday ? 1 : 0) +
-                (!gamify.hasPlayedFlashToday ? 1 : 0) +
-                (!gamify.hasCheckedInToday ? 1 : 0)
-              }
-              cartCount={store.totalItems}
-              subtotal={store.subtotal}
-              authLabel={auth.session?.name}
-              isMerchant={auth.isMerchant}
-              isRailOpen={isToolsMenuOpen}
-              activeEscrowCount={activeEscrowCount}
-              onGoHome={resetToEditorialHome}
-              onOpenToolsMenu={() => setIsToolsMenuOpen((prev) => !prev)}
-              onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
-              onOpenSearchPalette={() => setIsSearchPaletteOpen(true)}
-              onOpenRewardsHub={() => setIsRewardsHubOpen(true)}
-              onOpenProfile={() => setIsAuthPortalOpen(true)}
-              onOpenOrders={() => setView({ kind: 'orders' })}
-              onOpenSellerPublish={() => setIsPublishOpen(true)}
-              onOpenMerchant={() => {
-                if (auth.isMerchant) {
-                  setView({ kind: 'merchant' });
-                } else {
-                  setIsAuthPortalOpen(true);
+            {/* Cabecera Compacta de 2 Niveles (Smart Hide-on-Scroll, oculta en Centro del Comerciante) */}
+            {view.kind !== 'merchant' && (
+              <CompactHeader
+                query={searchQuery}
+                quickFilter={quickFilter}
+                selectedStoreId={selectedStoreId}
+                isCategoryContext={view.kind === 'immersion' || isFilteredMode}
+                points={gamify.points}
+                pendingRewardsCount={
+                  (!gamify.hasSpunWheelToday ? 1 : 0) +
+                  (!gamify.hasScratchedToday ? 1 : 0) +
+                  (!gamify.hasPlayedFlashToday ? 1 : 0) +
+                  (!gamify.hasCheckedInToday ? 1 : 0)
                 }
-              }}
-              onOpenCart={() => setIsCartOpen(true)}
-              onFilterChange={(f) => {
-                haptics.tick();
-                runViewTransition(() => {
-                  setSelectedStoreId(null);
-                  setQuickFilter(f);
-                  if (f === 'all') setSearchQuery('');
-                  if (view.kind !== 'store') setView({ kind: 'store' });
-                });
-              }}
-            />
+                cartCount={store.totalItems}
+                subtotal={store.subtotal}
+                authLabel={auth.session?.name}
+                isMerchant={auth.isMerchant}
+                isRailOpen={isToolsMenuOpen}
+                activeEscrowCount={activeEscrowCount}
+                recentSearches={gamify.recentSearches}
+                favoritesCount={activeWishlistIds.length}
+                onGoHome={resetToEditorialHome}
+                onOpenToolsMenu={() => setIsToolsMenuOpen((prev) => !prev)}
+                onSelectCategory={(catId) => openCategoryImmersion(catId)}
+                onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
+                onOpenSearchPalette={() => setIsSearchPaletteOpen(true)}
+                onSelectSearchTerm={(term) => {
+                  gamify.addRecentSearch(term);
+                  runViewTransition(() => {
+                    setSelectedStoreId(null);
+                    setQuickFilter('all');
+                    setSearchQuery(term);
+                    setView({ kind: 'store' });
+                  });
+                }}
+                onOpenRewardsHub={() => setIsRewardsHubOpen(true)}
+                onOpenProfile={() => setIsAuthPortalOpen(true)}
+                onOpenWatchlist={() => setIsWatchlistOpen(true)}
+                onOpenMessages={() => {
+                  setMessagesStoreId('studio-medellin');
+                  setIsMessagesOpen(true);
+                }}
+                onOpenOrders={() => setView({ kind: 'orders' })}
+                onOpenSellerPublish={() => setIsPublishOpen(true)}
+                onOpenMerchant={() => {
+                  if (auth.isMerchant) {
+                    setView({ kind: 'merchant' });
+                  } else {
+                    setIsAuthPortalOpen(true);
+                  }
+                }}
+                onOpenHelp={() => {
+                  setHelpInitialTab('faq');
+                  setIsHelpOpen(true);
+                }}
+                onOpenCart={() => setIsCartOpen(true)}
+                onFilterChange={(f) => {
+                  haptics.tick();
+                  runViewTransition(() => {
+                    setSelectedStoreId(null);
+                    setQuickFilter(f);
+                    if (f === 'all') setSearchQuery('');
+                    if (view.kind !== 'store') setView({ kind: 'store' });
+                  });
+                }}
+              />
+            )}
 
             {/* Área Principal */}
             <main className="flex-1 flex flex-col">
@@ -640,6 +690,17 @@ export default function App() {
                         pushEditorialToast({
                           title: '¡Agregado a Tu Selección!',
                           description: addedProd?.shortLabel ?? 'Pieza añadida',
+                          tone: 'success',
+                          actionLabel: 'Ver bolsa',
+                          onAction: () => setIsCartOpen(true),
+                        });
+                      }}
+                      onAddToCart={(prodId, varId, qty) => {
+                        store.addToCart(prodId, varId, qty);
+                        const addedProd = productMap.get(prodId);
+                        pushEditorialToast({
+                          title: '¡Agregado desde Vista rápida!',
+                          description: `${qty}× ${addedProd?.shortLabel ?? 'Pieza'}`,
                           tone: 'success',
                           actionLabel: 'Ver bolsa',
                           onAction: () => setIsCartOpen(true),
@@ -828,12 +889,14 @@ export default function App() {
             )}
 
             {/* Bandeja + Tabla Comparadora Editorial 1px */}
-            <CompareTray
-              products={compareProducts}
-              onOpenCompare={() => setIsCompareOpen(true)}
-              onRemoveProduct={store.toggleCompare}
-              onClear={store.clearCompare}
-            />
+            {view.kind !== 'merchant' && (
+              <CompareTray
+                products={compareProducts}
+                onOpenCompare={() => setIsCompareOpen(true)}
+                onRemoveProduct={store.toggleCompare}
+                onClear={store.clearCompare}
+              />
+            )}
 
             {isCompareOpen && (
               <Suspense fallback={null}>
@@ -956,12 +1019,14 @@ export default function App() {
             )}
 
             {/* Prueba Social Discreta */}
-            <LiveSocialProofToast
-              paused={view.kind === 'immersion'}
-              onSelectEvent={(catId, prodId) =>
-                openCategoryImmersion(catId, prodId)
-              }
-            />
+            {view.kind !== 'merchant' && (
+              <LiveSocialProofToast
+                paused={view.kind === 'immersion'}
+                onSelectEvent={(catId, prodId) =>
+                  openCategoryImmersion(catId, prodId)
+                }
+              />
+            )}
 
             {/* Bus Unificado de Notificaciones Editoriales */}
             <EditorialToastViewport />

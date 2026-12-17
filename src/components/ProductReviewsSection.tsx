@@ -41,7 +41,7 @@ export function ProductReviewsSection({
         <div
           className={`p-3.5 rounded-xl border space-y-2.5 ${
             isLight
-              ? 'bg-[#EFE9DC]/65 border-[#1C1917]/12'
+              ? 'bg-[#F7F7F7] border-[#1C1917]/10'
               : 'bg-black/20 border-white/15'
           }`}
         >
@@ -116,7 +116,7 @@ export function ProductReviewsSection({
                 key={tag}
                 className={`px-2 py-0.5 rounded-full border text-[10px] font-medium ${
                   isLight
-                    ? 'bg-[#EFE9DC] border-[#1C1917]/12 text-[#1A1816]'
+                    ? 'bg-[#F7F7F7] border-[#1C1917]/12 text-[#1A1816]'
                     : 'bg-white/10 border-white/15 text-white/90'
                 }`}
               >
@@ -131,7 +131,7 @@ export function ProductReviewsSection({
                 key={rev.id}
                 className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${
                   isLight
-                    ? 'bg-[#EFE9DC]/55 border-[#1C1917]/12'
+                    ? 'bg-[#F7F7F7] border-[#1C1917]/10'
                     : 'bg-black/20 border-white/15'
                 }`}
               >

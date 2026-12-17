@@ -37,7 +37,7 @@ export function CompareModal({
       <div
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl max-h-[90vh] overflow-y-auto bg-[#F5F1E8] border border-[#1C1917]/15 rounded-3xl text-[#1C1917] shadow-2xl"
+        className="w-full max-w-5xl max-h-[90vh] overflow-y-auto bg-[#FFFFFF] border border-[#1C1917]/15 rounded-3xl text-[#1C1917] shadow-2xl"
       >
         {/* Cabecera Editorial */}
         <div className="px-6 py-4 border-b border-[#1C1917]/12 flex items-center justify-between gap-4 bg-white/60 sticky top-0 z-10 backdrop-blur-xs">
@@ -116,7 +116,7 @@ export function CompareModal({
 
             <tbody className="divide-y divide-[#1C1917]/10">
               <tr className="divide-x divide-[#1C1917]/10">
-                <th className="p-4 font-semibold text-[#57534E] bg-[#F5F1E8]">
+                <th className="p-4 font-semibold text-[#57534E] bg-[#F7F7F7]">
                   Precio Directo (COP)
                 </th>
                 {products.map((prod) => (
@@ -137,7 +137,7 @@ export function CompareModal({
               </tr>
 
               <tr className="divide-x divide-[#1C1917]/10">
-                <th className="p-4 font-semibold text-[#57534E] bg-[#F5F1E8]">
+                <th className="p-4 font-semibold text-[#57534E] bg-[#F7F7F7]">
                   Banda de Mercado (P25 / P50 / P75)
                 </th>
                 {products.map((prod) => {
@@ -167,7 +167,7 @@ export function CompareModal({
               </tr>
 
               <tr className="divide-x divide-[#1C1917]/10">
-                <th className="p-4 font-semibold text-[#57534E] bg-[#F5F1E8]">
+                <th className="p-4 font-semibold text-[#57534E] bg-[#F7F7F7]">
                   Variantes disponibles
                 </th>
                 {products.map((prod) => (
@@ -192,7 +192,7 @@ export function CompareModal({
               </tr>
 
               <tr className="divide-x divide-[#1C1917]/10">
-                <th className="p-4 font-semibold text-[#57534E] bg-[#F5F1E8]">
+                <th className="p-4 font-semibold text-[#57534E] bg-[#F7F7F7]">
                   Especificaciones y Puntos Clave
                 </th>
                 {products.map((prod) => (
@@ -212,7 +212,7 @@ export function CompareModal({
               </tr>
 
               <tr className="divide-x divide-[#1C1917]/10 bg-white">
-                <th className="p-4 font-semibold text-[#57534E] bg-[#F5F1E8]">
+                <th className="p-4 font-semibold text-[#57534E] bg-[#F7F7F7]">
                   Acción directa
                 </th>
                 {products.map((prod) => {

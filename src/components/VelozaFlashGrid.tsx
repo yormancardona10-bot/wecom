@@ -3,6 +3,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Eye,
   Flame,
   Heart,
   Plus,
@@ -34,6 +35,7 @@ import {
   type SubfilterId,
 } from '../utils/subcategoryFilters';
 import { runViewTransition } from '../utils/viewTransition';
+import { QuickViewModal } from './QuickViewModal';
 import { ResilientImage } from './ResilientImage';
 import { SubcategoryBar } from './SubcategoryBar';
 import { ActionButton } from './ui/ActionButton';
@@ -57,6 +59,7 @@ interface VelozaFlashGridProps {
   onToggleWishlist?: (product: Product) => void;
   onSelectProduct: (categoryId: CategoryId, productId: string) => void;
   onQuickAdd: (productId: string, variantId: string) => void;
+  onAddToCart?: (productId: string, variantId: string, quantity: number) => void;
   onResetToEditorial: () => void;
 }
 
@@ -80,9 +83,11 @@ export function VelozaFlashGrid({
   onToggleWishlist,
   onSelectProduct,
   onQuickAdd,
+  onAddToCart,
   onResetToEditorial,
 }: VelozaFlashGridProps) {
   const [addedId, setAddedId] = useState<string | null>(null);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const addedTimerRef = useRef<number | null>(null);
   const [page, setPage] = useState(1);
   const [internalSubfilter, setInternalSubfilter] = useState<SubfilterId>('all');
@@ -325,8 +330,22 @@ export function VelozaFlashGrid({
                       src={product.image}
                       alt={product.imageAlt}
                       fallbackTitle={cleanTitle}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                     />
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        haptics.tap();
+                        setQuickViewProduct(product);
+                      }}
+                      aria-label={`Vista rápida de ${product.shortLabel}`}
+                      className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 rounded-full bg-[#FFFFFF]/95 hover:bg-[#1A1816] text-[#1A1816] hover:text-[#FFFFFF] border border-[#1C1917]/15 shadow-sm text-[11px] font-semibold inline-flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity duration-150 cursor-pointer whitespace-nowrap"
+                    >
+                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Vista rápida</span>
+                    </button>
 
                     <div className="absolute top-3 left-3 flex items-center gap-1.5 pointer-events-none">
                       <span className="px-2.5 py-0.5 rounded-full bg-[#9E1B32] text-white text-[11px] font-bold tabular-nums">
@@ -560,6 +579,21 @@ export function VelozaFlashGrid({
           </div>
         </div>
       )}
+
+      <QuickViewModal
+        product={quickViewProduct}
+        onClose={() => setQuickViewProduct(null)}
+        onAddToCart={(prodId, varId, qty) => {
+          if (onAddToCart) {
+            onAddToCart(prodId, varId, qty);
+          } else {
+            for (let i = 0; i < qty; i += 1) {
+              onQuickAdd(prodId, varId);
+            }
+          }
+        }}
+        onInspectFull={onSelectProduct}
+      />
     </div>
   );
 }

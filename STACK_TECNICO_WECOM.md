@@ -68,11 +68,11 @@
 
 | Librería / Tecnología | Versión | Uso Concreto |
 | :--- | :--- | :--- |
-| **Dexie.js** | `^4.4.7` | Base de datos IndexedDB (`WecomVelozaDB` v5 en `src/db/wecomDb.ts`) para productos, órdenes Escrow, analítica, favoritos, tiendas, promociones, usuarios, conversaciones y mensajes |
+| **Dexie.js** | `^4.4.7` | Base de datos IndexedDB (`WecomVelozaDB` v6 en `src/db/wecomDb.ts`) para productos, órdenes Escrow, analítica, favoritos, tiendas, promociones, usuarios, conversaciones y mensajes |
 | **dexie-react-hooks** (`useLiveQuery`) | `^4.4.0` | Suscripción reactiva en tiempo real entre interfaz comprador/comerciante e IndexedDB |
 | **localStorage** | API nativa Web | Estado de carrito, sesión (`wecom_auth_session_v1`), cupones, rachas y premios |
 | **vite-plugin-pwa** (Workbox) | `^2.0.0` | Service Worker offline (`dist/sw.js`), Web App Manifest (`#F5F1E8`), precaché selectiva (excluyendo WASM/3D pesados) y caché runtime de imágenes y Google Fonts |
-| **DLP & Sanitización** | Módulos internos | Enmascaramiento de teléfonos/enlaces en chat pre-compra (`merchantChat.ts`), neutralización CSV contra inyección de fórmulas (`merchantOps.ts`) y escape HTML en comprobantes (`receiptExport.ts`) |
+| **DLP & Sanitización** | Módulos internos | Enmascaramiento de teléfonos/enlaces en chat pre-compra (`MessagesCenterModal.tsx`), exportación segura de pedidos (`MerchantOrdersBoard.tsx`) y comprobantes con QR (`checkout.ts`, `qrSvg.ts`) |
 
 ---
 
@@ -80,7 +80,7 @@
 
 | Herramienta | Versión | Uso Concreto |
 | :--- | :--- | :--- |
-| **Vitest** | `^5.1.2` | Runner de pruebas unitarias y de integración (`29` archivos, `126` tests en `src/**/__tests__/**/*.test.ts`) |
+| **Vitest** | `^5.1.2` | Runner de pruebas unitarias y de integración (`32` archivos, `128` tests en `src/**/__tests__/**/*.test.ts`) |
 | **jsdom** | `^31.3.0` | Entorno DOM simulado para pruebas de componentes React 19 |
 | **fake-indexeddb** | `^6.2.9` | Simulación completa de IndexedDB en Vitest para pruebas de `WecomVelozaDB` |
 | **TypeScript (`tsc --noEmit`)** | `^7.0.2` | Validación de tipos en `npm run lint` y `npm run check` |
@@ -105,7 +105,7 @@ Registrados en `skills-lock.json` y guías del entorno de desarrollo:
 ## 8. CI/CD, Hosting y Empaquetado
 
 - **Scripts (`package.json`):** `dev` (`vite --port=3000 --host=0.0.0.0`), `build` (`vite build`), `preview`, `clean`, `lint` (`tsc --noEmit`), `test` (`vitest run`), `check` (`tsc --noEmit && vitest run && npm run build`).
-- **GitHub Actions (`.github/workflows/static.yml`):** Node `22`, `npm ci`, `npm run lint && npm test`, `npm run build` con `VITE_BASE_PATH` dinámico y despliegue a **GitHub Pages** (`actions/deploy-pages@v4`).
+- **GitHub Actions (`.github/workflows/ci.yml` y `.github/workflows/static.yml`):** Node `22`, `npm ci`, `npm run check` en PRs (`ci.yml`) y validación + `npm run build` con `VITE_BASE_PATH` dinámico y despliegue a **GitHub Pages** (`static.yml`, `actions/deploy-pages@v4`).
 - **Despliegue alternativo configurado:**
   - **Vercel (`vercel.json`):** SPA rewrites hacia `/index.html`, `Cache-Control: no-cache` para `/sw.js` y `manifest.webmanifest`, y caché inmutable de 1 año para `/assets/*`.
   - **Netlify (`netlify.toml`):** build `npm run build` desde `dist/`, redirect `/* -> /index.html` (`200`) y cabeceras PWA equivalentes.

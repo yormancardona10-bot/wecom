@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef, useState } from 'react';
-import { Gift, Sparkles, Tag, X } from 'lucide-react';
+import { Gift, RotateCcw, Sparkles, Tag, X } from 'lucide-react';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { fireEditorialConfetti } from '../hooks/useGamificationStore';
 import { trackEvent } from '../utils/analytics';
@@ -31,7 +31,9 @@ export function MysteryBoxModal({
 }: MysteryBoxModalProps) {
   const [opened, setOpened] = useState(alreadyClaimed);
   const [sealTaps, setSealTaps] = useState(0);
+  const [replayKey, setReplayKey] = useState(0);
   const sealTapsRef = useRef(0);
+  const claimedOnceRef = useRef(alreadyClaimed);
 
   useDialogA11y(isOpen, onClose);
 
@@ -46,15 +48,18 @@ export function MysteryBoxModal({
     haptics.reward();
     soundFx.playReward();
     fireEditorialConfetti();
-    onClaimBox(giftLabel, 'MYSTERY35');
-    trackEvent({
-      type: 'game_played',
-      meta: JSON.stringify({
-        game: 'mystery_box_3d',
-        prize: giftLabel,
-        coupon: 'MYSTERY35',
-      }),
-    });
+    if (!claimedOnceRef.current) {
+      claimedOnceRef.current = true;
+      onClaimBox(giftLabel, 'MYSTERY35');
+      trackEvent({
+        type: 'game_played',
+        meta: JSON.stringify({
+          game: 'mystery_box_3d',
+          prize: giftLabel,
+          coupon: 'MYSTERY35',
+        }),
+      });
+    }
   };
 
   const handleBoxTap = () => {
@@ -69,6 +74,14 @@ export function MysteryBoxModal({
       return;
     }
     triggerReveal();
+  };
+
+  const handleReplay = () => {
+    haptics.tick();
+    sealTapsRef.current = 0;
+    setSealTaps(0);
+    setOpened(false);
+    setReplayKey((k) => k + 1);
   };
 
   return (
@@ -112,6 +125,7 @@ export function MysteryBoxModal({
             }
           >
             <MysteryBox3D
+              key={replayKey}
               taps={sealTaps}
               opened={opened}
               onTapBox={handleBoxTap}
@@ -120,9 +134,21 @@ export function MysteryBoxModal({
 
           {!opened ? (
             <div className="space-y-3">
-              <p className="text-xs text-[#57534E]">
-                Toca la caja 3 veces (Sello: {sealTaps}/3 toques) o ábrela directamente para revelar tu regalo.
-              </p>
+              <div className="space-y-1.5">
+                <p className="text-xs text-[#57534E]">
+                  Toca la caja 3 veces (Sello: {sealTaps}/3 toques) o ábrela directamente para revelar tu regalo.
+                </p>
+                <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+                  {[1, 2, 3].map((step) => (
+                    <span
+                      key={step}
+                      className={`h-1.5 w-8 rounded-full transition-colors ${
+                        sealTaps >= step ? 'bg-[#C49A45]' : 'bg-[#1A1816]/12'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <KineticRewardButton
                   variant="terracotta"
@@ -156,20 +182,31 @@ export function MysteryBoxModal({
                 </span>
               </div>
               <p className="text-sm font-bold text-[#1A1816]">{giftLabel}</p>
-              <KineticRewardButton
-                variant="forest"
-                fullWidth
-                readyPulse
-                onClick={() => {
-                  soundFx.playReward();
-                  haptics.success();
-                  onApplyCoupon('MYSTERY35');
-                  onClose();
-                }}
-              >
-                <Tag className="w-4 h-4" aria-hidden="true" />
-                Aplicar en mi bolsa ahora
-              </KineticRewardButton>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <ActionButton
+                  variant="secondary"
+                  size="md"
+                  onClick={handleReplay}
+                  className="sm:w-auto shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  Repetir 3D
+                </ActionButton>
+                <KineticRewardButton
+                  variant="forest"
+                  fullWidth
+                  readyPulse
+                  onClick={() => {
+                    soundFx.playReward();
+                    haptics.success();
+                    onApplyCoupon('MYSTERY35');
+                    onClose();
+                  }}
+                >
+                  <Tag className="w-4 h-4" aria-hidden="true" />
+                  Aplicar en mi bolsa ahora
+                </KineticRewardButton>
+              </div>
             </div>
           )}
         </div>

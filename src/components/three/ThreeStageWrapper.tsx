@@ -8,8 +8,9 @@ import {
   type ReactNode,
 } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, Lightformer } from '@react-three/drei';
+import { ContactShadows } from '@react-three/drei';
 import * as THREE from 'three';
+import { ProceduralRoomEnvironment } from '../games3d/pbrKit';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -112,35 +113,7 @@ function ProceduralStudioEnvironment({
 
   return (
     <>
-      <Environment resolution={256} frames={1}>
-        {/* Softbox cenital cálido */}
-        <Lightformer
-          form="rect"
-          intensity={2.4}
-          color="#FFF8EE"
-          position={[0, 5.6, 1.8]}
-          rotation={[Math.PI / 2, 0, 0]}
-          scale={[8.5, 4.2, 1]}
-        />
-        {/* Rebote lateral arena editorial */}
-        <Lightformer
-          form="rect"
-          intensity={1.55}
-          color="#F5F1E8"
-          position={[-5.4, 2.2, 2.6]}
-          rotation={[0, Math.PI / 2.6, 0]}
-          scale={[5.2, 4.2, 1]}
-        />
-        {/* Luz de contorno dorada */}
-        <Lightformer
-          form="ring"
-          intensity={2.2}
-          color="#C49A45"
-          position={[4.6, 3.2, -3.4]}
-          rotation={[0, -Math.PI / 3, 0]}
-          scale={[3.8, 3.8, 1]}
-        />
-      </Environment>
+      <ProceduralRoomEnvironment environmentIntensity={0.9} />
 
       <hemisphereLight args={['#DDE7F2', '#2E2620', 0.65]} />
       <directionalLight

@@ -221,7 +221,7 @@ describe('Fase 14: Español Integral, Scroll Libre, Divulgación Progresiva y Sh
     });
   });
 
-  it('CategoryImmersionView organiza especificaciones, reseñas y bundle en 3 pestañas 1px y usa "Agregar a tu bolsa"', () => {
+  it('CategoryImmersionView organiza descripción, especificaciones, envío/escrow y reseñas en 4 pestañas 1px y usa "Agregar a tu bolsa"', () => {
     const root = createRoot(host!);
     const onOpenBundleBuilder = vi.fn();
 
@@ -253,11 +253,12 @@ describe('Fase 14: Español Integral, Scroll Libre, Divulgación Progresiva y Sh
     );
 
     const tabs = Array.from(host!.querySelectorAll('[role="tab"]'));
-    expect(tabs).toHaveLength(3);
+    expect(tabs).toHaveLength(4);
     expect(tabs.map((t) => t.textContent)).toEqual([
+      'Descripción',
       'Especificaciones',
+      'Envío y Escrow',
       'Reseñas y Preguntas',
-      'Armar Set (-12%)',
     ]);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
 
@@ -265,9 +266,10 @@ describe('Fase 14: Español Integral, Scroll Libre, Divulgación Progresiva y Sh
       (tabs[2] as HTMLButtonElement).click();
     });
     expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+    expect(host!.textContent).toContain('Custodia Escrow WECOM');
 
     const bundleCta = Array.from(host!.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Abrir Armador de Set (-12%)')
+      b.textContent?.includes('Combinar en Set (-12%)')
     );
     expect(bundleCta).toBeDefined();
 

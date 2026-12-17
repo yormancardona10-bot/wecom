@@ -478,7 +478,7 @@ export function filterCatalogProducts(
 ): Product[] {
   const normalized = query.trim().toLowerCase();
 
-  return sourceProducts.filter((p) => {
+  const matches = sourceProducts.filter((p) => {
     if (officialStoreId && getOfficialStoreForProduct(p).id !== officialStoreId) {
       return false;
     }
@@ -493,7 +493,11 @@ export function filterCatalogProducts(
       case 'flash':
         return p.isFlashDeal;
       case 'top':
-        return p.isTopSeller;
+        return p.isTopSeller || p.soldCount >= 50;
+      case 'premium':
+        return p.price >= 150000;
+      case 'rated':
+        return p.rating >= 4.7;
       case 'tech':
         return p.categoryId === 'tech-core' || p.categoryId === 'electro-lab';
       case 'living':
@@ -504,4 +508,25 @@ export function filterCatalogProducts(
         return true;
     }
   });
+
+  if (quickFilter === 'premium') {
+    return [...matches].sort((a, b) => b.price - a.price);
+  }
+  if (quickFilter === 'top') {
+    return [...matches].sort((a, b) => b.soldCount - a.soldCount);
+  }
+  if (quickFilter === 'rated') {
+    return [...matches].sort((a, b) => {
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      return b.reviewCount - a.reviewCount;
+    });
+  }
+  if (quickFilter === 'flash') {
+    return [...matches].sort((a, b) => b.discountPercent - a.discountPercent);
+  }
+  if (quickFilter === 'under49') {
+    return [...matches].sort((a, b) => a.price - b.price);
+  }
+
+  return matches;
 }

@@ -374,6 +374,7 @@ function ScratchScene({
     const pct = computeScratchedPct();
     onProgress(pct);
     if (pct >= 55) {
+      isScratchingRef.current = false;
       onReveal();
     }
   };
@@ -530,9 +531,27 @@ function ScratchScene({
               onPointerDown={(e) => {
                 e.stopPropagation();
                 isScratchingRef.current = true;
+                try {
+                  (e.nativeEvent?.target as Element | undefined)?.setPointerCapture?.(
+                    e.pointerId
+                  );
+                } catch {
+                  // Ignorar si el navegador no soporta captura de puntero en canvas
+                }
                 if (e.uv) scratchAtUv(e.uv, e.point);
               }}
-              onPointerUp={() => {
+              onPointerUp={(e) => {
+                isScratchingRef.current = false;
+                lastUvRef.current = null;
+                try {
+                  (e.nativeEvent?.target as Element | undefined)?.releasePointerCapture?.(
+                    e.pointerId
+                  );
+                } catch {
+                  // Ignorar
+                }
+              }}
+              onPointerCancel={() => {
                 isScratchingRef.current = false;
                 lastUvRef.current = null;
               }}
@@ -626,10 +645,16 @@ export function ScratchCard3D({
 }: ScratchCard3DProps) {
   const [revealed, setRevealed] = useState(hasScratchedToday);
   const [scratchPct, setScratchPct] = useState(hasScratchedToday ? 100 : 0);
+  const [practiceKey, setPracticeKey] = useState(0);
+  const rewardedOnceRef = useRef(hasScratchedToday);
   const prizeCode =
     lastScratchPrize && lastScratchPrize.toUpperCase().includes('VELOZA')
       ? 'WECOM25'
       : lastScratchPrize || 'WECOM25';
+
+  const handleProgress = (pct: number) => {
+    setScratchPct((prev) => (prev === pct ? prev : pct));
+  };
 
   const handleReveal = () => {
     if (revealed) return;
@@ -638,27 +663,49 @@ export function ScratchCard3D({
     haptics.reward();
     soundFx.playReward();
     fireEditorialConfetti();
-    onCompleteScratch(prizeCode, 40);
-    trackEvent({
-      type: 'game_played',
-      meta: JSON.stringify({
-        game: 'scratch_3d',
-        prizeCode,
-        points: 40,
-      }),
-    });
+    if (!rewardedOnceRef.current) {
+      rewardedOnceRef.current = true;
+      onCompleteScratch(prizeCode, 40);
+      trackEvent({
+        type: 'game_played',
+        meta: JSON.stringify({
+          game: 'scratch_3d',
+          prizeCode,
+          points: 40,
+        }),
+      });
+    }
   };
+
+  const handlePracticeAgain = () => {
+    haptics.tick();
+    setRevealed(false);
+    setScratchPct(0);
+    setPracticeKey((k) => k + 1);
+  };
+
+  const progressRatio = Math.min(100, Math.round((scratchPct / 55) * 100));
 
   return (
     <div className="space-y-4">
       <Scene3DContainer
+        key={practiceKey}
         customLighting
         cameraPosition={[0, 0.1, 4.2]}
         fov={38}
+        className="touch-none select-none"
         overlay={
           !revealed ? (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-white/90 border border-[#1A1816]/15 text-[11px] font-mono text-[#1A1816] pointer-events-none tabular-nums">
-              Raspado: {scratchPct}% / 55%
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-full bg-white border border-[#1A1816]/15 shadow-xs pointer-events-none flex items-center gap-2.5">
+              <span className="text-[11px] font-mono font-semibold text-[#1A1816] tabular-nums whitespace-nowrap">
+                Raspado: {scratchPct}% / 55%
+              </span>
+              <span className="w-16 h-1.5 rounded-full bg-[#EFE9DC] overflow-hidden shrink-0">
+                <span
+                  className="block h-full bg-[#C49A45] transition-all duration-150"
+                  style={{ width: `${progressRatio}%` }}
+                />
+              </span>
             </div>
           ) : null
         }
@@ -666,7 +713,7 @@ export function ScratchCard3D({
         <ScratchScene
           revealed={revealed}
           prizeCode={prizeCode}
-          onProgress={setScratchPct}
+          onProgress={handleProgress}
           onReveal={handleReveal}
         />
       </Scene3DContainer>
@@ -686,14 +733,23 @@ export function ScratchCard3D({
               </p>
             </div>
           </div>
-          <KineticRewardButton
-            variant="forest"
-            readyPulse
-            onClick={() => onApplyCoupon(prizeCode)}
-          >
-            <Tag className="w-3.5 h-3.5" aria-hidden="true" />
-            Usar cupón en mi bolsa
-          </KineticRewardButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePracticeAgain}
+              className="min-h-[44px] px-3 rounded-full border border-[#1A1816]/15 bg-white hover:bg-[#EFE9DC] text-xs font-medium text-[#1A1816] transition-colors cursor-pointer"
+            >
+              Raspar de nuevo
+            </button>
+            <KineticRewardButton
+              variant="forest"
+              readyPulse
+              onClick={() => onApplyCoupon(prizeCode)}
+            >
+              <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+              Usar cupón en mi bolsa
+            </KineticRewardButton>
+          </div>
         </div>
       ) : (
         <div className="flex justify-center">

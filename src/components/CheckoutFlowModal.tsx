@@ -361,7 +361,7 @@ export function CheckoutFlowModal({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl h-full sm:h-auto sm:max-h-[92vh] bg-[#F5F1E8] text-[#1A1816] sm:rounded-2xl border border-[#1C1917]/15 flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-2xl h-full sm:h-auto sm:max-h-[92vh] bg-[#FFFFFF] text-[#1A1816] sm:rounded-2xl border border-[#1C1917]/15 flex flex-col overflow-hidden shadow-2xl"
       >
         {/* Cabecera visual de 3 pasos */}
         <div className="px-5 sm:px-6 py-4 bg-[#FFFFFF] border-b border-[#1C1917]/12 space-y-3">
@@ -385,7 +385,7 @@ export function CheckoutFlowModal({
               type="button"
               onClick={onClose}
               aria-label="Cerrar checkout"
-              className="w-10 h-10 rounded-full border border-[#1C1917]/14 bg-[#F5F1E8] hover:bg-[#EFE9DC] flex items-center justify-center text-[#1A1816] cursor-pointer shrink-0"
+              className="w-10 h-10 rounded-full border border-[#1C1917]/14 bg-[#F7F7F7] hover:bg-[#EFEFEF] flex items-center justify-center text-[#1A1816] cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -403,10 +403,10 @@ export function CheckoutFlowModal({
                   key={item.id}
                   className={`px-2.5 py-1.5 rounded-lg border text-center font-mono text-[11px] font-semibold transition-colors ${
                     isCurrent
-                      ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
+                      ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
                       : isDone
                         ? 'bg-[#E8F3ED] text-[#045743] border-[#045743]/25'
-                        : 'bg-[#F5F1E8] text-[#57534E] border-[#1C1917]/12'
+                        : 'bg-[#F7F7F7] text-[#57534E] border-[#1C1917]/12'
                   }`}
                 >
                   {item.label}
@@ -440,13 +440,13 @@ export function CheckoutFlowModal({
                     </p>
                   </div>
 
-                  <span className="font-mono text-xs px-3 py-1 rounded-full bg-[#EFE9DC] border border-[#1C1917]/14 text-[#1A1816] font-semibold">
+                  <span className="font-mono text-xs px-3 py-1 rounded-full bg-[#F7F7F7] border border-[#1C1917]/14 text-[#1A1816] font-semibold">
                     {formatPaymentMethodLabel(confirmedOrder.customer.paymentMethod)}
                   </span>
                 </div>
 
                 {/* Bloque QR + PIN de 6 dígitos destacado */}
-                <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/12">
+                <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-xl bg-[#F7F7F7] border border-[#1C1917]/12">
                   <div className="p-2 bg-white rounded-xl border border-[#1C1917]/15 shrink-0">
                     <img
                       src={confirmedQrUrl}
@@ -586,8 +586,8 @@ export function CheckoutFlowModal({
                     onClick={() => handleSelectDeliveryMode('urban_aburra')}
                     className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer space-y-1 ${
                       deliveryMode === 'urban_aburra'
-                        ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
-                        : 'bg-[#F5F1E8] text-[#1A1816] border-[#1C1917]/14 hover:border-[#1A1816]'
+                        ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
+                        : 'bg-[#F7F7F7] text-[#1A1816] border-[#1C1917]/14 hover:border-[#1A1816]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -599,7 +599,7 @@ export function CheckoutFlowModal({
                     <p
                       className={`text-[11px] ${
                         deliveryMode === 'urban_aburra'
-                          ? 'text-[#F5F1E8]/80'
+                          ? 'text-[#FFFFFF]/80'
                           : 'text-[#57534E]'
                       }`}
                     >
@@ -614,8 +614,8 @@ export function CheckoutFlowModal({
                     onClick={() => handleSelectDeliveryMode('store_pickup')}
                     className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer space-y-1 ${
                       deliveryMode === 'store_pickup'
-                        ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
-                        : 'bg-[#F5F1E8] text-[#1A1816] border-[#1C1917]/14 hover:border-[#1A1816]'
+                        ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
+                        : 'bg-[#F7F7F7] text-[#1A1816] border-[#1C1917]/14 hover:border-[#1A1816]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -627,7 +627,7 @@ export function CheckoutFlowModal({
                     <p
                       className={`text-[11px] ${
                         deliveryMode === 'store_pickup'
-                          ? 'text-[#F5F1E8]/80'
+                          ? 'text-[#FFFFFF]/80'
                           : 'text-[#57534E]'
                       }`}
                     >
@@ -661,7 +661,7 @@ export function CheckoutFlowModal({
                     </div>
                   </div>
                 ) : (
-                  <div className="p-3.5 rounded-xl bg-[#EFE9DC] border border-[#1C1917]/14 space-y-2.5">
+                  <div className="p-3.5 rounded-xl bg-[#F7F7F7] border border-[#1C1917]/14 space-y-2.5">
                     <p className="text-xs font-bold text-[#1A1816]">
                       Punto de recogida en el Valle de Aburrá
                     </p>
@@ -745,7 +745,7 @@ export function CheckoutFlowModal({
                         onBlur={() => handleFieldBlur('city')}
                         placeholder="Ej. Pereira, Manizales, Chía"
                         aria-invalid={Boolean(errors.city)}
-                        className={`w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#F5F1E8] border rounded-xl focus:outline-none ${
+                        className={`w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#F7F7F7] border rounded-xl focus:outline-none ${
                           errors.city
                             ? 'border-[#9E1B32]'
                             : 'border-[#1C1917]/20 focus:border-[#1C1917]'
@@ -765,7 +765,7 @@ export function CheckoutFlowModal({
                     className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
                       shippingEstimate.isFreeShipping
                         ? 'bg-[#E8F3ED] border-[#045743]/25 text-[#045743]'
-                        : 'bg-[#F5F1E8] border-[#1C1917]/12 text-[#1A1816]'
+                        : 'bg-[#F7F7F7] border-[#1C1917]/12 text-[#1A1816]'
                     }`}
                   >
                     <div className="flex items-center gap-2 font-semibold">
@@ -804,7 +804,7 @@ export function CheckoutFlowModal({
                       onBlur={() => handleFieldBlur('fullName')}
                       placeholder="Ej. Camila Restrepo"
                       aria-invalid={Boolean(errors.fullName)}
-                      className={`w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#F5F1E8] border rounded-xl focus:outline-none ${
+                      className={`w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#F7F7F7] border rounded-xl focus:outline-none ${
                         errors.fullName
                           ? 'border-[#9E1B32]'
                           : 'border-[#1C1917]/20 focus:border-[#1C1917]'
@@ -837,7 +837,7 @@ export function CheckoutFlowModal({
                       onBlur={() => handleFieldBlur('phone')}
                       placeholder="300 456 7890"
                       aria-invalid={Boolean(errors.phone)}
-                      className={`w-full min-h-[44px] px-3.5 py-2 text-xs font-mono bg-[#F5F1E8] border rounded-xl focus:outline-none ${
+                      className={`w-full min-h-[44px] px-3.5 py-2 text-xs font-mono bg-[#F7F7F7] border rounded-xl focus:outline-none ${
                         errors.phone
                           ? 'border-[#9E1B32]'
                           : 'border-[#1C1917]/20 focus:border-[#1C1917]'
@@ -872,7 +872,7 @@ export function CheckoutFlowModal({
                     onBlur={() => handleFieldBlur('address')}
                     placeholder="Calle 10 # 43A-20, Apto 301 · Barrio"
                     aria-invalid={Boolean(errors.address)}
-                    className={`w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#F5F1E8] border rounded-xl focus:outline-none ${
+                    className={`w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#F7F7F7] border rounded-xl focus:outline-none ${
                       errors.address
                         ? 'border-[#9E1B32]'
                         : 'border-[#1C1917]/20 focus:border-[#1C1917]'
@@ -899,7 +899,7 @@ export function CheckoutFlowModal({
                     value={deliveryNotes}
                     onChange={(e) => setDeliveryNotes(e.target.value)}
                     placeholder="Ej. Dejar en portería torre B o llamar al llegar"
-                    className="w-full min-h-[40px] px-3.5 py-2 text-xs bg-[#F5F1E8] border border-[#1C1917]/15 rounded-xl focus:outline-none focus:border-[#1C1917]"
+                    className="w-full min-h-[40px] px-3.5 py-2 text-xs bg-[#F7F7F7] border border-[#1C1917]/15 rounded-xl focus:outline-none focus:border-[#1C1917]"
                   />
                 </div>
               </div>
@@ -949,7 +949,7 @@ export function CheckoutFlowModal({
                         }}
                         className={`min-h-[68px] p-4 rounded-xl border text-left transition-colors cursor-pointer flex flex-col justify-between gap-1.5 focus-visible:outline-2 focus-visible:outline-[#1A1816] ${
                           selected
-                            ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
+                            ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
                             : 'bg-white text-[#1A1816] border-[#1C1917]/14 hover:border-[#1A1816]'
                         }`}
                       >
@@ -960,7 +960,7 @@ export function CheckoutFlowModal({
                           <span
                             className={`font-mono text-[10px] px-2 py-0.5 rounded-full border ${
                               selected
-                                ? 'bg-white/15 border-white/25 text-[#F5F1E8]'
+                                ? 'bg-white/15 border-white/25 text-[#FFFFFF]'
                                 : 'bg-[#E8F3ED] border-[#045743]/20 text-[#045743]'
                             }`}
                           >
@@ -969,7 +969,7 @@ export function CheckoutFlowModal({
                         </div>
                         <p
                           className={`text-[11px] leading-snug ${
-                            selected ? 'text-[#F5F1E8]/80' : 'text-[#57534E]'
+                            selected ? 'text-[#FFFFFF]/80' : 'text-[#57534E]'
                           }`}
                         >
                           {opt.subtitle}

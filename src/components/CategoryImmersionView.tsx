@@ -8,14 +8,17 @@ import {
   Heart,
   Layers,
   Lock,
+  MapPin,
   Megaphone,
   MessageSquare,
   Minus,
   Moon,
   Plus,
+  Ruler,
   ScanFace,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Store,
   Sun,
   Truck,
@@ -26,6 +29,7 @@ import {
 import { CATEGORIES, formatCOP, PRODUCTS } from '../data/catalog';
 import { getOfficialStoreForProduct } from '../data/officialStores';
 import type {
+  AntioquiaMunicipality,
   CategoryId,
   DeliveryMode,
   OfficialStoreId,
@@ -39,6 +43,10 @@ import {
   isPlayableVideoUrl,
 } from '../utils/aiVideoProviders';
 import { formatEditorialTitle } from '../utils/catalogFormatters';
+import {
+  ABURRA_MUNICIPALITIES,
+  estimateAburraDelivery,
+} from '../utils/deliveryEstimator';
 import { haptics } from '../utils/haptics';
 import {
   buildFallbackMultiViews,
@@ -155,6 +163,11 @@ export function CategoryImmersionView({
   const [quantity, setQuantity] = useState(1);
   const [deliveryPreference, setDeliveryPreference] =
     useState<DeliveryMode>('urban_aburra');
+  const [municipality, setMunicipality] =
+    useState<AntioquiaMunicipality>('Medellín');
+  const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
+  const [showStickyDesktopBar, setShowStickyDesktopBar] = useState(false);
+  const primaryBuyBlockRef = useRef<HTMLDivElement | null>(null);
   const [activeViewId, setActiveViewId] =
     useState<ProductDerivedView['id']>('front');
   const [stageMode, setStageMode] = useState<'photos' | '3d'>('photos');
@@ -179,8 +192,8 @@ export function CategoryImmersionView({
   const [isTryOnOpen, setIsTryOnOpen] = useState(false);
   const [isNegotiationOpen, setIsNegotiationOpen] = useState(false);
   const [activeInfoTab, setActiveInfoTab] = useState<
-    'specs' | 'reviews' | 'bundle'
-  >('specs');
+    'description' | 'specs' | 'shipping' | 'reviews'
+  >('description');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -243,7 +256,8 @@ export function CategoryImmersionView({
     setLightingMode(activeProduct.lightingPreset === 'night' ? 'night' : 'day');
     setIsTryOnOpen(false);
     setIsNegotiationOpen(false);
-    setActiveInfoTab('specs');
+    setIsSizeGuideOpen(false);
+    setActiveInfoTab('description');
 
     trackEvent({
       type: 'view_product',
@@ -285,6 +299,28 @@ export function CategoryImmersionView({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isTryOnOpen, isNegotiationOpen, onBack]);
+
+  useEffect(() => {
+    const target = primaryBuyBlockRef.current;
+    if (
+      !target ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setShowStickyDesktopBar(
+          !entry.isIntersecting && entry.boundingClientRect.top < 0
+        );
+      },
+      { threshold: 0.1 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [activeProduct?.id]);
 
   const promoVideoUrl = activeProduct?.promoVideoUrl?.trim() ?? '';
   const hasPlayablePromoVideo = isPlayableVideoUrl(promoVideoUrl);
@@ -376,6 +412,14 @@ export function CategoryImmersionView({
   const isCompared = compareIds.includes(activeProduct.id);
   const officialStore = getOfficialStoreForProduct(activeProduct);
   const { cleanTitle, internalRef } = formatEditorialTitle(activeProduct.name);
+  const deliveryEstimate = estimateAburraDelivery({
+    municipality,
+    mode: deliveryPreference,
+    subtotalCop: dynamicTotal,
+  });
+  const supportsSizeGuide =
+    activeProduct.categoryId === 'moda-atelier' ||
+    activeProduct.categoryId === 'footwear-studio';
   const supportsTryOn =
     (activeProduct.categoryId === 'optics-film' &&
       !activeProduct.id.includes('estuche')) ||
@@ -440,21 +484,28 @@ export function CategoryImmersionView({
           <span className="sm:hidden">Volver</span>
         </ActionButton>
 
-        <div className="hidden md:flex items-center gap-2.5 text-xs text-[#57534E] px-3.5 py-1 rounded-full border border-[#E5E5E5] bg-[#F7F7F7]">
+        <nav
+          aria-label="Ruta editorial"
+          className="hidden md:flex items-center gap-2 text-xs text-[#57534E] px-3.5 py-1 rounded-full border border-[#E5E5E5] bg-[#F7F7F7] min-w-0"
+        >
+          <button
+            type="button"
+            onClick={onBack}
+            className="hover:text-[#1A1816] hover:underline cursor-pointer shrink-0"
+          >
+            Inicio
+          </button>
+          <span aria-hidden="true">/</span>
           <span
             className="w-2 h-2 rounded-full shrink-0"
             style={{ backgroundColor: category.bgColor }}
             aria-hidden="true"
           />
-          <span className="font-mono text-[#1A1816]">{category.number}</span>
+          <span className="font-mono text-[#1A1816] shrink-0">{category.number}</span>
+          <span className="font-semibold text-[#1A1816] truncate">{category.name}</span>
           <span aria-hidden="true">/</span>
-          <span className="font-semibold text-[#1A1816]">{category.name}</span>
-          {categoryProducts.length > 0 && (
-            <span className="font-mono text-[10px] text-[#57534E] tabular-nums">
-              · {categoryProducts.length} piezas
-            </span>
-          )}
-        </div>
+          <span className="text-[#57534E] truncate max-w-[180px]">{cleanTitle}</span>
+        </nav>
 
         <div className="flex items-center gap-2">
           <ActionButton
@@ -763,13 +814,30 @@ export function CategoryImmersionView({
             </div>
           )}
 
-          {/* Divulgación Progresiva: 3 pestañas editoriales 1px */}
+          {/* Divulgación Progresiva: 4 pestañas editoriales 1px */}
           <div className="pt-2 border-t border-[#1C1917]/12 space-y-3">
             <div
               role="tablist"
               aria-label="Detalles del producto"
-              className="grid grid-cols-3 border border-[#1C1917]/14 rounded-xl overflow-hidden bg-[#F7F7F7] divide-x divide-[#1C1917]/12"
+              className="grid grid-cols-2 sm:grid-cols-4 border border-[#1C1917]/14 rounded-xl overflow-hidden bg-[#F7F7F7] divide-y sm:divide-y-0 sm:divide-x divide-[#1C1917]/12"
             >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeInfoTab === 'description'}
+                onClick={() => {
+                  haptics.tick();
+                  setActiveInfoTab('description');
+                }}
+                className={`min-h-[40px] px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  activeInfoTab === 'description'
+                    ? 'bg-[#FFFFFF] text-[#1A1816]'
+                    : 'text-[#57534E] hover:text-[#1A1816]'
+                }`}
+              >
+                Descripción
+              </button>
+
               <button
                 type="button"
                 role="tab"
@@ -790,6 +858,23 @@ export function CategoryImmersionView({
               <button
                 type="button"
                 role="tab"
+                aria-selected={activeInfoTab === 'shipping'}
+                onClick={() => {
+                  haptics.tick();
+                  setActiveInfoTab('shipping');
+                }}
+                className={`min-h-[40px] px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  activeInfoTab === 'shipping'
+                    ? 'bg-[#FFFFFF] text-[#1A1816]'
+                    : 'text-[#57534E] hover:text-[#1A1816]'
+                }`}
+              >
+                Envío y Escrow
+              </button>
+
+              <button
+                type="button"
+                role="tab"
                 aria-selected={activeInfoTab === 'reviews'}
                 aria-label="Reseñas y Preguntas"
                 onClick={() => {
@@ -804,24 +889,29 @@ export function CategoryImmersionView({
               >
                 Reseñas y Preguntas
               </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeInfoTab === 'bundle'}
-                onClick={() => {
-                  haptics.tick();
-                  setActiveInfoTab('bundle');
-                }}
-                className={`min-h-[40px] px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  activeInfoTab === 'bundle'
-                    ? 'bg-[#FFFFFF] text-[#1A1816]'
-                    : 'text-[#57534E] hover:text-[#1A1816]'
-                }`}
-              >
-                Armar Set (-12%)
-              </button>
             </div>
+
+            {activeInfoTab === 'description' && (
+              <div
+                role="tabpanel"
+                className="p-4 rounded-xl bg-[#FFFFFF] border border-[#1C1917]/12 space-y-2.5"
+              >
+                <p className="text-xs sm:text-sm leading-relaxed text-[#1A1816]">
+                  {activeProduct.description}
+                </p>
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#57534E] pt-1">
+                  {activeProduct.materialLabel && (
+                    <span>Material: {activeProduct.materialLabel}</span>
+                  )}
+                  {activeProduct.dimensionsLabel && (
+                    <span>· {activeProduct.dimensionsLabel}</span>
+                  )}
+                  {activeProduct.weightLabel && (
+                    <span>· Peso {activeProduct.weightLabel}</span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {activeInfoTab === 'specs' && (
               <div
@@ -845,43 +935,34 @@ export function CategoryImmersionView({
               </div>
             )}
 
+            {activeInfoTab === 'shipping' && (
+              <div
+                role="tabpanel"
+                className="p-4 rounded-xl bg-[#FFFFFF] border border-[#1C1917]/12 space-y-2.5 text-xs text-[#57534E]"
+              >
+                <p className="font-semibold text-[#045743] inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Custodia Escrow WECOM + PIN/QR de entrega</span>
+                </p>
+                <p className="leading-relaxed">
+                  Tu pago permanece protegido en custodia hasta que valides tu código PIN/QR de 4 dígitos al recibir en {municipality}. Envío gratis en pedidos desde $80.000 COP o recogida sin costo en local oficial.
+                </p>
+                <p className="font-mono text-[11px] text-[#1A1816]">
+                  Estimado actual: {deliveryEstimate.estimatedDateText}
+                </p>
+              </div>
+            )}
+
             {activeInfoTab === 'reviews' && (
               <div role="tabpanel">
                 <ProductReviewsSection
                   product={activeProduct}
+                  surface="light"
                   onOpenQuestion={() => {
                     haptics.tap();
                     setIsNegotiationOpen(true);
                   }}
                 />
-              </div>
-            )}
-
-            {activeInfoTab === 'bundle' && (
-              <div
-                role="tabpanel"
-                className="p-4 rounded-xl bg-[#FFFFFF] border border-[#1C1917]/12 space-y-2.5"
-              >
-                <p className="text-xs font-semibold text-[#1A1816]">
-                  Combina 2 o 3 piezas de distintas colecciones y ahorra 12% extra
-                </p>
-                <p className="text-[11px] text-[#57534E] leading-relaxed">
-                  Preseleccionamos <strong>{activeProduct.shortLabel}</strong> para que armes tu set curado con envío protegido.
-                </p>
-                {onOpenBundleBuilder && (
-                  <ActionButton
-                    variant="secondary"
-                    surface="light"
-                    size="sm"
-                    onClick={() => {
-                      haptics.tap();
-                      onOpenBundleBuilder(activeProduct.id);
-                    }}
-                  >
-                    <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Abrir Armador de Set (-12%)</span>
-                  </ActionButton>
-                )}
               </div>
             )}
           </div>
@@ -890,15 +971,24 @@ export function CategoryImmersionView({
         {/* Columna Derecha (5 cols): Título, Precio, Tienda Verificada y Tarjeta de Compra Guiada en 3 Pasos */}
         <div className="lg:col-span-5 space-y-5">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono text-xs font-semibold text-[#57534E]">
-                {activeProduct.code}
-              </span>
-              <span className="font-mono text-[11px] font-bold text-[#C84B28] inline-flex items-center gap-1">
-                <Flame className="w-3 h-3" aria-hidden="true" />
-                {remaining > 0
-                  ? `¡Solo quedan ${remaining} unidades!`
-                  : 'Variante agotada'}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="font-mono text-xs font-semibold text-[#57534E]">
+                  {activeProduct.code}
+                </span>
+                <span className="font-mono text-[11px] font-bold text-[#C84B28] inline-flex items-center gap-1">
+                  <Flame className="w-3 h-3" aria-hidden="true" />
+                  {remaining > 0
+                    ? `¡Solo quedan ${remaining} unidades!`
+                    : 'Variante agotada'}
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1A1816] tabular-nums">
+                <Star className="w-3.5 h-3.5 fill-[#C84B28] text-[#C84B28]" aria-hidden="true" />
+                {activeProduct.rating.toFixed(1)}
+                <span className="text-[#57534E] font-normal">
+                  ({activeProduct.reviewCount})
+                </span>
               </span>
             </div>
 
@@ -906,18 +996,32 @@ export function CategoryImmersionView({
               {cleanTitle}
             </h1>
 
-            <div className="flex flex-wrap items-baseline gap-2.5 tabular-nums">
-              <span className="text-3xl font-bold text-[#1A1816]">
-                {formatCOP(unitPrice)}
-              </span>
-              <span className="text-sm text-[#57534E] line-through">
-                {formatCOP(validLock ? listUnitPrice : unitOriginal)}
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#C84B28] text-white text-xs font-bold">
-                {validLock
-                  ? `Precio protegido -${validLock.discountPct}%`
-                  : `-${activeProduct.discountPercent}% HOY`}
-              </span>
+            {/* Caja de Precio COP clara con Antes y cuotas informativas */}
+            <div className="p-3.5 rounded-2xl bg-[#F7F7F7] border border-[#1C1917]/12 space-y-1.5 tabular-nums">
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <span className="text-xs font-mono uppercase tracking-wider text-[#57534E]">
+                  Hoy
+                </span>
+                <span className="text-3xl font-bold text-[#1A1816]">
+                  {formatCOP(unitPrice)}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#C84B28] text-white text-xs font-bold">
+                  {validLock
+                    ? `Precio protegido -${validLock.discountPct}%`
+                    : `-${activeProduct.discountPercent}% HOY`}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
+                <span>
+                  Antes{' '}
+                  <span className="line-through">
+                    {formatCOP(validLock ? listUnitPrice : unitOriginal)}
+                  </span>
+                </span>
+                <span className="font-mono text-[11px] text-[#1A1816]/80">
+                  Hasta 6x {formatCOP(Math.round(unitPrice / 6))} sin interés ref.
+                </span>
+              </div>
             </div>
 
             <p className="text-xs sm:text-sm leading-relaxed text-[#57534E]">
@@ -956,10 +1060,36 @@ export function CategoryImmersionView({
                 <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#1A1816]">
                   1 · Color
                 </p>
-                <span className="text-xs text-[#57534E]">
-                  {activeVariant?.label}
-                </span>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-xs text-[#57534E]">
+                    {activeVariant?.label}
+                  </span>
+                  {supportsSizeGuide && (
+                    <button
+                      type="button"
+                      onClick={() => setIsSizeGuideOpen((prev) => !prev)}
+                      aria-expanded={isSizeGuideOpen}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C84B28] hover:underline cursor-pointer"
+                    >
+                      <Ruler className="w-3 h-3" aria-hidden="true" />
+                      <span>Guía de tallas</span>
+                    </button>
+                  )}
+                </div>
               </div>
+              {supportsSizeGuide && isSizeGuideOpen && (
+                <div className="p-3 rounded-xl bg-[#F7F7F7] border border-[#1C1917]/12 text-[11px] space-y-1.5">
+                  <p className="font-semibold text-[#1A1816]">
+                    Equivalencia de tallas Colombia (CO)
+                  </p>
+                  <div className="grid grid-cols-4 gap-1 font-mono text-[10px] text-[#57534E]">
+                    <span>S · 37–38</span>
+                    <span>M · 39–40</span>
+                    <span>L · 41–42</span>
+                    <span>XL · 43+</span>
+                  </div>
+                </div>
+              )}
               <div className="flex flex-wrap gap-2">
                 {activeProduct.variants.map((variant) => {
                   const active = variant.id === activeVariant?.id;
@@ -1128,10 +1258,44 @@ export function CategoryImmersionView({
                   <p className="text-[10px] opacity-75">$0 COP · Hoy mismo</p>
                 </button>
               </div>
+
+              {/* Selector de Municipio Valle de Aburrá + Estimado real */}
+              <div className="p-3 rounded-xl bg-[#F7F7F7] border border-[#1C1917]/10 space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#57534E] mr-1">
+                    <MapPin className="w-3 h-3 text-[#C84B28]" aria-hidden="true" />
+                    <span>Aburrá:</span>
+                  </span>
+                  {ABURRA_MUNICIPALITIES.map((mun) => {
+                    const selected = mun === municipality;
+                    return (
+                      <button
+                        key={mun}
+                        type="button"
+                        onClick={() => setMunicipality(mun)}
+                        aria-pressed={selected}
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
+                            : 'bg-[#FFFFFF] text-[#57534E] border-[#1C1917]/12 hover:text-[#1A1816]'
+                        }`}
+                      >
+                        {mun}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] font-medium text-[#045743]">
+                  {deliveryEstimate.estimatedDateText}
+                </p>
+              </div>
             </div>
 
             {/* Total y Botón Principal */}
-            <div className="pt-3 border-t border-[#1C1917]/12 space-y-3">
+            <div
+              ref={primaryBuyBlockRef}
+              className="pt-3 border-t border-[#1C1917]/12 space-y-3"
+            >
               <div className="flex items-baseline justify-between gap-2">
                 <div>
                   <p className="text-[11px] text-[#57534E]">Total seleccionado</p>
@@ -1367,6 +1531,42 @@ export function CategoryImmersionView({
           </ActionButton>
         </div>
       </div>
+
+      {/* Mini-barra Sticky Desktop al hacer scroll debajo del botón principal */}
+      {showStickyDesktopBar && (
+        <div
+          data-testid="pdp-sticky-desktop-bar"
+          className="hidden md:flex fixed bottom-4 left-1/2 -translate-x-1/2 z-30 items-center gap-4 px-4 py-2.5 rounded-2xl bg-[#FFFFFF]/95 backdrop-blur-md border border-[#1C1917]/15 shadow-xl max-w-2xl w-[92%]"
+        >
+          <div className="w-10 h-10 rounded-lg bg-[#F7F7F7] overflow-hidden shrink-0">
+            <ResilientImage
+              src={displayedImage}
+              alt={cleanTitle}
+              fallbackTitle={activeProduct.shortLabel}
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-[#1A1816] truncate">
+              {cleanTitle}
+            </p>
+            <p className="text-[11px] font-mono text-[#57534E] truncate tabular-nums">
+              {activeVariant?.label} · {formatCOP(dynamicTotal)} COP
+            </p>
+          </div>
+          <ActionButton
+            variant="primary"
+            surface="light"
+            size="sm"
+            disabled={remaining <= 0}
+            onClick={handleDropInBasket}
+            className="bg-[#C84B28] border-[#C84B28] hover:bg-[#B13D1D] text-white shrink-0"
+          >
+            <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{remaining <= 0 ? 'Sin stock' : 'Agregar a tu bolsa'}</span>
+          </ActionButton>
+        </div>
+      )}
 
       {/* Drawer de Negociación Escrow (Lazy-loaded) */}
       {isNegotiationOpen && activeVariant && (

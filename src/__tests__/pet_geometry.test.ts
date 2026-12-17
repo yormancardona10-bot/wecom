@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  BOWL_INNER_FLOOR_Y,
+  PET_EYE_ANCHORS,
+  computeFrontEyePosition,
   createEquineHoofGeometry,
   createGoldenArchGeometry,
   createGrassBladeGeometry,
   createHeartGeometry,
   createManeRibbonGeometry,
   createOrganicEar,
+  createPetFoodBowlGeometry,
   createSculptedLathe,
   createSculptedStoneGeometry,
   createTaperedLimb,
+  getSpeciesDietLayout,
+  type PetSpeciesId,
 } from '../components/games3d/petGeometry';
 
 function assertValidBufferGeometry(geo: THREE.BufferGeometry) {
@@ -150,4 +156,36 @@ describe('petGeometry sculpted builders', () => {
     expect(arch.boundingBox!.max.y).toBeGreaterThan(1.3);
     arch.dispose();
   });
+
+  it('ubica los 2 ojos al frente (z > 0) y los alimentos por encima de BOWL_INNER_FLOOR_Y en las 4 especies', () => {
+    const speciesList: PetSpeciesId[] = ['caballo', 'gato', 'perro', 'conejo'];
+
+    const bowl = createPetFoodBowlGeometry();
+    assertValidBufferGeometry(bowl);
+    bowl.computeBoundingBox();
+    expect(bowl.boundingBox!.min.y).toBeGreaterThanOrEqual(-0.001);
+    expect(bowl.boundingBox!.max.y).toBeGreaterThan(BOWL_INNER_FLOOR_Y);
+    bowl.dispose();
+
+    for (const species of speciesList) {
+      const anchor = PET_EYE_ANCHORS[species];
+      const placement = computeFrontEyePosition(anchor);
+
+      expect(placement.left.x).toBeLessThan(0);
+      expect(placement.right.x).toBeGreaterThan(0);
+      expect(placement.left.z).toBeGreaterThan(0);
+      expect(placement.right.z).toBeGreaterThan(0);
+      expect(placement.forwardZ).toBeGreaterThanOrEqual(
+        anchor.headRadiusZ * 0.92 + anchor.eyeRadius * 0.15
+      );
+      expect(Math.abs(anchor.yawAngle)).toBeLessThanOrEqual(0.36);
+
+      const diet = getSpeciesDietLayout(species);
+      expect(diet.length).toBeGreaterThanOrEqual(3);
+      for (const piece of diet) {
+        expect(piece.position[1]).toBeGreaterThan(BOWL_INNER_FLOOR_Y + 0.04);
+      }
+    }
+  });
 });
+

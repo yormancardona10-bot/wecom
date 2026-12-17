@@ -4,6 +4,7 @@ import { formatCOP } from '../data/catalog';
 interface UseTabRetentionOptions {
   cartCount: number;
   subtotal: number;
+  disabled?: boolean;
 }
 
 const ALERT_FAVICON_DATA_URI =
@@ -38,6 +39,7 @@ export function buildRetentionTitleMessage(
 export function useTabRetention({
   cartCount,
   subtotal,
+  disabled = false,
 }: UseTabRetentionOptions): void {
   const originalTitleRef = useRef<string | null>(null);
   const originalFaviconRef = useRef<string | null>(null);
@@ -67,6 +69,11 @@ export function useTabRetention({
         originalFaviconRef.current = null;
       }
     };
+
+    if (disabled) {
+      stopRetention();
+      return;
+    }
 
     const startRetention = () => {
       if (originalTitleRef.current === null) {
@@ -119,5 +126,5 @@ export function useTabRetention({
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       stopRetention();
     };
-  }, []);
+  }, [disabled]);
 }

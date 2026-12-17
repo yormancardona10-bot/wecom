@@ -6,15 +6,20 @@ import { StudioLighting } from './pbrKit';
 import { Scene3DContainer, usePrefersReducedMotion } from './Scene3DContainer';
 import { soundFx } from '../../utils/soundFx';
 import {
+  BOWL_INNER_FLOOR_Y,
+  PET_EYE_ANCHORS,
+  computeFrontEyePosition,
   createEquineHoofGeometry,
   createGoldenArchGeometry,
   createGrassBladeGeometry,
   createHeartGeometry,
   createManeRibbonGeometry,
   createOrganicEar,
+  createPetFoodBowlGeometry,
   createSculptedLathe,
   createSculptedStoneGeometry,
   createTaperedLimb,
+  getSpeciesDietLayout,
   type OrganicEarPair,
 } from './petGeometry';
 import {
@@ -32,7 +37,14 @@ import {
 
 export type PetSpecies = 'caballo' | 'gato' | 'perro' | 'conejo';
 
-export type PetAnimationState = 'idle' | 'eating' | 'happy' | 'sleeping';
+export type PetAnimationState = 'idle' | 'eating' | 'happy' | 'playing' | 'trick' | 'sleeping';
+
+export type PetActionType = 'pet' | 'feed' | 'play' | 'trick' | 'rest';
+
+export interface PetActionCommand {
+  type: PetActionType;
+  seq: number;
+}
 
 interface StreakPet3DProps {
   species: PetSpecies;
@@ -41,6 +53,9 @@ interface StreakPet3DProps {
   hasCheckedInToday?: boolean;
   feedTrigger: number;
   petTrigger: number;
+  actionCommand?: PetActionCommand;
+  resting?: boolean;
+  streakCount?: number;
   onTapPet: () => void;
 }
 
@@ -82,21 +97,7 @@ function createMoundGeometry(): THREE.BufferGeometry {
   );
 }
 
-function createBowlGeometry(): THREE.BufferGeometry {
-  return createSculptedLathe(
-    [
-      [0.0, 0.0],
-      [0.148, 0.0],
-      [0.188, 0.038],
-      [0.215, 0.105],
-      [0.195, 0.112],
-      [0.172, 0.044],
-      [0.12, 0.02],
-      [0.0, 0.02],
-    ],
-    36
-  );
-}
+// El plato usa createPetFoodBowlGeometry() de petGeometry con piso interior elevado BOWL_INNER_FLOOR_Y = 0.08.
 
 // Campo de césped natural instanciado (220 briznas curvadas con variación oliva/salvia)
 function GrassField({ reducedMotion }: { reducedMotion: boolean }) {
@@ -377,8 +378,8 @@ function EatingCrumbs({
       const rad = 0.04 + phase * 0.14;
       const arcY = 0.12 + Math.sin(phase * Math.PI) * 0.18;
       _dummy.position.set(
-        Math.cos(angle) * rad,
-        arcY,
+        0.24 + Math.cos(angle) * rad,
+        arcY + BOWL_INNER_FLOOR_Y * 0.5,
         0.95 + Math.sin(angle) * rad
       );
       _dummy.rotation.set(t * 4 + i, t * 3, 0);
@@ -398,6 +399,52 @@ function EatingCrumbs({
     >
       <dodecahedronGeometry args={[0.016, 1]} />
       <meshStandardMaterial color="#D4945A" roughness={0.65} />
+    </instancedMesh>
+  );
+}
+
+// Halo de polvo suave al aterrizar un salto o truco
+function LandingDustPuff({
+  dustRef,
+}: {
+  dustRef: React.MutableRefObject<number>;
+}) {
+  const instRef = useRef<THREE.InstancedMesh>(null);
+  const count = 12;
+
+  useFrame((_state, delta) => {
+    const inst = instRef.current;
+    if (!inst) return;
+    if (dustRef.current <= 0.001) {
+      if (inst.visible) inst.visible = false;
+      return;
+    }
+    dustRef.current = Math.max(0, dustRef.current - Math.min(delta, 0.05) * 1.45);
+    const p = 1 - dustRef.current;
+    inst.visible = true;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + 0.25;
+      const r = 0.18 + p * 0.42;
+      const y = 0.03 + Math.sin(p * Math.PI) * 0.09;
+      const sc = Math.max(0.001, Math.sin(p * Math.PI) * 1.1);
+      _dummy.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      _dummy.rotation.set(p * 2, a, p);
+      _dummy.scale.setScalar(sc);
+      _dummy.updateMatrix();
+      inst.setMatrixAt(i, _dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh
+      ref={instRef}
+      args={[undefined, undefined, count]}
+      visible={false}
+      frustumCulled={false}
+    >
+      <icosahedronGeometry args={[0.042, 1]} />
+      <meshStandardMaterial color="#DFD6C7" roughness={0.95} transparent opacity={0.62} />
     </instancedMesh>
   );
 }
@@ -474,134 +521,177 @@ interface PetRigRefs {
   lowerLidL: React.RefObject<THREE.Mesh | null>;
   upperLidR: React.RefObject<THREE.Mesh | null>;
   lowerLidR: React.RefObject<THREE.Mesh | null>;
+  pupilLookL: React.RefObject<THREE.Group | null>;
+  pupilLookR: React.RefObject<THREE.Group | null>;
   tongue: React.RefObject<THREE.Mesh | null>;
   tailBase: React.RefObject<THREE.Group | null>;
   tailMid: React.RefObject<THREE.Group | null>;
   tailTip: React.RefObject<THREE.Group | null>;
+  frontLegL?: React.RefObject<THREE.Group | null>;
+  frontLegR?: React.RefObject<THREE.Group | null>;
+  frontKneeL?: React.RefObject<THREE.Group | null>;
+  frontKneeR?: React.RefObject<THREE.Group | null>;
+  hindLegL?: React.RefObject<THREE.Group | null>;
+  hindLegR?: React.RefObject<THREE.Group | null>;
+  hindHockL?: React.RefObject<THREE.Group | null>;
+  hindHockR?: React.RefObject<THREE.Group | null>;
 }
 
 /**
- * Ojos anatómicos realistas: iris radial texturizado + pupila de especie +
- * córnea física brillante (clearcoat: 1.0) + párpados superior e inferior animados.
+ * Ojos frontales expresivos unificados para todas las especies:
+ * esclerótica cálida + iris radial + pupila + doble brillo especular en córnea +
+ * seguimiento de cursor + párpados FrontSide sin invertir normales + chapitas rosadas.
  */
-function RealisticEyePair({
+function AttachPetEyes({
+  species,
   irisTex,
   furTex,
-  offsetX,
-  offsetY,
-  offsetZ,
-  radius,
-  yawAngle = 0.08,
-  tiltZ = 0,
-  lidScale = 1.14,
-  coatRoughness = 0.82,
-  showEyelashes = false,
+  coatRoughness = 0.72,
   upperLidL,
   lowerLidL,
   upperLidR,
   lowerLidR,
+  pupilLookL,
+  pupilLookR,
 }: {
+  species: PetSpecies;
   irisTex: THREE.CanvasTexture;
   furTex: PBRTextureSet;
-  offsetX: number;
-  offsetY: number;
-  offsetZ: number;
-  radius: number;
-  yawAngle?: number;
-  tiltZ?: number;
-  lidScale?: number;
   coatRoughness?: number;
-  showEyelashes?: boolean;
   upperLidL: React.RefObject<THREE.Mesh | null>;
   lowerLidL: React.RefObject<THREE.Mesh | null>;
   upperLidR: React.RefObject<THREE.Mesh | null>;
   lowerLidR: React.RefObject<THREE.Mesh | null>;
+  pupilLookL: React.RefObject<THREE.Group | null>;
+  pupilLookR: React.RefObject<THREE.Group | null>;
 }) {
+  const anchor = PET_EYE_ANCHORS[species];
+  const placement = computeFrontEyePosition(anchor);
+  const r = anchor.eyeRadius;
+
   return (
     <>
-      {([-1, 1] as const).map((side) => {
-        const uLid = side < 0 ? upperLidL : upperLidR;
-        const lLid = side < 0 ? lowerLidL : lowerLidR;
+      {(['left', 'right'] as const).map((eyeSide) => {
+        const isLeft = eyeSide === 'left';
+        const pos = isLeft ? placement.left : placement.right;
+        const sideSign = isLeft ? -1 : 1;
+        const uLid = isLeft ? upperLidL : upperLidR;
+        const lLid = isLeft ? lowerLidL : lowerLidR;
+        const lookRef = isLeft ? pupilLookL : pupilLookR;
+
         return (
           <group
-            key={side}
-            position={[side * offsetX, offsetY, offsetZ]}
-            rotation={[0, side * yawAngle, side * tiltZ]}
+            key={eyeSide}
+            position={[pos.x, pos.y, pos.z]}
+            rotation={[0, pos.yaw, pos.tiltZ]}
           >
-            {/* Globo ocular con textura de iris radial, pupila y esclerótica */}
-            <mesh rotation={[0, -Math.PI / 2, 0]} scale={[1.0, 1.0, 0.9]}>
-              <sphereGeometry args={[radius, 24, 24]} />
-              <meshStandardMaterial
-                map={irisTex}
-                roughness={0.14}
-                metalness={0.0}
-              />
+            {/* Grupo orientable hacia el cursor/dedo */}
+            <group ref={lookRef}>
+              {/* Globo ocular con iris radial texturizado y esclerótica cálida */}
+              <mesh rotation={[0, -Math.PI / 2, 0]} scale={[1.0, 1.0, 0.94]}>
+                <sphereGeometry args={[r, 24, 24]} />
+                <meshStandardMaterial
+                  map={irisTex}
+                  roughness={0.14}
+                  metalness={0.0}
+                  side={THREE.FrontSide}
+                />
+              </mesh>
+
+              {/* Córnea húmeda con clearcoat físico */}
+              <mesh scale={[1.04, 1.04, 0.98]}>
+                <sphereGeometry args={[r, 20, 20]} />
+                <meshPhysicalMaterial
+                  color="#FFFFFF"
+                  roughness={0.04}
+                  clearcoat={1.0}
+                  clearcoatRoughness={0.02}
+                  ior={1.48}
+                  transparent
+                  opacity={0.16}
+                  depthWrite={false}
+                  side={THREE.FrontSide}
+                />
+              </mesh>
+
+              {/* Doble punto especular luminoso para mirada viva */}
+              <mesh position={[r * 0.28, r * 0.30, r * 0.94]}>
+                <sphereGeometry args={[r * 0.16, 10, 10]} />
+                <meshBasicMaterial color="#FFFFFF" />
+              </mesh>
+              <mesh position={[-r * 0.22, -r * 0.24, r * 0.92]}>
+                <sphereGeometry args={[r * 0.08, 8, 8]} />
+                <meshBasicMaterial color="#FFFDF8" />
+              </mesh>
+            </group>
+
+            {/* Ceja expresiva sutil y pestañas en especies que corresponden */}
+            <mesh
+              position={[0, r * 1.18, r * 0.32]}
+              rotation={[0.12, 0, sideSign * -0.14]}
+              scale={[1.25, 0.42, 0.45]}
+            >
+              <capsuleGeometry args={[r * 0.18, r * 0.48, 4, 8]} />
+              <meshStandardMaterial color={anchor.browHex} roughness={0.76} />
             </mesh>
 
-            {/* Córnea transparente húmeda brillante con clearcoat físico */}
-            <mesh scale={[1.03, 1.03, 0.96]}>
-              <sphereGeometry args={[radius, 22, 22]} />
-              <meshPhysicalMaterial
-                color="#FFFFFF"
-                roughness={0.04}
-                clearcoat={1.0}
-                clearcoatRoughness={0.02}
-                ior={1.48}
-                transparent
-                opacity={0.18}
-                depthWrite={false}
-              />
-            </mesh>
-
-            {/* Pestañas sutiles oscuras en el borde del párpado superior */}
-            {showEyelashes && (
+            {anchor.showEyelashes && (
               <mesh
-                position={[side * radius * 0.1, radius * 0.66, radius * 0.56]}
-                rotation={[0.35, side * 0.2, side * -0.15]}
-                scale={[1.1, 0.22, 0.45]}
+                position={[sideSign * r * 0.1, r * 0.68, r * 0.52]}
+                rotation={[0.35, sideSign * 0.16, sideSign * -0.14]}
+                scale={[1.08, 0.22, 0.42]}
               >
-                <torusGeometry args={[radius * 0.68, radius * 0.055, 6, 14, Math.PI]} />
+                <torusGeometry args={[r * 0.68, r * 0.058, 6, 14, Math.PI]} />
                 <meshStandardMaterial color="#171514" roughness={0.68} />
               </mesh>
             )}
 
-            {/* Párpado superior fino anatómico animado */}
+            {/* Chapita rosada tierna bajo el ojo */}
+            <mesh
+              position={[sideSign * r * 0.48, -r * 1.05, -r * 0.12]}
+              scale={[1.3, 0.65, 0.4]}
+            >
+              <sphereGeometry args={[r * 0.42, 10, 10]} />
+              <meshStandardMaterial color={anchor.cheekHex} roughness={0.85} />
+            </mesh>
+
+            {/* Párpado superior FrontSide con normales salientes (sin DoubleSide) */}
             <mesh
               ref={uLid}
-              rotation={[-0.75, 0, 0]}
-              scale={[lidScale, lidScale, lidScale * 0.98]}
+              rotation={[-0.78, 0, 0]}
+              scale={[anchor.lidScale, anchor.lidScale, anchor.lidScale * 0.98]}
             >
-              <sphereGeometry
-                args={[radius, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.53]}
-              />
+              <sphereGeometry args={[r, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
               <meshStandardMaterial
+                color={anchor.lidColor}
                 map={furTex.map}
                 normalMap={furTex.normalMap}
                 normalScale={_normalScaleCoat}
                 roughnessMap={furTex.roughnessMap}
                 roughness={coatRoughness}
                 metalness={0.0}
-                side={THREE.DoubleSide}
+                side={THREE.FrontSide}
               />
             </mesh>
 
-            {/* Párpado inferior fino */}
+            {/* Párpado inferior FrontSide */}
             <mesh
               ref={lLid}
               rotation={[0.85, 0, 0]}
-              scale={[lidScale * 0.99, lidScale * 0.99, lidScale * 0.96]}
+              scale={[anchor.lidScale * 0.99, anchor.lidScale * 0.99, anchor.lidScale * 0.97]}
             >
               <sphereGeometry
-                args={[radius, 18, 12, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52]}
+                args={[r, 18, 12, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52]}
               />
               <meshStandardMaterial
+                color={anchor.lidColor}
                 map={furTex.map}
                 normalMap={furTex.normalMap}
                 normalScale={_normalScaleCoat}
                 roughnessMap={furTex.roughnessMap}
                 roughness={coatRoughness}
                 metalness={0.0}
-                side={THREE.DoubleSide}
+                side={THREE.FrontSide}
               />
             </mesh>
           </group>
@@ -611,8 +701,71 @@ function RealisticEyePair({
   );
 }
 
+/** Accesorio 3D progresivo desbloqueado por la racha del usuario */
+function StreakAccessory({
+  species,
+  streakCount = 1,
+}: {
+  species: PetSpecies;
+  streakCount?: number;
+}) {
+  if (streakCount < 2) return null;
+
+  const bandPos: [number, number, number] =
+    species === 'caballo'
+      ? [0, 0.22, 0.08]
+      : species === 'gato'
+        ? [0, 0.09, 0.015]
+        : species === 'perro'
+          ? [0, 0.145, 0.015]
+          : [0, 0.08, 0.02];
+
+  const bandRadius = species === 'caballo' ? 0.118 : species === 'perro' ? 0.168 : 0.125;
+
+  const crownPos: [number, number, number] =
+    species === 'caballo'
+      ? [0, 0.115, 0.02]
+      : species === 'conejo'
+        ? [0, 0.165, 0.02]
+        : [0, 0.185, 0.02];
+
+  return (
+    <group>
+      {/* Día 2+: Pañoleta/cinta editorial Terracota + dije de latón */}
+      {species !== 'perro' && (
+        <group position={bandPos}>
+          <mesh rotation={[Math.PI / 2.2, 0, 0]} castShadow>
+            <torusGeometry args={[bandRadius, 0.018, 10, 28]} />
+            <meshStandardMaterial color="#C84B28" roughness={0.55} />
+          </mesh>
+          {streakCount >= 4 && (
+            <mesh position={[0, -0.025, bandRadius + 0.012]} castShadow>
+              <octahedronGeometry args={[0.024, 0]} />
+              <meshStandardMaterial color="#C49A45" metalness={0.85} roughness={0.22} />
+            </mesh>
+          )}
+        </group>
+      )}
+
+      {/* Día 6+: Corona dorada WECOM sobre la coronilla cuando streakCount >= 6 */}
+      {streakCount >= 6 && (
+        <group position={crownPos} rotation={[0.1, 0, 0]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.048, 0.04, 0.032, 6]} />
+            <meshStandardMaterial color="#C49A45" metalness={0.88} roughness={0.2} />
+          </mesh>
+          <mesh position={[0, 0.024, 0]}>
+            <sphereGeometry args={[0.016, 10, 10]} />
+            <meshStandardMaterial color="#045743" roughness={0.2} metalness={0.4} />
+          </mesh>
+        </group>
+      )}
+    </group>
+  );
+}
+
 // ============================================================================
-// 1. CABALLO BAYO DORADO / BUCKSKIN DE CUERPO COMPLETO (pose 3/4 noble)
+// 1. CABALLO BAYO DORADO ESCULTURAL (lucero blanco, patas calzadas y patas articuladas)
 // ============================================================================
 function CaballoRig({
   rig,
@@ -621,6 +774,7 @@ function CaballoRig({
   noseTex,
   maneTex,
   hoofTex,
+  streakCount = 1,
   onTapPet,
 }: {
   rig: PetRigRefs;
@@ -629,292 +783,340 @@ function CaballoRig({
   noseTex: PBRTextureSet;
   maneTex: PBRTextureSet;
   hoofTex: PBRTextureSet;
+  streakCount?: number;
   onTapPet: () => void;
 }) {
   const geo = useMemo(() => {
-    // Multiplicadores cromáticos sobre el mapa Bayo Dorado (#C98A4B) con acabado mate-seda natural
-    const coatNeutral = new THREE.Color('#FFFFFF');
-    const coatHighlight = new THREE.Color('#FFF7EA'); // realza brillos dorados (#DDA56A) en lomo, grupa y hombros
-    const coatShadow = new THREE.Color('#DFBA90'); // sombra suave sin crear franjas ni parches bruscos
-    const blackPoint = new THREE.Color('#221E1C'); // cabos negros (#1D1A18)
-    const muzzleCharcoal = new THREE.Color('#343232'); // hocico gris carbón aterciopelado alineado con noseTex
-    const earTipDark = new THREE.Color('#241F1C');
+    // Paleta Bayo Dorado editorial sobre textura luminosa neutra de pelaje fino
+    const coatBayo = new THREE.Color('#CE8D4B');
+    const coatGold = new THREE.Color('#E8B474'); // reflejo dorado en lomo, grupa, cruz y frente
+    const coatShade = new THREE.Color('#AD6F39'); // sombra cálida bajo vientre e ingle
+    const dorsalStripe = new THREE.Color('#965B29'); // raya de mulo sutil
+    const blackPoint = new THREE.Color('#1E1A18'); // cabos negros en rodillas, corvejones y puntas de oreja
+    const ivoryWhite = new THREE.Color('#FAF7F0'); // lucero blanco y patas calzadas
+    const muzzleCharcoal = new THREE.Color('#2B2625'); // hocico gris carbón aterciopelado
     const tmp = new THREE.Color();
 
-    // Torso equino completo con flanco suave para sellar perfectamente las caderas y hombros
+    // 1. Torso equino escultural unificado (cruz marcada, lomo flexible, grupa redonda, pecho profundo y flanco recogido)
     const torso = createSculptedLathe(
       [
-        [0.0, -0.46],
-        [0.195, -0.39],
-        [0.248, -0.25],
-        [0.242, -0.05],
-        [0.266, 0.16],
-        [0.228, 0.34],
-        [0.142, 0.42],
-        [0.0, 0.45],
+        [0.0, -0.45],
+        [0.165, -0.40],
+        [0.218, -0.27],
+        [0.212, -0.06],
+        [0.236, 0.15],
+        [0.205, 0.34],
+        [0.125, 0.41],
+        [0.0, 0.44],
       ],
-      48,
+      56,
       (p) => {
         const longitudinal = p.y;
         const dorsal = -p.z;
-        const ribCurve = Math.exp(-Math.pow((longitudinal - 0.06) / 0.22, 2));
+        const ribCurve = Math.exp(-Math.pow((longitudinal - 0.08) / 0.21, 2));
         const hipCurve = Math.exp(-Math.pow((longitudinal + 0.27) / 0.16, 2));
-        p.x *= 0.74 + ribCurve * 0.09 + hipCurve * 0.08;
+        const shoulderCurve = Math.exp(-Math.pow((longitudinal - 0.24) / 0.12, 2));
+
+        // Compresión lateral elegante de costillar con volumen anatómico en hombros y grupa
+        p.x *= 0.72 + ribCurve * 0.09 + hipCurve * 0.10 + shoulderCurve * 0.06;
 
         if (dorsal > 0) {
-          const withers = Math.exp(-Math.pow((longitudinal - 0.19) / 0.095, 2)) * 0.062;
-          const saddle = Math.exp(-Math.pow((longitudinal + 0.02) / 0.14, 2)) * 0.026;
-          const croup = Math.exp(-Math.pow((longitudinal + 0.27) / 0.14, 2)) * 0.044;
+          const withers = Math.exp(-Math.pow((longitudinal - 0.20) / 0.09, 2)) * 0.068;
+          const saddle = Math.exp(-Math.pow((longitudinal + 0.03) / 0.14, 2)) * 0.028;
+          const croup = Math.exp(-Math.pow((longitudinal + 0.27) / 0.14, 2)) * 0.048;
           p.z -= withers + croup - saddle;
         } else {
-          // Quilla pectoral y vientre suavizado hacia la cadera para evitar cualquier hendidura abierta
-          const chestDrop = Math.exp(-Math.pow((longitudinal - 0.21) / 0.15, 2)) * 0.046;
-          const flankTuck = Math.exp(-Math.pow((longitudinal + 0.17) / 0.14, 2)) * 0.018;
-          p.z += chestDrop - flankTuck;
+          // Quilla pectoral profunda y vientre recogido hacia el ijar
+          const chestKeel = Math.exp(-Math.pow((longitudinal - 0.22) / 0.15, 2)) * 0.052;
+          const flankTuck = Math.exp(-Math.pow((longitudinal + 0.17) / 0.13, 2)) * 0.034;
+          p.z += chestKeel - flankTuck;
         }
       },
       (p) => {
         const dorsal = -p.z;
         const longitudinal = p.y;
-        if (dorsal > 0.11 || (longitudinal < -0.2 && dorsal > 0.02)) {
-          return tmp.copy(coatNeutral).lerp(coatHighlight, 0.85);
+        const spineDist = Math.abs(p.x);
+        if (dorsal > 0.13 && spineDist < 0.04 && longitudinal > -0.34 && longitudinal < 0.24) {
+          const stripeMix = (1 - spineDist / 0.04) * 0.55;
+          return tmp.copy(coatGold).lerp(dorsalStripe, stripeMix);
         }
-        if (dorsal < -0.12) {
-          const t = THREE.MathUtils.clamp((-dorsal - 0.12) / 0.16, 0, 1);
-          return tmp.copy(coatNeutral).lerp(coatShadow, t * 0.65);
+        if (dorsal > 0.08 || (longitudinal < -0.2 && dorsal > 0.01)) {
+          return tmp.copy(coatBayo).lerp(coatGold, 0.72);
         }
-        return coatNeutral.clone();
+        if (dorsal < -0.11) {
+          const t = THREE.MathUtils.clamp((-dorsal - 0.11) / 0.16, 0, 1);
+          return tmp.copy(coatBayo).lerp(coatShade, t * 0.72);
+        }
+        return coatBayo.clone();
       }
     );
     torso.rotateX(Math.PI / 2);
     torso.computeVertexNormals();
     if (torso.index && torso.attributes.uv) torso.computeTangents();
 
-    // Pectorales esculpidos y masas musculares de transición continua con patas delanteras y traseras
+    // Pectoral suave en quilla frontal (sin esferas abultadas separadas)
     const pectoral = createSculptedLathe(
       [
         [0.0, -0.14],
-        [0.085, -0.09],
-        [0.104, 0.0],
-        [0.08, 0.09],
-        [0.0, 0.14],
+        [0.072, -0.09],
+        [0.088, 0.0],
+        [0.068, 0.09],
+        [0.0, 0.13],
       ],
       32,
       (p) => {
-        p.x *= 0.88;
-        p.z *= 0.8;
+        p.x *= 0.85;
+        p.z *= 0.78;
       },
       (p) =>
         p.y > 0
-          ? tmp.copy(coatNeutral).lerp(coatHighlight, 0.6)
-          : tmp.copy(coatNeutral).lerp(coatShadow, 0.35)
+          ? tmp.copy(coatBayo).lerp(coatGold, 0.52)
+          : tmp.copy(coatBayo).lerp(coatShade, 0.36)
     );
 
-    const shoulderMuscle = createSculptedLathe(
-      [
-        [0.0, -0.20],
-        [0.092, -0.12],
-        [0.112, 0.0],
-        [0.086, 0.13],
-        [0.0, 0.19],
-      ],
-      32,
-      (p) => {
-        p.x *= 0.72;
-        p.z *= 1.1;
-      },
-      (p) =>
-        p.y > 0.02
-          ? tmp.copy(coatNeutral).lerp(coatHighlight, 0.72)
-          : tmp.copy(coatNeutral).lerp(coatShadow, 0.25)
-    );
-
-    const hindQuarterMuscle = createSculptedLathe(
-      [
-        [0.0, -0.23],
-        [0.122, -0.14],
-        [0.142, 0.01],
-        [0.106, 0.15],
-        [0.0, 0.22],
-      ],
-      34,
-      (p) => {
-        p.x *= 0.74;
-        p.z *= 1.18;
-      },
-      (p) =>
-        p.y > 0.03
-          ? tmp.copy(coatNeutral).lerp(coatHighlight, 0.75)
-          : tmp.copy(coatNeutral).lerp(coatShadow, 0.25)
-    );
-
-    // Cuello musculoso arqueado con base amplia que se funde con el pecho (N=YZ, B=X)
+    // 2. Cuello noble en arco S (esbelto y comprimido lateralmente: N = X lateral, B = profundidad YZ)
     const neck = createTaperedLimb(
       [
-        new THREE.Vector3(0, -0.06, -0.04),
-        new THREE.Vector3(0, 0.12, 0.05),
-        new THREE.Vector3(0, 0.29, 0.14),
-        new THREE.Vector3(0, 0.42, 0.21),
+        new THREE.Vector3(0, -0.07, -0.05),
+        new THREE.Vector3(0, 0.11, 0.04),
+        new THREE.Vector3(0, 0.28, 0.12),
+        new THREE.Vector3(0, 0.43, 0.16),
       ],
-      [0.192, 0.15, 0.115, 0.088],
-      28,
-      28,
+      [0.165, 0.128, 0.096, 0.070],
+      36,
+      36,
       {
-        aspectFn: (t) => [1.24 - t * 0.16, 0.66],
+        aspectFn: (t) => [0.58 - t * 0.08, 1.32 - t * 0.18],
+        deformVertex: (p, t, angle) => {
+          // Cresta dorsal arqueada (-B, sin < 0) y garganta refinada hacia la nuca (+B, sin > 0)
+          const crest = Math.max(0, -Math.sin(angle));
+          if (crest > 0.2) {
+            const arch = Math.sin(t * Math.PI) * 0.026;
+            p.z -= crest * arch;
+            p.y += crest * arch * 0.48;
+          }
+          const throat = Math.max(0, Math.sin(angle));
+          if (throat > 0.3 && t > 0.65) {
+            const gullet = THREE.MathUtils.smoothstep(t, 0.65, 0.96);
+            p.z -= throat * gullet * 0.012;
+          }
+        },
         colorFn: (t, angle) => {
-          const crest = Math.max(0, -Math.cos(angle));
-          const under = Math.max(0, Math.cos(angle));
+          const crest = Math.max(0, -Math.sin(angle));
+          const under = Math.max(0, Math.sin(angle));
           return tmp
-            .copy(coatNeutral)
-            .lerp(coatHighlight, crest * 0.65)
-            .lerp(coatShadow, under * (0.32 - t * 0.1));
+            .copy(coatBayo)
+            .lerp(coatGold, crest * 0.68)
+            .lerp(coatShade, under * (0.42 - t * 0.14));
         },
       }
     );
 
-    // CABEZA EQUINA ORGÁNICA EN UNA SOLA PIEZA CONTINUA (curva monótona sin punto de inflexión):
-    // Cráneo -> cuencas oculares hundidas + arcos superciliares -> quijada suave -> puente nasal recto -> hocico carbón aterciopelado
+    // 3. Cabeza equina escultural (N = ancho lateral X estrecho, B = perfil vertical YZ alto)
+    const headSpine = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(0, 0.055, -0.075),
+        new THREE.Vector3(0, 0.038, 0.015),
+        new THREE.Vector3(0, 0.002, 0.105),
+        new THREE.Vector3(0, -0.056, 0.205),
+        new THREE.Vector3(0, -0.116, 0.295),
+        new THREE.Vector3(0, -0.142, 0.332),
+      ],
+      false,
+      'centripetal',
+      0.5
+    );
+    const headCenterPt = new THREE.Vector3();
+
     const headMesh = createTaperedLimb(
       [
-        new THREE.Vector3(0, 0.088, -0.105),
-        new THREE.Vector3(0, 0.056, 0.005),
-        new THREE.Vector3(0, 0.004, 0.112),
-        new THREE.Vector3(0, -0.062, 0.218),
-        new THREE.Vector3(0, -0.132, 0.305),
-        new THREE.Vector3(0, -0.156, 0.332),
+        new THREE.Vector3(0, 0.055, -0.075),
+        new THREE.Vector3(0, 0.038, 0.015),
+        new THREE.Vector3(0, 0.002, 0.105),
+        new THREE.Vector3(0, -0.056, 0.205),
+        new THREE.Vector3(0, -0.116, 0.295),
+        new THREE.Vector3(0, -0.142, 0.332),
       ],
-      [0.072, 0.098, 0.086, 0.064, 0.055, 0.044],
-      40,
-      48,
+      [0.068, 0.088, 0.073, 0.052, 0.044, 0.037],
+      44,
+      52,
       {
-        aspectFn: (t) => [1.06 - t * 0.06, 0.78 - t * 0.06],
+        aspectFn: (t) => [0.65 - t * 0.07, 1.08 - t * 0.08],
         deformVertex: (p, t) => {
-          // Quijada redondeada continua (sin esfera separada ni corte brusco)
-          if (t > 0.08 && t < 0.46) {
-            const jowlEnv = Math.exp(-Math.pow((t - 0.24) / 0.13, 2));
-            if (p.y < 0.028) {
-              const lowerFactor = THREE.MathUtils.clamp((0.028 - p.y) / 0.09, 0, 1);
-              p.x *= 1 + jowlEnv * lowerFactor * 0.18;
-              p.y -= jowlEnv * lowerFactor * 0.024;
+          // Quijada (ganache) definida y elegante bajo los carrillos
+          if (t > 0.10 && t < 0.42) {
+            const jowlEnv = Math.exp(-Math.pow((t - 0.24) / 0.12, 2));
+            if (p.y < 0.014) {
+              const lowerFactor = THREE.MathUtils.clamp((0.014 - p.y) / 0.075, 0, 1);
+              p.x *= 1 + jowlEnv * lowerFactor * 0.14;
+              p.y -= jowlEnv * lowerFactor * 0.018;
             }
           }
 
-          // Cuencas oculares suavemente hundidas en (±0.052, 0.036, 0.082) + arco superciliar (ceja) esculpido
+          // Cuencas oculares hundidas + arco superciliar limpio alrededor de (±0.041, 0.022, 0.068)
           const absX = Math.abs(p.x);
-          if (absX > 0.02 && t > 0.18 && t < 0.52) {
+          if (absX > 0.016 && t > 0.18 && t < 0.48) {
             const sgnX = Math.sign(p.x);
-            const dyEye = p.y - 0.036;
-            const dzEye = p.z - 0.082;
+            const dyEye = p.y - 0.022;
+            const dzEye = p.z - 0.068;
             const dEye = Math.hypot(dyEye * 1.15, dzEye);
-            const socket = Math.exp(-Math.pow(dEye / 0.024, 2));
-            p.x -= sgnX * socket * 0.017;
+            const socket = Math.exp(-Math.pow(dEye / 0.021, 2));
+            p.x -= sgnX * socket * 0.012;
 
-            // Arco superciliar (ceja anatómica) justo sobre y delante del ojo
-            const dyBrow = p.y - 0.064;
-            const dzBrow = p.z - 0.086;
+            const dyBrow = p.y - 0.048;
+            const dzBrow = p.z - 0.071;
             const dBrow = Math.hypot(dyBrow * 1.45, dzBrow * 0.92);
-            const brow = Math.exp(-Math.pow(dBrow / 0.023, 2));
-            p.x += sgnX * brow * 0.015;
+            const brow = Math.exp(-Math.pow(dBrow / 0.020, 2));
+            p.x += sgnX * brow * 0.013;
             p.y += brow * 0.008;
           }
 
-          // Ligero aplanado del plano frontal / puente nasal recto
-          if (t > 0.22 && t < 0.82 && p.y > -0.02) {
-            p.x *= 0.96;
+          // Puente nasal estilizado (estrecho hacia la caña de la cara)
+          if (t > 0.22 && t < 0.78 && p.y > -0.02) {
+            p.x *= 0.92;
           }
 
-          // Ensanchamiento suave y natural del hocico en la punta
-          if (t > 0.82) {
-            const muz = THREE.MathUtils.smoothstep(t, 0.82, 0.94);
-            p.x *= 1 + muz * 0.06;
+          // Suave ensanchamiento en ollares
+          if (t > 0.80) {
+            const muz = THREE.MathUtils.smoothstep(t, 0.80, 0.95);
+            p.x *= 1 + muz * 0.14;
           }
         },
         colorFn: (t, _angle, pos) => {
-          const darkMuzzle = THREE.MathUtils.smoothstep(t, 0.65, 0.90);
-          const dorsalHighlight =
-            t < 0.6 && pos.y > 0.01
-              ? THREE.MathUtils.clamp((pos.y - 0.01) / 0.08, 0, 1) * 0.45
+          headSpine.getPointAt(t, headCenterPt);
+          const isDorsal = pos.y > headCenterPt.y + 0.010;
+          const darkMuzzle = THREE.MathUtils.smoothstep(t, 0.66, 0.90);
+          const dorsalLight =
+            t < 0.62 && isDorsal
+              ? THREE.MathUtils.clamp((pos.y - headCenterPt.y) / 0.06, 0, 1) * 0.5
               : 0;
-          return tmp
-            .copy(coatNeutral)
-            .lerp(coatHighlight, dorsalHighlight)
-            .lerp(muzzleCharcoal, darkMuzzle);
+
+          tmp.copy(coatBayo).lerp(coatGold, dorsalLight);
+
+          // Lucero blanco (estrella en la frente + cordón fino sobre el puente nasal)
+          if (isDorsal && t > 0.14 && t < 0.66) {
+            const starBell = Math.exp(-Math.pow((t - 0.26) / 0.085, 2));
+            const stripeBell = t > 0.26 ? Math.exp(-Math.pow((t - 0.45) / 0.16, 2)) : 0;
+            const blazeHalfW = Math.max(starBell * 0.019, stripeBell * 0.0075);
+            if (blazeHalfW > 0.002 && Math.abs(pos.x) < blazeHalfW * 1.35) {
+              const feather = 1 - THREE.MathUtils.smoothstep(Math.abs(pos.x), blazeHalfW * 0.55, blazeHalfW * 1.35);
+              const tEdge =
+                THREE.MathUtils.smoothstep(t, 0.14, 0.21) *
+                (1 - THREE.MathUtils.smoothstep(t, 0.56, 0.66));
+              tmp.lerp(ivoryWhite, feather * tEdge);
+            }
+          }
+
+          return tmp.lerp(muzzleCharcoal, darkMuzzle);
         },
       }
     );
 
-    // Labio inferior suave integrado debajo de la punta del hocico
     const lowerLip = createSculptedLathe(
       [
-        [0.0, -0.022],
-        [0.024, -0.014],
-        [0.03, 0.004],
-        [0.021, 0.016],
-        [0.0, 0.02],
+        [0.0, -0.020],
+        [0.021, -0.012],
+        [0.026, 0.003],
+        [0.018, 0.014],
+        [0.0, 0.018],
       ],
-      22,
+      24,
       (p) => {
-        p.x *= 0.86;
-        p.z *= 1.05;
+        p.x *= 0.84;
+        p.z *= 1.04;
       }
     );
 
     const nostrilRim = createTaperedLimb(
       [
-        new THREE.Vector3(0.012, 0.012, 0.0),
-        new THREE.Vector3(0.02, 0.003, 0.007),
-        new THREE.Vector3(0.014, -0.009, 0.003),
+        new THREE.Vector3(0.011, 0.011, 0.0),
+        new THREE.Vector3(0.018, 0.002, 0.006),
+        new THREE.Vector3(0.012, -0.008, 0.002),
       ],
-      [0.0048, 0.0062, 0.004],
+      [0.0044, 0.0056, 0.0038],
       10,
       10
     );
 
-    // 4 patas completas naciendo bien arriba dentro del volumen del torso (CERO GRIETAS)
-    const legColor = (t: number): THREE.Color => {
-      const darkT = THREE.MathUtils.smoothstep(t, 0.38, 0.62);
-      return tmp.copy(coatNeutral).lerp(blackPoint, darkT);
-    };
-
-    const frontLeg = createTaperedLimb(
+    // 4. Patas articuladas en 2 segmentos (Muslo/Antebrazo + Caña/Menudillo Calzado) + Casco en y = 0
+    const frontUpperLeg = createTaperedLimb(
       [
-        new THREE.Vector3(0, 0.70, -0.005), // inserción alta dentro de hombro/pecho
-        new THREE.Vector3(0, 0.54, 0.008),  // codo integrado
-        new THREE.Vector3(0, 0.43, 0.022),  // antebrazo musculoso
-        new THREE.Vector3(0, 0.31, 0.024),  // rodilla (carpo)
-        new THREE.Vector3(0, 0.185, 0.016), // caña fina
-        new THREE.Vector3(0, 0.104, 0.012), // menudillo
-        new THREE.Vector3(0, 0.058, 0.028), // cuartilla al casco
+        new THREE.Vector3(0, 0.045, -0.005),
+        new THREE.Vector3(0, -0.11, 0.006),
+        new THREE.Vector3(0, -0.24, 0.016),
+        new THREE.Vector3(0, -0.37, 0.018), // rodilla (carpo)
       ],
-      [0.102, 0.078, 0.058, 0.045, 0.027, 0.036, 0.03],
+      [0.096, 0.072, 0.052, 0.036],
       24,
-      34,
-      { aspectFn: () => [1.06, 0.88], colorFn: legColor }
+      24,
+      {
+        aspectFn: () => [0.82, 1.08],
+        colorFn: (t) => tmp.copy(coatBayo).lerp(blackPoint, THREE.MathUtils.smoothstep(t, 0.70, 0.96)),
+      }
     );
 
-    const hindLeg = createTaperedLimb(
+    const frontLowerLeg = createTaperedLimb(
       [
-        new THREE.Vector3(0, 0.74, -0.005), // inserción alta dentro de grupa/cadera
-        new THREE.Vector3(0, 0.56, 0.035),  // muslo ancho integrado
-        new THREE.Vector3(0, 0.43, 0.054),  // babilla
-        new THREE.Vector3(0, 0.30, -0.052), // corvejón angular hacia atrás
-        new THREE.Vector3(0, 0.17, -0.014), // caña trasera fina
-        new THREE.Vector3(0, 0.104, 0.004), // menudillo
-        new THREE.Vector3(0, 0.058, 0.024), // cuartilla
+        new THREE.Vector3(0, 0.018, 0.0),   // nace dentro del carpo para cero grietas al flexionar
+        new THREE.Vector3(0, -0.14, 0.002), // caña esbelta
+        new THREE.Vector3(0, -0.245, 0.004),// menudillo
+        new THREE.Vector3(0, -0.295, 0.022),// cuartilla inclinada hacia el casco
       ],
-      [0.132, 0.108, 0.074, 0.049, 0.028, 0.036, 0.03],
+      [0.034, 0.022, 0.029, 0.024],
+      22,
+      26,
+      {
+        aspectFn: () => [0.80, 1.06],
+        colorFn: (t) => {
+          // Cabo negro bajo la rodilla -> Pata calzada blanco marfil sobre caña, menudillo y cuartilla
+          const sockT = THREE.MathUtils.smoothstep(t, 0.18, 0.29);
+          return tmp.copy(blackPoint).lerp(ivoryWhite, sockT);
+        },
+      }
+    );
+
+    const hindUpperLeg = createTaperedLimb(
+      [
+        new THREE.Vector3(0, 0.045, 0.0),
+        new THREE.Vector3(0, -0.12, 0.036), // muslo ancho
+        new THREE.Vector3(0, -0.24, 0.046), // babilla
+        new THREE.Vector3(0, -0.37, -0.052),// corvejón angular
+      ],
+      [0.124, 0.098, 0.068, 0.042],
       24,
-      36,
-      { aspectFn: (t) => [1.15 - t * 0.14, 0.88], colorFn: legColor }
+      26,
+      {
+        aspectFn: (t) => [0.84, 1.16 - t * 0.12],
+        colorFn: (t) => tmp.copy(coatBayo).lerp(blackPoint, THREE.MathUtils.smoothstep(t, 0.72, 0.96)),
+      }
+    );
+
+    const hindLowerLeg = createTaperedLimb(
+      [
+        new THREE.Vector3(0, 0.018, 0.0),    // nace dentro del corvejón
+        new THREE.Vector3(0, -0.14, 0.032),  // caña trasera esbelta
+        new THREE.Vector3(0, -0.245, 0.040), // menudillo
+        new THREE.Vector3(0, -0.295, 0.056), // cuartilla
+      ],
+      [0.038, 0.023, 0.029, 0.024],
+      22,
+      26,
+      {
+        aspectFn: () => [0.80, 1.06],
+        colorFn: (t) => {
+          const sockT = THREE.MathUtils.smoothstep(t, 0.20, 0.31);
+          return tmp.copy(blackPoint).lerp(ivoryWhite, sockT);
+        },
+      }
     );
 
     const fetlockTuft = createTaperedLimb(
       [
-        new THREE.Vector3(0, 0.102, 0.0),
-        new THREE.Vector3(0, 0.072, -0.016),
-        new THREE.Vector3(0, 0.042, -0.022),
+        new THREE.Vector3(0, 0.01, 0.0),
+        new THREE.Vector3(0, -0.022, -0.015),
+        new THREE.Vector3(0, -0.048, -0.022),
       ],
-      [0.014, 0.01, 0.002],
+      [0.012, 0.009, 0.002],
       8,
       8,
       { endBulge: 0.12 }
@@ -922,186 +1124,178 @@ function CaballoRig({
 
     const hoof = createEquineHoofGeometry();
 
-    // Orejas equinas puntiagudas y atentas, con puntas ligeramente oscuras
+    // Orejas equinas atentas con puntas carbón
     const ear: OrganicEarPair = createOrganicEar({
-      length: 0.145,
-      width: 0.06,
-      thickness: 0.016,
+      length: 0.140,
+      width: 0.056,
+      thickness: 0.015,
       curveBack: 0.012,
-      cupDepth: 0.019,
-      tipSharpness: 0.5,
+      cupDepth: 0.018,
+      tipSharpness: 0.52,
       colorFn: (v) =>
         tmp
-          .copy(coatNeutral)
-          .lerp(earTipDark, THREE.MathUtils.smoothstep(v, 0.64, 0.96)),
+          .copy(coatBayo)
+          .lerp(coatGold, (1 - v) * 0.25)
+          .lerp(blackPoint, THREE.MathUtils.smoothstep(v, 0.62, 0.95)),
     });
 
-    // CRIN EXTERNA EN NEGRO CARBÓN (#161413):
-    // 10 mechones curvos colocados exclusivamente por fuera del costado derecho y cresta superior del cuello
-    const maneStrands = Array.from({ length: 10 }, (_, idx) => {
-      const u = idx / 9;
+    // 5. Crin fluida multi-capa (cresta base + 14 mechones de cinta orgánica en negro carbón)
+    const maneCrest = createManeRibbonGeometry(
+      [
+        new THREE.Vector3(-0.008, 0.435, 0.10),
+        new THREE.Vector3(-0.016, 0.30, 0.035),
+        new THREE.Vector3(-0.018, 0.16, -0.045),
+        new THREE.Vector3(-0.014, 0.04, -0.125),
+      ],
+      [0.026, 0.034, 0.032, 0.014],
+      [0.014, 0.016, 0.014, 0.007],
+      22,
+      new THREE.Vector3(-1, 0.2, -0.1)
+    );
+
+    const maneStrands = Array.from({ length: 14 }, (_, idx) => {
+      const u = idx / 13;
       const layer = idx % 2;
-      const startY = 0.44 - u * 0.28; // se detiene en 0.16, bien por encima de la cruz y el pecho
-      const startZ = 0.15 - u * 0.22; // a lo largo de la cresta dorsal
-      const neckHalfW = 0.055 + u * 0.045;
-      const outBias = layer * 0.015;
-      const wave = Math.sin(idx * 1.5) * 0.012;
-      const drop = 0.24 + Math.sin(u * Math.PI) * 0.12;
-      const backSweep = -0.01 - u * 0.04; // cae hacia atrás a lo largo del costado, NUNCA hacia el pecho
+      const startY = 0.435 - u * 0.34;
+      const startZ = 0.105 - u * 0.23;
+      const neckHalfW = 0.036 + u * 0.046;
+      const outBias = layer * 0.014;
+      const wave = Math.sin(idx * 1.45) * 0.012;
+      const drop = 0.20 + Math.sin(u * Math.PI) * 0.12;
+      const backSweep = -0.025 - u * 0.045;
 
       return createManeRibbonGeometry(
         [
-          new THREE.Vector3(0.0, startY, startZ),
+          new THREE.Vector3(-0.004, startY, startZ),
           new THREE.Vector3(
-            -(neckHalfW + 0.026 + outBias) + wave * 0.3,
-            startY - drop * 0.3,
-            startZ + backSweep * 0.3
+            -(neckHalfW + 0.016 + outBias) + wave * 0.35,
+            startY - drop * 0.32,
+            startZ + backSweep * 0.32
           ),
           new THREE.Vector3(
-            -(neckHalfW + 0.040 + outBias) - wave * 0.4,
-            startY - drop * 0.7,
-            startZ + backSweep * 0.7
+            -(neckHalfW + 0.028 + outBias) - wave * 0.45,
+            startY - drop * 0.68,
+            startZ + backSweep * 0.68
           ),
           new THREE.Vector3(
-            -(neckHalfW + 0.030 + outBias * 0.5) + wave * 0.3,
+            -(neckHalfW + 0.020 + outBias * 0.5) + wave * 0.35,
             startY - drop,
             startZ + backSweep
           ),
         ],
-        [0.034, 0.042, 0.030, 0.003],
-        [0.011, 0.012, 0.008, 0.002],
+        [0.026, 0.034, 0.024, 0.0025],
+        [0.009, 0.010, 0.007, 0.0018],
         20,
         new THREE.Vector3(-1, 0.15, -0.15)
       );
     });
 
-    // Flequillo natural abundante cayendo suavemente sobre la frente entre ambas orejas
+    // Flequillo (tupé) peinado suavemente sobre la frente sin hundirse ni tapar el lucero blanco
     const forelockStrands = [
       createManeRibbonGeometry(
         [
-          new THREE.Vector3(-0.004, 0.135, -0.01),
-          new THREE.Vector3(-0.022, 0.112, 0.065),
-          new THREE.Vector3(-0.036, 0.052, 0.116),
-          new THREE.Vector3(-0.042, 0.002, 0.142),
+          new THREE.Vector3(-0.004, 0.116, -0.030),
+          new THREE.Vector3(-0.026, 0.122, 0.032),
+          new THREE.Vector3(-0.042, 0.072, 0.088),
+          new THREE.Vector3(-0.046, 0.018, 0.118),
         ],
-        [0.024, 0.026, 0.016, 0.002],
-        [0.008, 0.008, 0.005, 0.0015],
+        [0.018, 0.022, 0.015, 0.002],
+        [0.007, 0.007, 0.005, 0.0015],
         16,
-        new THREE.Vector3(-0.35, 0.75, 0.55)
+        new THREE.Vector3(-0.45, 0.72, 0.52)
       ),
       createManeRibbonGeometry(
         [
-          new THREE.Vector3(-0.014, 0.132, -0.005),
-          new THREE.Vector3(-0.04, 0.104, 0.055),
-          new THREE.Vector3(-0.056, 0.038, 0.095),
+          new THREE.Vector3(-0.012, 0.112, -0.026),
+          new THREE.Vector3(-0.038, 0.106, 0.026),
+          new THREE.Vector3(-0.052, 0.042, 0.074),
         ],
-        [0.021, 0.02, 0.002],
-        [0.007, 0.006, 0.0015],
+        [0.016, 0.018, 0.002],
+        [0.006, 0.006, 0.0015],
         14,
-        new THREE.Vector3(-0.6, 0.6, 0.5)
+        new THREE.Vector3(-0.68, 0.55, 0.48)
       ),
       createManeRibbonGeometry(
         [
-          new THREE.Vector3(0.008, 0.132, -0.006),
-          new THREE.Vector3(0.014, 0.106, 0.068),
-          new THREE.Vector3(0.004, 0.046, 0.122),
+          new THREE.Vector3(0.008, 0.114, -0.028),
+          new THREE.Vector3(0.024, 0.114, 0.032),
+          new THREE.Vector3(0.034, 0.064, 0.082),
         ],
-        [0.02, 0.019, 0.002],
-        [0.007, 0.006, 0.0015],
-        14,
-        new THREE.Vector3(0.2, 0.8, 0.55)
-      ),
-      createManeRibbonGeometry(
-        [
-          new THREE.Vector3(-0.002, 0.128, 0.005),
-          new THREE.Vector3(-0.01, 0.096, 0.082),
-          new THREE.Vector3(-0.018, 0.026, 0.135),
-        ],
-        [0.022, 0.022, 0.002],
-        [0.007, 0.006, 0.0015],
-        14,
-        new THREE.Vector3(-0.15, 0.8, 0.55)
-      ),
-      createManeRibbonGeometry(
-        [
-          new THREE.Vector3(0.016, 0.128, -0.005),
-          new THREE.Vector3(0.03, 0.098, 0.062),
-          new THREE.Vector3(0.022, 0.044, 0.108),
-        ],
-        [0.018, 0.016, 0.002],
+        [0.014, 0.015, 0.002],
         [0.006, 0.005, 0.0015],
-        12,
-        new THREE.Vector3(0.45, 0.7, 0.5)
+        14,
+        new THREE.Vector3(0.52, 0.68, 0.50)
       ),
     ];
 
-    // Cola larga y tupida segmentada (base arqueada -> cuerpo medio abundante -> puntas afiladas hasta menudillos)
-    const tailUpperStrands = Array.from({ length: 6 }, (_, idx) => {
-      const a = (idx / 6) * Math.PI * 2;
-      const sx = Math.cos(a) * 0.022;
-      const sz = Math.sin(a) * 0.018;
-      return createTaperedLimb(
+    // 6. Cola fluida de crin larga (maslo esculpido + mechones en cinta orgánica, nunca tubos rígidos)
+    const tailUpperStrands = Array.from({ length: 8 }, (_, idx) => {
+      const a = (idx / 8) * Math.PI * 2;
+      const sx = Math.cos(a) * 0.018;
+      const sz = Math.sin(a) * 0.015;
+      return createManeRibbonGeometry(
         [
-          new THREE.Vector3(sx * 0.35, 0.0, 0.0),
-          new THREE.Vector3(sx * 0.9, -0.055, -0.07 + sz * 0.4),
-          new THREE.Vector3(sx * 1.15, -0.15, -0.115 + sz * 0.8),
+          new THREE.Vector3(sx * 0.35, 0.01, 0.0),
+          new THREE.Vector3(sx * 0.95, -0.055, -0.07 + sz * 0.45),
+          new THREE.Vector3(sx * 1.15, -0.15, -0.11 + sz * 0.8),
         ],
-        [0.032, 0.03, 0.026],
-        12,
+        [0.026, 0.032, 0.028],
+        [0.010, 0.011, 0.009],
         14,
-        { endBulge: 0.2 }
+        new THREE.Vector3(Math.cos(a) * 0.7, 0.25, -0.65)
       );
     });
 
-    const tailMidStrands = Array.from({ length: 8 }, (_, idx) => {
-      const a = (idx / 8) * Math.PI * 2 + 0.2;
-      const sx = Math.cos(a) * 0.032;
-      const sz = Math.sin(a) * 0.026;
-      return createTaperedLimb(
+    const tailMidStrands = Array.from({ length: 10 }, (_, idx) => {
+      const a = (idx / 10) * Math.PI * 2 + 0.18;
+      const sx = Math.cos(a) * 0.028;
+      const sz = Math.sin(a) * 0.022;
+      return createManeRibbonGeometry(
         [
-          new THREE.Vector3(sx * 0.75, 0.02, 0.0),
-          new THREE.Vector3(sx * 1.15, -0.1, -0.022 + sz * 0.6),
-          new THREE.Vector3(sx * 1.1, -0.22, -0.025 + sz * 0.9),
+          new THREE.Vector3(sx * 0.72, 0.02, 0.0),
+          new THREE.Vector3(sx * 1.18, -0.11, -0.022 + sz * 0.6),
+          new THREE.Vector3(sx * 1.05, -0.24, -0.025 + sz * 0.9),
         ],
-        [0.028, 0.027, 0.022],
-        10,
+        [0.026, 0.030, 0.022],
+        [0.009, 0.010, 0.007],
         14,
-        { endBulge: 0.18 }
+        new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a))
       );
     });
 
-    const tailTipStrands = Array.from({ length: 8 }, (_, idx) => {
-      const a = (idx / 8) * Math.PI * 2 + 0.4;
-      const sx = Math.cos(a) * 0.03;
-      const sz = Math.sin(a) * 0.025;
-      const len = 0.25 + (idx % 3) * 0.035;
-      return createTaperedLimb(
+    const tailTipStrands = Array.from({ length: 10 }, (_, idx) => {
+      const a = (idx / 10) * Math.PI * 2 + 0.38;
+      const sx = Math.cos(a) * 0.026;
+      const sz = Math.sin(a) * 0.022;
+      const len = 0.24 + (idx % 3) * 0.035;
+      return createManeRibbonGeometry(
         [
-          new THREE.Vector3(sx * 0.9, 0.02, 0.0),
-          new THREE.Vector3(sx * 1.05, -len * 0.5, 0.01 + sz * 0.7),
-          new THREE.Vector3(sx * 0.65, -len, 0.025 + sz),
+          new THREE.Vector3(sx * 0.85, 0.02, 0.0),
+          new THREE.Vector3(sx * 1.05, -len * 0.5, 0.012 + sz * 0.75),
+          new THREE.Vector3(sx * 0.55, -len, 0.028 + sz),
         ],
-        [0.023, 0.015, 0.0022],
-        10,
+        [0.022, 0.018, 0.0025],
+        [0.007, 0.005, 0.0018],
         14,
-        { endBulge: 0.12 }
+        new THREE.Vector3(Math.cos(a), 0.1, Math.sin(a))
       );
     });
 
     return {
       torso,
       pectoral,
-      shoulderMuscle,
-      hindQuarterMuscle,
       neck,
       headMesh,
       lowerLip,
       nostrilRim,
-      frontLeg,
-      hindLeg,
+      frontUpperLeg,
+      frontLowerLeg,
+      hindUpperLeg,
+      hindLowerLeg,
       fetlockTuft,
       hoof,
       ear,
+      maneCrest,
       maneStrands,
       forelockStrands,
       tailUpperStrands,
@@ -1114,18 +1308,19 @@ function CaballoRig({
     return () => {
       geo.torso.dispose();
       geo.pectoral.dispose();
-      geo.shoulderMuscle.dispose();
-      geo.hindQuarterMuscle.dispose();
       geo.neck.dispose();
       geo.headMesh.dispose();
       geo.lowerLip.dispose();
       geo.nostrilRim.dispose();
-      geo.frontLeg.dispose();
-      geo.hindLeg.dispose();
+      geo.frontUpperLeg.dispose();
+      geo.frontLowerLeg.dispose();
+      geo.hindUpperLeg.dispose();
+      geo.hindLowerLeg.dispose();
       geo.fetlockTuft.dispose();
       geo.hoof.dispose();
       geo.ear.outer.dispose();
       geo.ear.inner.dispose();
+      geo.maneCrest.dispose();
       geo.maneStrands.forEach((g) => g.dispose());
       geo.forelockStrands.forEach((g) => g.dispose());
       geo.tailUpperStrands.forEach((g) => g.dispose());
@@ -1134,237 +1329,366 @@ function CaballoRig({
     };
   }, [geo]);
 
-  // Pose noble 3/4 con inserciones altas selladas al torso y 4 cascos en y = 0
-  const legs = [
-    { x: -0.100, z: 0.275, rotX: -0.04, front: true }, // delantera derecha (lado cámara)
-    { x: 0.100, z: 0.235, rotX: 0.02, front: true },   // delantera izquierda firme
-    { x: -0.104, z: -0.245, rotX: 0.02, front: false }, // trasera derecha sellada en cadera
-    { x: 0.106, z: -0.285, rotX: -0.03, front: false }, // trasera izquierda levemente extendida
+  const hindLegs = [
+    { side: -1 as const, refLeg: rig.hindLegR, refHock: rig.hindHockR, x: -0.100, z: -0.245 },
+    { side: 1 as const, refLeg: rig.hindLegL, refHock: rig.hindHockL, x: 0.100, z: -0.245 },
+  ];
+
+  const frontLegs = [
+    { side: -1 as const, refLeg: rig.frontLegR, refKnee: rig.frontKneeR, x: -0.094 },
+    { side: 1 as const, refLeg: rig.frontLegL, refKnee: rig.frontKneeL, x: 0.094 },
   ];
 
   return (
     <group
       ref={rig.root}
       position={[0, 0, 0]}
-      rotation={[0, 0.54, 0]}
+      rotation={[0, 0.56, 0]}
       onClick={(e) => {
         e.stopPropagation();
         onTapPet();
       }}
     >
-      {/* 4 patas completas con articulaciones reales, cabos negros y cascos de queratina en y = 0 */}
-      {legs.map((leg, idx) => (
-        <group key={`hleg-${idx}`} position={[leg.x, 0, leg.z]}>
-          <group rotation={[leg.rotX, 0, 0]}>
-            <mesh geometry={leg.front ? geo.frontLeg : geo.hindLeg} castShadow>
-              <meshStandardMaterial
+      {/* Patas traseras articuladas (muslo -> corvejón -> caña calzada -> casco en y = 0) */}
+      {hindLegs.map((leg, idx) => (
+        <group
+          key={`hhind-${idx}`}
+          ref={leg.refLeg}
+          position={[leg.x, 0.72, leg.z]}
+        >
+          <mesh geometry={geo.hindUpperLeg} castShadow>
+            <meshPhysicalMaterial
+              vertexColors
+              map={furTex.map}
+              normalMap={furTex.normalMap}
+              normalScale={_normalScaleCoat}
+              roughnessMap={furTex.roughnessMap}
+              roughness={0.68}
+              metalness={0.0}
+              sheen={0.42}
+              sheenRoughness={0.6}
+              sheenColor="#F3C88B"
+            />
+          </mesh>
+          <group ref={leg.refHock} position={[0, -0.37, -0.052]}>
+            <mesh geometry={geo.hindLowerLeg} castShadow>
+              <meshPhysicalMaterial
                 vertexColors
                 map={furTex.map}
                 normalMap={furTex.normalMap}
                 normalScale={_normalScaleCoat}
                 roughnessMap={furTex.roughnessMap}
-                roughness={0.73}
+                roughness={0.68}
                 metalness={0.0}
+                sheen={0.40}
+                sheenRoughness={0.62}
+                sheenColor="#F6EFE2"
               />
             </mesh>
-            {/* Mechón sutil detrás del menudillo */}
             <mesh
               geometry={geo.fetlockTuft}
-              position={[0, 0.0, leg.front ? 0.008 : 0.0]}
+              position={[0, -0.245, 0.038]}
               castShadow
             >
               <meshStandardMaterial
+                color="#ECE6DA"
+                map={furTex.map}
+                normalMap={furTex.normalMap}
+                normalScale={_normalScaleCoat}
+                roughness={0.78}
+                metalness={0.0}
+              />
+            </mesh>
+            <mesh geometry={geo.hoof} position={[0, -0.35, 0.058]} castShadow>
+              <meshPhysicalMaterial
+                map={hoofTex.map}
+                normalMap={hoofTex.normalMap}
+                normalScale={_normalScaleHoof}
+                roughnessMap={hoofTex.roughnessMap}
+                roughness={0.48}
+                metalness={0.0}
+                clearcoat={0.30}
+                clearcoatRoughness={0.34}
+              />
+            </mesh>
+          </group>
+        </group>
+      ))}
+
+      {/* Pivote de grupa/pelvis: eleva torso, cuello, cabeza y patas delanteras al encabritarse sin hundir las traseras */}
+      <group ref={rig.pelvis} position={[0, 0.72, -0.245]}>
+        {/* Cola fluida de crin en 3 eslabones articulados */}
+        <group ref={rig.tailBase} position={[0, 0.07, -0.165]}>
+          {geo.tailUpperStrands.map((strand, i) => (
+            <mesh key={`htail-up-${i}`} geometry={strand} castShadow>
+              <meshPhysicalMaterial
                 map={maneTex.map}
                 normalMap={maneTex.normalMap}
                 normalScale={_normalScaleMane}
                 roughnessMap={maneTex.roughnessMap}
-                roughness={0.76}
+                roughness={0.66}
                 metalness={0.0}
+                sheen={0.32}
+                sheenRoughness={0.55}
+                sheenColor="#4A423D"
               />
             </mesh>
+          ))}
+          <group ref={rig.tailMid} position={[0, -0.145, -0.11]}>
+            {geo.tailMidStrands.map((strand, i) => (
+              <mesh key={`htail-mid-${i}`} geometry={strand} castShadow>
+                <meshPhysicalMaterial
+                  map={maneTex.map}
+                  normalMap={maneTex.normalMap}
+                  normalScale={_normalScaleMane}
+                  roughnessMap={maneTex.roughnessMap}
+                  roughness={0.66}
+                  metalness={0.0}
+                  sheen={0.32}
+                  sheenRoughness={0.55}
+                  sheenColor="#4A423D"
+                />
+              </mesh>
+            ))}
+            <group ref={rig.tailTip} position={[0, -0.22, -0.015]}>
+              {geo.tailTipStrands.map((strand, i) => (
+                <mesh key={`htail-tip-${i}`} geometry={strand} castShadow>
+                  <meshPhysicalMaterial
+                    map={maneTex.map}
+                    normalMap={maneTex.normalMap}
+                    normalScale={_normalScaleMane}
+                    roughnessMap={maneTex.roughnessMap}
+                    roughness={0.68}
+                    metalness={0.0}
+                    sheen={0.28}
+                    sheenRoughness={0.58}
+                    sheenColor="#4A423D"
+                  />
+                </mesh>
+              ))}
+            </group>
           </group>
-          <mesh
-            geometry={geo.hoof}
-            position={[0, 0, leg.front ? 0.028 : 0.024]}
-            castShadow
-          >
-            <meshPhysicalMaterial
-              map={hoofTex.map}
-              normalMap={hoofTex.normalMap}
-              normalScale={_normalScaleHoof}
-              roughnessMap={hoofTex.roughnessMap}
-              roughness={0.52}
-              metalness={0.0}
-              clearcoat={0.22}
-              clearcoatRoughness={0.38}
-            />
-          </mesh>
         </group>
-      ))}
 
-      {/* Pelvis -> Espina -> Costillar -> Pecho -> Cuello -> Cabeza */}
-      <group ref={rig.pelvis} position={[0, 0.6, 0]}>
         <group ref={rig.spine}>
-          <group ref={rig.ribcage}>
+          <group ref={rig.ribcage} position={[0, -0.04, 0.245]}>
             <mesh geometry={geo.torso} castShadow receiveShadow>
-              <meshStandardMaterial
+              <meshPhysicalMaterial
                 vertexColors
                 map={furTex.map}
                 normalMap={furTex.normalMap}
                 normalScale={_normalScaleCoat}
                 roughnessMap={furTex.roughnessMap}
-                roughness={0.73}
+                roughness={0.68}
                 metalness={0.0}
+                sheen={0.42}
+                sheenRoughness={0.6}
+                sheenColor="#F3C88B"
               />
             </mesh>
+          </group>
 
-            {/* Musculatura de grupa / muslos superiores sellando la unión de las patas traseras */}
-            {([-1, 1] as const).map((side) => (
-              <mesh
-                key={`hq-${side}`}
-                geometry={geo.hindQuarterMuscle}
-                position={[side * 0.084, -0.028, -0.255]}
-                rotation={[0.14, 0, side * -0.12]}
-                castShadow
-              >
-                <meshStandardMaterial
+          {/* Patas delanteras articuladas (hombro -> rodilla/carpo -> caña calzada -> casco en y = 0) */}
+          {frontLegs.map((leg, idx) => (
+            <group
+              key={`hfront-${idx}`}
+              ref={leg.refLeg}
+              position={[leg.x, 0.0, 0.505]}
+            >
+              <mesh geometry={geo.frontUpperLeg} castShadow>
+                <meshPhysicalMaterial
                   vertexColors
                   map={furTex.map}
                   normalMap={furTex.normalMap}
                   normalScale={_normalScaleCoat}
                   roughnessMap={furTex.roughnessMap}
-                  roughness={0.73}
+                  roughness={0.68}
                   metalness={0.0}
+                  sheen={0.42}
+                  sheenRoughness={0.6}
+                  sheenColor="#F3C88B"
                 />
               </mesh>
-            ))}
-          </group>
-
-          <group ref={rig.chest} position={[0, 0.05, 0.26]}>
-            {/* Pectorales definidos y musculatura de hombros sellando la unión delantera */}
-            {([-1, 1] as const).map((side) => (
-              <group key={`pec-${side}`}>
-                <mesh
-                  geometry={geo.pectoral}
-                  position={[side * 0.068, -0.068, 0.072]}
-                  rotation={[0.35, side * -0.22, side * 0.16]}
-                  castShadow
-                >
-                  <meshStandardMaterial
+              <group ref={leg.refKnee} position={[0, -0.37, 0.018]}>
+                <mesh geometry={geo.frontLowerLeg} castShadow>
+                  <meshPhysicalMaterial
                     vertexColors
                     map={furTex.map}
                     normalMap={furTex.normalMap}
                     normalScale={_normalScaleCoat}
                     roughnessMap={furTex.roughnessMap}
-                    roughness={0.73}
+                    roughness={0.68}
                     metalness={0.0}
+                    sheen={0.40}
+                    sheenRoughness={0.62}
+                    sheenColor="#F6EFE2"
                   />
                 </mesh>
                 <mesh
-                  geometry={geo.shoulderMuscle}
-                  position={[side * 0.092, -0.016, -0.005]}
-                  rotation={[-0.22, 0, side * -0.1]}
+                  geometry={geo.fetlockTuft}
+                  position={[0, -0.245, 0.002]}
                   castShadow
                 >
                   <meshStandardMaterial
-                    vertexColors
+                    color="#ECE6DA"
                     map={furTex.map}
                     normalMap={furTex.normalMap}
                     normalScale={_normalScaleCoat}
-                    roughnessMap={furTex.roughnessMap}
-                    roughness={0.73}
+                    roughness={0.78}
                     metalness={0.0}
+                  />
+                </mesh>
+                <mesh geometry={geo.hoof} position={[0, -0.35, 0.024]} castShadow>
+                  <meshPhysicalMaterial
+                    map={hoofTex.map}
+                    normalMap={hoofTex.normalMap}
+                    normalScale={_normalScaleHoof}
+                    roughnessMap={hoofTex.roughnessMap}
+                    roughness={0.48}
+                    metalness={0.0}
+                    clearcoat={0.30}
+                    clearcoatRoughness={0.34}
                   />
                 </mesh>
               </group>
-            ))}
+            </group>
+          ))}
 
-            <group ref={rig.neck} position={[0, 0.02, 0.02]}>
-              <mesh geometry={geo.neck} castShadow>
-                <meshStandardMaterial
+          <group ref={rig.chest} position={[0, 0.01, 0.505]}>
+            {/* Pectorales integrados al frente del pecho */}
+            {([-1, 1] as const).map((side) => (
+              <mesh
+                key={`pec-${side}`}
+                geometry={geo.pectoral}
+                position={[side * 0.056, -0.068, 0.072]}
+                rotation={[0.32, side * -0.18, side * 0.14]}
+                castShadow
+              >
+                <meshPhysicalMaterial
                   vertexColors
                   map={furTex.map}
                   normalMap={furTex.normalMap}
                   normalScale={_normalScaleCoat}
                   roughnessMap={furTex.roughnessMap}
-                  roughness={0.73}
+                  roughness={0.68}
                   metalness={0.0}
+                  sheen={0.42}
+                  sheenRoughness={0.6}
+                  sheenColor="#F3C88B"
                 />
               </mesh>
+            ))}
 
-              {/* Crin abundante en negro carbón (#171514) cayendo por el costado derecho visible (-X) */}
+            <group ref={rig.neck} position={[0, 0.01, 0.02]}>
+              <mesh geometry={geo.neck} castShadow>
+                <meshPhysicalMaterial
+                  vertexColors
+                  map={furTex.map}
+                  normalMap={furTex.normalMap}
+                  normalScale={_normalScaleCoat}
+                  roughnessMap={furTex.roughnessMap}
+                  roughness={0.68}
+                  metalness={0.0}
+                  sheen={0.42}
+                  sheenRoughness={0.6}
+                  sheenColor="#F3C88B"
+                />
+              </mesh>
+              {streakCount >= 2 && streakCount < 6 && (
+                <StreakAccessory species="caballo" streakCount={streakCount} />
+              )}
+
+              {/* Crin multi-capa con cresta dorsal continua y mechones en cinta orgánica */}
               <group ref={rig.mane}>
+                <mesh geometry={geo.maneCrest} castShadow>
+                  <meshPhysicalMaterial
+                    map={maneTex.map}
+                    normalMap={maneTex.normalMap}
+                    normalScale={_normalScaleMane}
+                    roughnessMap={maneTex.roughnessMap}
+                    roughness={0.66}
+                    metalness={0.0}
+                    sheen={0.32}
+                    sheenRoughness={0.55}
+                    sheenColor="#4A423D"
+                  />
+                </mesh>
                 {geo.maneStrands.map((strand, i) => (
                   <mesh key={`mane-${i}`} geometry={strand} castShadow>
-                    <meshStandardMaterial
+                    <meshPhysicalMaterial
                       map={maneTex.map}
                       normalMap={maneTex.normalMap}
                       normalScale={_normalScaleMane}
                       roughnessMap={maneTex.roughnessMap}
-                      roughness={0.74}
+                      roughness={0.66}
                       metalness={0.0}
+                      sheen={0.32}
+                      sheenRoughness={0.55}
+                      sheenColor="#4A423D"
                     />
                   </mesh>
                 ))}
               </group>
 
-              {/* Cabeza equina continua con cuencas profundas, cejas anatómicas y hocico integrado */}
+              {/* Cabeza equina escultural erguida con lucero blanco y hocico aterciopelado */}
               <group
                 ref={rig.head}
-                position={[0, 0.42, 0.21]}
-                rotation={[0.42, -0.15, 0]}
+                position={[0, 0.43, 0.16]}
+                rotation={[0.08, -0.14, 0]}
               >
                 <mesh geometry={geo.headMesh} castShadow>
-                  <meshStandardMaterial
+                  <meshPhysicalMaterial
                     vertexColors
                     map={furTex.map}
                     normalMap={furTex.normalMap}
                     normalScale={_normalScaleSkull}
                     roughnessMap={furTex.roughnessMap}
-                    roughness={0.72}
+                    roughness={0.66}
                     metalness={0.0}
+                    sheen={0.40}
+                    sheenRoughness={0.60}
+                    sheenColor="#F3C88B"
                   />
                 </mesh>
 
-                {/* Flequillo (tupé) abundante en negro carbón sobre la frente entre las orejas */}
+                {/* Flequillo partido enmarcando el lucero blanco */}
                 {geo.forelockStrands.map((strand, i) => (
                   <mesh key={`forelock-${i}`} geometry={strand} castShadow>
-                    <meshStandardMaterial
+                    <meshPhysicalMaterial
                       map={maneTex.map}
                       normalMap={maneTex.normalMap}
                       normalScale={_normalScaleMane}
                       roughnessMap={maneTex.roughnessMap}
-                      roughness={0.74}
+                      roughness={0.66}
                       metalness={0.0}
+                      sheen={0.32}
+                      sheenRoughness={0.55}
+                      sheenColor="#4A423D"
                     />
                   </mesh>
                 ))}
 
-                {/* Ojos oscuros encajados dentro de las cuencas bajo los arcos superciliares */}
-                <RealisticEyePair
+                {/* Ojos frontales expresivos con doble brillo especular */}
+                <AttachPetEyes
+                  species="caballo"
                   irisTex={irisTex}
                   furTex={furTex}
-                  offsetX={0.052}
-                  offsetY={0.036}
-                  offsetZ={0.082}
-                  radius={0.023}
-                  yawAngle={0.62}
-                  tiltZ={-0.05}
-                  lidScale={1.035}
-                  coatRoughness={0.72}
-                  showEyelashes
+                  coatRoughness={0.68}
                   upperLidL={rig.upperLidL}
                   lowerLidL={rig.lowerLidL}
                   upperLidR={rig.upperLidR}
                   lowerLidR={rig.lowerLidR}
+                  pupilLookL={rig.pupilLookL}
+                  pupilLookR={rig.pupilLookR}
                 />
 
-                {/* Detalles de labios, mentón y ollares integrados al hocico */}
+                {streakCount >= 6 && <StreakAccessory species="caballo" streakCount={streakCount} />}
+
+                {/* Labios y ollares móviles integrados al hocico */}
                 <group ref={rig.muzzle}>
-                  {/* Labio inferior suave */}
                   <mesh
                     geometry={geo.lowerLip}
-                    position={[0, -0.168, 0.292]}
+                    position={[0, -0.152, 0.292]}
                     rotation={[0.38, 0, 0]}
                     castShadow
                   >
@@ -1373,129 +1697,88 @@ function CaballoRig({
                       normalMap={noseTex.normalMap}
                       normalScale={_normalScaleCoat}
                       roughnessMap={noseTex.roughnessMap}
-                      roughness={0.78}
+                      roughness={0.76}
                       metalness={0.0}
-                      sheen={0.5}
-                      sheenRoughness={0.74}
+                      sheen={0.48}
+                      sheenRoughness={0.72}
                       sheenColor="#4A423E"
                     />
                   </mesh>
 
-                  {/* Ollares esculpidos (borde alar + cavidad interna) */}
                   {([-1, 1] as const).map((side) => (
                     <group
                       key={`nostril-${side}`}
-                      position={[side * 0.023, -0.132, 0.326]}
-                      rotation={[0.15, side * 0.42, 0]}
+                      position={[side * 0.020, -0.114, 0.316]}
+                      rotation={[0.14, side * 0.44, 0]}
                     >
                       <mesh geometry={geo.nostrilRim} scale={[side, 1, 1]}>
                         <meshPhysicalMaterial
                           map={noseTex.map}
                           normalMap={noseTex.normalMap}
                           normalScale={_normalScaleCoat}
-                          roughness={0.74}
+                          roughness={0.72}
                           metalness={0.0}
-                          sheen={0.4}
+                          sheen={0.38}
                           sheenColor="#3D3633"
                         />
                       </mesh>
                       <mesh
-                        position={[side * 0.007, 0.002, 0.003]}
-                        scale={[0.52, 1.1, 0.42]}
+                        position={[side * 0.006, 0.002, 0.003]}
+                        scale={[0.50, 1.08, 0.40]}
                       >
-                        <sphereGeometry args={[0.011, 10, 10]} />
-                        <meshStandardMaterial color="#0D0A09" roughness={0.52} />
+                        <sphereGeometry args={[0.010, 10, 10]} />
+                        <meshStandardMaterial color="#0D0A09" roughness={0.50} />
                       </mesh>
                     </group>
                   ))}
                 </group>
 
-                {/* Orejas equinas puntiagudas y atentas hacia adelante con puntas oscuras */}
+                {/* Orejas equinas atentas hacia adelante con puntas oscuras */}
                 <group
                   ref={rig.earL}
-                  position={[-0.062, 0.125, -0.025]}
-                  rotation={[0.28, 0.24, 0.15]}
+                  position={[-0.036, 0.102, -0.022]}
+                  rotation={[0.24, 0.20, 0.16]}
                 >
                   <mesh geometry={geo.ear.outer} castShadow>
-                    <meshStandardMaterial
+                    <meshPhysicalMaterial
                       vertexColors
                       map={furTex.map}
                       normalMap={furTex.normalMap}
                       normalScale={_normalScaleCoat}
                       roughnessMap={furTex.roughnessMap}
-                      roughness={0.74}
+                      roughness={0.70}
                       metalness={0.0}
+                      sheen={0.35}
+                      sheenColor="#F3C88B"
                     />
                   </mesh>
                   <mesh geometry={geo.ear.inner}>
-                    <meshStandardMaterial color="#3B2820" roughness={0.78} />
+                    <meshStandardMaterial color="#4D352B" roughness={0.76} />
                   </mesh>
                 </group>
                 <group
                   ref={rig.earR}
-                  position={[0.062, 0.125, -0.025]}
-                  rotation={[0.28, -0.24, -0.15]}
+                  position={[0.036, 0.102, -0.022]}
+                  rotation={[0.24, -0.20, -0.16]}
                 >
                   <mesh geometry={geo.ear.outer} castShadow>
-                    <meshStandardMaterial
+                    <meshPhysicalMaterial
                       vertexColors
                       map={furTex.map}
                       normalMap={furTex.normalMap}
                       normalScale={_normalScaleCoat}
                       roughnessMap={furTex.roughnessMap}
-                      roughness={0.74}
+                      roughness={0.70}
                       metalness={0.0}
+                      sheen={0.35}
+                      sheenColor="#F3C88B"
                     />
                   </mesh>
                   <mesh geometry={geo.ear.inner}>
-                    <meshStandardMaterial color="#3B2820" roughness={0.78} />
+                    <meshStandardMaterial color="#4D352B" roughness={0.76} />
                   </mesh>
                 </group>
               </group>
-            </group>
-          </group>
-        </group>
-
-        {/* Cola larga y tupida en negro carbón (#171514) que cae hasta la altura de los menudillos */}
-        <group ref={rig.tailBase} position={[0, 0.12, -0.4]}>
-          {geo.tailUpperStrands.map((strand, i) => (
-            <mesh key={`htail-up-${i}`} geometry={strand} castShadow>
-              <meshStandardMaterial
-                map={maneTex.map}
-                normalMap={maneTex.normalMap}
-                normalScale={_normalScaleMane}
-                roughnessMap={maneTex.roughnessMap}
-                roughness={0.74}
-                metalness={0.0}
-              />
-            </mesh>
-          ))}
-          <group ref={rig.tailMid} position={[0, -0.14, -0.11]}>
-            {geo.tailMidStrands.map((strand, i) => (
-              <mesh key={`htail-mid-${i}`} geometry={strand} castShadow>
-                <meshStandardMaterial
-                  map={maneTex.map}
-                  normalMap={maneTex.normalMap}
-                  normalScale={_normalScaleMane}
-                  roughnessMap={maneTex.roughnessMap}
-                  roughness={0.74}
-                  metalness={0.0}
-                />
-              </mesh>
-            ))}
-            <group ref={rig.tailTip} position={[0, -0.2, -0.02]}>
-              {geo.tailTipStrands.map((strand, i) => (
-                <mesh key={`htail-tip-${i}`} geometry={strand} castShadow>
-                  <meshStandardMaterial
-                    map={maneTex.map}
-                    normalMap={maneTex.normalMap}
-                    normalScale={_normalScaleMane}
-                    roughnessMap={maneTex.roughnessMap}
-                    roughness={0.74}
-                    metalness={0.0}
-                  />
-                </mesh>
-              ))}
             </group>
           </group>
         </group>
@@ -1512,12 +1795,14 @@ function GatoRig({
   furTex,
   irisTex,
   noseTex,
+  streakCount = 1,
   onTapPet,
 }: {
   rig: PetRigRefs;
   furTex: PBRTextureSet;
   irisTex: THREE.CanvasTexture;
   noseTex: PBRTextureSet;
+  streakCount?: number;
   onTapPet: () => void;
 }) {
   const geo = useMemo(() => {
@@ -1802,6 +2087,9 @@ function GatoRig({
 
           <group ref={rig.chest} position={[0, 0.34, 0.05]}>
             <group ref={rig.neck} position={[0, 0.11, 0.01]}>
+              {streakCount >= 2 && streakCount < 6 && (
+                <StreakAccessory species="gato" streakCount={streakCount} />
+              )}
               <group ref={rig.head} position={[0, 0.11, 0.03]}>
                 <mesh geometry={geo.skull} castShadow>
                   <meshStandardMaterial
@@ -1812,21 +2100,20 @@ function GatoRig({
                   />
                 </mesh>
 
-                {/* Ojos almendrados verde-ámbar expresivos y proporcionados */}
-                <RealisticEyePair
+                {/* Ojos almendrados frontales con doble brillo especular */}
+                <AttachPetEyes
+                  species="gato"
                   irisTex={irisTex}
                   furTex={furTex}
-                  offsetX={0.062}
-                  offsetY={0.022}
-                  offsetZ={0.126}
-                  radius={0.028}
-                  yawAngle={0.16}
-                  tiltZ={-0.06}
+                  coatRoughness={0.7}
                   upperLidL={rig.upperLidL}
                   lowerLidL={rig.lowerLidL}
                   upperLidR={rig.upperLidR}
                   lowerLidR={rig.lowerLidR}
+                  pupilLookL={rig.pupilLookL}
+                  pupilLookR={rig.pupilLookR}
                 />
+                {streakCount >= 6 && <StreakAccessory species="gato" streakCount={streakCount} />}
 
                 {/* Hocico corto, almohadillas de bigotes, nariz terracota y 6 bigotes/lado */}
                 <group ref={rig.muzzle} position={[0, -0.04, 0.15]}>
@@ -1943,6 +2230,7 @@ function PerroRig({
   noseTex,
   collarTex,
   medallionTex,
+  streakCount = 1,
   onTapPet,
 }: {
   rig: PetRigRefs;
@@ -1951,6 +2239,7 @@ function PerroRig({
   noseTex: PBRTextureSet;
   collarTex: PBRTextureSet;
   medallionTex: MedallionTextureSet;
+  streakCount?: number;
   onTapPet: () => void;
 }) {
   const geo = useMemo(() => {
@@ -2297,20 +2586,20 @@ function PerroRig({
                   </mesh>
                 ))}
 
-                {/* Ojos expresivos tiernos de cachorro con tamaño natural */}
-                <RealisticEyePair
+                {/* Ojos expresivos frontales con doble brillo especular */}
+                <AttachPetEyes
+                  species="perro"
                   irisTex={irisTex}
                   furTex={furTex}
-                  offsetX={0.062}
-                  offsetY={0.036}
-                  offsetZ={0.142}
-                  radius={0.028}
-                  yawAngle={0.12}
+                  coatRoughness={0.74}
                   upperLidL={rig.upperLidL}
                   lowerLidL={rig.lowerLidL}
                   upperLidR={rig.upperLidR}
                   lowerLidR={rig.lowerLidR}
+                  pupilLookL={rig.pupilLookL}
+                  pupilLookR={rig.pupilLookR}
                 />
+                {streakCount >= 6 && <StreakAccessory species="perro" streakCount={streakCount} />}
 
                 {/* Hocico con trufa negra húmeda, fosas nasales y lengüita */}
                 <group ref={rig.muzzle} position={[0, -0.028, 0.14]}>
@@ -2431,12 +2720,14 @@ function ConejoRig({
   furTex,
   irisTex,
   noseTex,
+  streakCount = 1,
   onTapPet,
 }: {
   rig: PetRigRefs;
   furTex: PBRTextureSet;
   irisTex: THREE.CanvasTexture;
   noseTex: PBRTextureSet;
+  streakCount?: number;
   onTapPet: () => void;
 }) {
   const geo = useMemo(() => {
@@ -2704,6 +2995,9 @@ function ConejoRig({
 
           <group ref={rig.chest} position={[0, 0.27, 0.05]}>
             <group ref={rig.neck} position={[0, 0.09, 0.02]}>
+              {streakCount >= 2 && streakCount < 6 && (
+                <StreakAccessory species="conejo" streakCount={streakCount} />
+              )}
               <group ref={rig.head} position={[0, 0.11, 0.04]}>
                 <mesh geometry={geo.skull} castShadow>
                   <meshStandardMaterial
@@ -2714,20 +3008,20 @@ function ConejoRig({
                   />
                 </mesh>
 
-                {/* Ojos oscuros expresivos a los lados con brillo dulce */}
-                <RealisticEyePair
+                {/* Ojos frontales expresivos bien adelantados en el cráneo */}
+                <AttachPetEyes
+                  species="conejo"
                   irisTex={irisTex}
                   furTex={furTex}
-                  offsetX={0.078}
-                  offsetY={0.026}
-                  offsetZ={0.088}
-                  radius={0.026}
-                  yawAngle={0.58}
+                  coatRoughness={0.8}
                   upperLidL={rig.upperLidL}
                   lowerLidL={rig.lowerLidL}
                   upperLidR={rig.upperLidR}
                   lowerLidR={rig.lowerLidR}
+                  pupilLookL={rig.pupilLookL}
+                  pupilLookR={rig.pupilLookR}
                 />
+                {streakCount >= 6 && <StreakAccessory species="conejo" streakCount={streakCount} />}
 
                 {/* Naricita rosada con surco labial en Y */}
                 <group ref={rig.muzzle} position={[0, -0.02, 0.195]}>
@@ -2825,6 +3119,138 @@ function ConejoRig({
 // ============================================================================
 // ESCENA PRINCIPAL Y MÁQUINA DE ESTADOS DE ANIMACIÓN
 // ============================================================================
+/** Plato editorial 3D con dieta elevada por especie basada en getSpeciesDietLayout */
+function PetBowlWithDiet({
+  species,
+  bowlGeometry,
+  bowlRef,
+  foodClusterRef,
+}: {
+  species: PetSpecies;
+  bowlGeometry: THREE.BufferGeometry;
+  bowlRef: React.RefObject<THREE.Group | null>;
+  foodClusterRef: React.RefObject<THREE.Group | null>;
+}) {
+  const pieces = useMemo(() => getSpeciesDietLayout(species), [species]);
+
+  return (
+    <group ref={bowlRef} position={[0.24, 0.02, 0.95]} visible>
+      {/* Plato cerámico crema con borde dorado sutil */}
+      <mesh geometry={bowlGeometry} castShadow receiveShadow>
+        <meshStandardMaterial color="#FAF6EE" roughness={0.22} />
+      </mesh>
+      <mesh position={[0, 0.142, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.222, 0.008, 8, 32]} />
+        <meshStandardMaterial color="#C49A45" metalness={0.82} roughness={0.26} />
+      </mesh>
+
+      {/* Alimentos ricos claramente elevados sobre BOWL_INNER_FLOOR_Y (0.08) */}
+      <group ref={foodClusterRef}>
+        {pieces.map((p) => {
+          if (p.kind === 'hay') {
+            const isBed = p.id === 'hay-bed';
+            return (
+              <mesh
+                key={p.id}
+                position={p.position}
+                scale={isBed ? [1.18, 0.42, 1.18] : [1.35, 0.72, 0.88]}
+                castShadow
+              >
+                <sphereGeometry args={[p.radius, 14, 10]} />
+                <meshStandardMaterial color={p.color} roughness={0.84} />
+              </mesh>
+            );
+          }
+
+          if (p.kind === 'apple') {
+            return (
+              <mesh key={p.id} position={p.position} castShadow>
+                <sphereGeometry args={[p.radius, 16, 14]} />
+                <meshPhysicalMaterial
+                  color={p.color}
+                  roughness={0.22}
+                  clearcoat={0.72}
+                />
+              </mesh>
+            );
+          }
+
+          if (p.kind === 'bone') {
+            return (
+              <group key={p.id} position={p.position} rotation={[0.12, 0.55, 0.14]}>
+                <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+                  <cylinderGeometry args={[0.015, 0.015, 0.12, 10]} />
+                  <meshStandardMaterial color={p.color} roughness={0.55} />
+                </mesh>
+                {([-0.06, 0.06] as const).map((bx) =>
+                  ([-0.013, 0.013] as const).map((bz, idx) => (
+                    <mesh key={`${bx}-${idx}`} position={[bx, 0, bz]} castShadow>
+                      <sphereGeometry args={[0.019, 10, 10]} />
+                      <meshStandardMaterial color={p.color} roughness={0.55} />
+                    </mesh>
+                  ))
+                )}
+              </group>
+            );
+          }
+
+          if (p.kind === 'fish') {
+            return (
+              <group key={p.id} position={p.position} rotation={[0.14, 0.38, 0]}>
+                <mesh scale={[1.38, 0.48, 0.86]} castShadow>
+                  <sphereGeometry args={[p.radius, 16, 12]} />
+                  <meshPhysicalMaterial color={p.color} roughness={0.32} clearcoat={0.35} />
+                </mesh>
+                <mesh position={[0, p.radius * 0.28, 0]} scale={[1.1, 0.14, 0.38]}>
+                  <boxGeometry args={[p.radius * 1.3, 0.02, 0.04]} />
+                  <meshStandardMaterial color="#FBEAE3" roughness={0.45} />
+                </mesh>
+              </group>
+            );
+          }
+
+          if (p.kind === 'carrot') {
+            return (
+              <mesh
+                key={p.id}
+                position={p.position}
+                rotation={[0.28, 0.4, -1.18]}
+                castShadow
+              >
+                <coneGeometry args={[p.radius * 0.72, 0.19, 14]} />
+                <meshStandardMaterial color={p.color} roughness={0.46} />
+              </mesh>
+            );
+          }
+
+          if (p.kind === 'leaf') {
+            return (
+              <mesh
+                key={p.id}
+                position={p.position}
+                rotation={[0.25, 0.5, 0.2]}
+                scale={[1.25, 0.55, 0.9]}
+                castShadow
+              >
+                <sphereGeometry args={[p.radius, 10, 10]} />
+                <meshStandardMaterial color={p.color} roughness={0.56} />
+              </mesh>
+            );
+          }
+
+          // Croquetas crujientes de perro
+          return (
+            <mesh key={p.id} position={p.position} scale={[1.08, 0.85, 1.08]} castShadow>
+              <sphereGeometry args={[p.radius, 12, 10]} />
+              <meshStandardMaterial color={p.color} roughness={0.72} />
+            </mesh>
+          );
+        })}
+      </group>
+    </group>
+  );
+}
+
 function PetScene({
   species,
   fedToday,
@@ -2832,6 +3258,9 @@ function PetScene({
   hasCheckedInToday = false,
   feedTrigger,
   petTrigger,
+  actionCommand,
+  resting = false,
+  streakCount = 1,
   onTapPet,
 }: StreakPet3DProps) {
   const reducedMotion = usePrefersReducedMotion();
@@ -2851,19 +3280,32 @@ function PetScene({
   const lowerLidLRef = useRef<THREE.Mesh>(null);
   const upperLidRRef = useRef<THREE.Mesh>(null);
   const lowerLidRRef = useRef<THREE.Mesh>(null);
+  const pupilLookLRef = useRef<THREE.Group>(null);
+  const pupilLookRRef = useRef<THREE.Group>(null);
   const tongueRef = useRef<THREE.Mesh>(null);
   const tailBaseRef = useRef<THREE.Group>(null);
   const tailMidRef = useRef<THREE.Group>(null);
   const tailTipRef = useRef<THREE.Group>(null);
+  const frontLegLRef = useRef<THREE.Group>(null);
+  const frontLegRRef = useRef<THREE.Group>(null);
+  const frontKneeLRef = useRef<THREE.Group>(null);
+  const frontKneeRRef = useRef<THREE.Group>(null);
+  const hindLegLRef = useRef<THREE.Group>(null);
+  const hindLegRRef = useRef<THREE.Group>(null);
+  const hindHockLRef = useRef<THREE.Group>(null);
+  const hindHockRRef = useRef<THREE.Group>(null);
 
   const bowlRef = useRef<THREE.Group>(null);
+  const foodClusterRef = useRef<THREE.Group>(null);
   const ballRef = useRef<THREE.Mesh>(null);
   const auraRef = useRef<THREE.Mesh>(null);
 
   const simRef = useRef({
-    state: (hasCheckedInToday ? 'sleeping' : 'idle') as PetAnimationState,
+    state: (hasCheckedInToday || resting ? 'sleeping' : 'idle') as PetAnimationState,
     eatTimer: 0,
     happyTimer: 0,
+    playTimer: 0,
+    trickTimer: 0,
     anticipationTimer: 0,
     jumpY: 0,
     jumpVel: 0,
@@ -2877,18 +3319,25 @@ function PetScene({
     blinkTimer: 3.4,
     isBlinking: false,
     blinkAmount: 0,
+    ballX: 0.65,
+    ballY: 0.65,
+    ballZ: 0.55,
+    ballVx: -0.9,
+    ballVy: 1.6,
   });
 
   const happyBurstRef = useRef(0);
   const eatCrumbsRef = useRef(0);
-  const sleepingFlagRef = useRef(hasCheckedInToday);
+  const dustBurstRef = useRef(0);
+  const sleepingFlagRef = useRef(hasCheckedInToday || resting);
   const prevFeedRef = useRef(feedTrigger);
   const prevPetRef = useRef(petTrigger);
+  const prevCmdSeqRef = useRef(actionCommand?.seq ?? 0);
 
   // Geometrías del diorama natural
   const dioramaGeo = useMemo(() => {
     const mound = createMoundGeometry();
-    const bowl = createBowlGeometry();
+    const bowl = createPetFoodBowlGeometry();
     const arch = createGoldenArchGeometry();
     const stoneA = createSculptedStoneGeometry(1.3, 0.11);
     const stoneB = createSculptedStoneGeometry(4.7, 0.09);
@@ -2944,6 +3393,8 @@ function PetScene({
   useEffect(() => {
     if (feedTrigger > prevFeedRef.current) {
       simRef.current.eatTimer = 3.2;
+      simRef.current.playTimer = 0;
+      simRef.current.trickTimer = 0;
       simRef.current.anticipationTimer = 0;
       simRef.current.jumpY = 0;
       simRef.current.jumpVel = 0;
@@ -2955,7 +3406,7 @@ function PetScene({
   useEffect(() => {
     if (petTrigger > prevPetRef.current) {
       simRef.current.happyTimer = 2.8;
-      simRef.current.anticipationTimer = 0.22;
+      simRef.current.anticipationTimer = 0.16;
       happyBurstRef.current = 2.8;
       if (species === 'caballo') {
         soundFx.playHorseWhinny();
@@ -2964,6 +3415,50 @@ function PetScene({
     prevPetRef.current = petTrigger;
   }, [petTrigger, species]);
 
+  useEffect(() => {
+    if (!actionCommand || actionCommand.seq <= prevCmdSeqRef.current) return;
+    prevCmdSeqRef.current = actionCommand.seq;
+    const sim = simRef.current;
+
+    if (actionCommand.type === 'pet') {
+      sim.happyTimer = 2.8;
+      sim.playTimer = 0;
+      sim.anticipationTimer = 0.15;
+      happyBurstRef.current = 2.8;
+      if (species === 'caballo') soundFx.playHorseWhinny();
+    } else if (actionCommand.type === 'feed') {
+      sim.eatTimer = 3.2;
+      sim.playTimer = 0;
+      sim.trickTimer = 0;
+      sim.anticipationTimer = 0;
+      sim.jumpY = 0;
+      sim.jumpVel = 0;
+      eatCrumbsRef.current = 3.2;
+    } else if (actionCommand.type === 'play') {
+      sim.playTimer = 3.4;
+      sim.eatTimer = 0;
+      sim.happyTimer = 1.6;
+      sim.ballX = -0.82;
+      sim.ballY = 0.52;
+      sim.ballZ = 0.58;
+      sim.ballVx = 1.18;
+      sim.ballVy = 2.15;
+      happyBurstRef.current = 1.8;
+    } else if (actionCommand.type === 'trick') {
+      sim.trickTimer = 2.4;
+      sim.eatTimer = 0;
+      sim.happyTimer = 2.2;
+      sim.anticipationTimer = 0.22;
+      happyBurstRef.current = 2.2;
+      if (species === 'caballo') soundFx.playHorseWhinny();
+    } else if (actionCommand.type === 'rest') {
+      sim.eatTimer = 0;
+      sim.playTimer = 0;
+      sim.trickTimer = 0;
+      sim.happyTimer = 0;
+    }
+  }, [actionCommand, species]);
+
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
@@ -2971,49 +3466,52 @@ function PetScene({
 
     if (sim.eatTimer > 0) sim.eatTimer = Math.max(0, sim.eatTimer - dt);
     if (sim.happyTimer > 0) sim.happyTimer = Math.max(0, sim.happyTimer - dt);
-    happyBurstRef.current = sim.happyTimer;
+    if (sim.playTimer > 0) sim.playTimer = Math.max(0, sim.playTimer - dt);
+    if (sim.trickTimer > 0) sim.trickTimer = Math.max(0, sim.trickTimer - dt);
+    happyBurstRef.current = Math.max(sim.happyTimer, sim.trickTimer * 0.8);
     eatCrumbsRef.current = sim.eatTimer;
 
     if (sim.eatTimer > 0) {
       sim.state = 'eating';
+    } else if (sim.trickTimer > 0) {
+      sim.state = 'trick';
+    } else if (sim.playTimer > 0) {
+      sim.state = 'playing';
     } else if (sim.happyTimer > 0) {
       sim.state = 'happy';
-    } else if (hasCheckedInToday) {
+    } else if (resting || hasCheckedInToday) {
       sim.state = 'sleeping';
     } else {
       sim.state = 'idle';
     }
     sleepingFlagRef.current = sim.state === 'sleeping';
 
-    // Salto vertical con anticipación física, squash & stretch elástico
+    // Salto vertical con anticipación física, gravedad real y polvo al aterrizar
     if (sim.anticipationTimer > 0) {
       sim.anticipationTimer -= dt;
-      // Compresión preparatoria elástica previa al salto (se agacha con anticipación)
-      sim.squash = THREE.MathUtils.damp(sim.squash, -0.16, 18, dt);
+      sim.squash = THREE.MathUtils.damp(sim.squash, -0.18, 18, dt);
       if (sim.anticipationTimer <= 0) {
         if (species === 'caballo') {
-          // Encabritado noble del caballo con impulso controlado
-          sim.jumpVel = 0.95;
-          sim.squashVel = 0.24;
+          sim.jumpVel = sim.trickTimer > 0 ? 1.35 : 0.95;
+          sim.squashVel = 0.28;
         } else {
-          // Salto ágil natural (altura máxima ~0.24, nada de flotar a media pantalla)
-          sim.jumpVel = 2.25;
-          sim.squashVel = 0.38;
+          sim.jumpVel = sim.trickTimer > 0 ? 2.85 : 2.25;
+          sim.squashVel = 0.42;
         }
       }
     } else if (sim.jumpY > 0 || sim.jumpVel > 0) {
-      sim.jumpVel -= 18.0 * dt; // gravedad realista
+      sim.jumpVel -= 17.5 * dt;
       sim.jumpY += sim.jumpVel * dt;
       if (sim.jumpY <= 0) {
         sim.jumpY = 0;
-        // Aterrizaje elástico: absorbe impacto con amortiguamiento suave
-        sim.squashVel = -0.28;
+        sim.squashVel = -0.34;
         sim.jumpVel = 0;
+        dustBurstRef.current = 1.0;
       }
     }
 
-    const targetSquash = sim.anticipationTimer > 0 ? -0.16 : sim.jumpVel > 0.4 ? 0.12 : 0;
-    const squashForce = (targetSquash - sim.squash) * 160 - sim.squashVel * 16;
+    const targetSquash = sim.anticipationTimer > 0 ? -0.16 : sim.jumpVel > 0.4 ? 0.14 : 0;
+    const squashForce = (targetSquash - sim.squash) * 165 - sim.squashVel * 15;
     sim.squashVel += squashForce * dt;
     sim.squash = THREE.MathUtils.clamp(sim.squash + sim.squashVel * dt, -0.24, 0.24);
 
@@ -3024,11 +3522,120 @@ function PetScene({
       rootRef.current.position.y = sim.jumpY;
       rootRef.current.scale.set(scaleXZ, scaleY, scaleXZ);
 
-      // Inclinación o encabritado noble en el caballo
       if (species === 'caballo') {
-        const targetRear = sim.state === 'happy' && !reducedMotion ? (sim.anticipationTimer > 0 ? 0.05 : -0.26) : 0;
-        sim.rearAngle = THREE.MathUtils.damp(sim.rearAngle, targetRear, 8, dt);
-        rootRef.current.rotation.x = sim.rearAngle;
+        rootRef.current.rotation.x = THREE.MathUtils.damp(rootRef.current.rotation.x, 0, 10, dt);
+        const isRearing =
+          (sim.state === 'happy' || sim.state === 'trick') &&
+          (sim.happyTimer > 1.35 || sim.trickTimer > 1.0) &&
+          !reducedMotion;
+        const isCantering =
+          (sim.state === 'happy' || sim.state === 'playing' || sim.state === 'trick') &&
+          !isRearing &&
+          !reducedMotion;
+        const targetPelvisRear =
+          sim.anticipationTimer > 0
+            ? 0.08
+            : isRearing
+              ? -0.42 + Math.sin(t * 7.5) * 0.025
+              : isCantering
+                ? Math.sin(t * 9.0) * 0.06
+                : sim.state === 'eating'
+                  ? 0.14
+                  : sim.state === 'sleeping'
+                    ? 0.04
+                    : 0;
+        sim.rearAngle = THREE.MathUtils.damp(sim.rearAngle, targetPelvisRear, 8, dt);
+        if (pelvisRef.current) {
+          pelvisRef.current.rotation.x = sim.rearAngle;
+          const canterBounce = isCantering ? Math.abs(Math.sin(t * 9.0)) * 0.028 : 0;
+          const weightShiftY =
+            sim.anticipationTimer > 0
+              ? -0.028
+              : isRearing
+                ? -0.015
+                : canterBounce;
+          pelvisRef.current.position.y = THREE.MathUtils.damp(
+            pelvisRef.current.position.y,
+            0.72 + weightShiftY,
+            10,
+            dt
+          );
+          pelvisRef.current.rotation.z = THREE.MathUtils.damp(
+            pelvisRef.current.rotation.z,
+            reducedMotion ? 0 : Math.cos(t * 1.25) * 0.012,
+            6,
+            dt
+          );
+        }
+
+        const stride = t * 9.0;
+        const fL = frontLegLRef.current;
+        const fR = frontLegRRef.current;
+        const fKL = frontKneeLRef.current;
+        const fKR = frontKneeRRef.current;
+        const hL = hindLegLRef.current;
+        const hR = hindLegRRef.current;
+        const hKL = hindHockLRef.current;
+        const hKR = hindHockRRef.current;
+
+        let tFL = -0.03;
+        let tFR = 0.02;
+        let tFKL = 0.02;
+        let tFKR = 0.0;
+        let tHL = 0.02;
+        let tHR = -0.02;
+        let tHKL = 0.0;
+        let tHKR = 0.0;
+
+        if (sim.anticipationTimer > 0) {
+          tFL = 0.08;
+          tFR = 0.08;
+          tFKL = 0.22;
+          tFKR = 0.22;
+          tHL = 0.12;
+          tHR = 0.12;
+          tHKL = -0.18;
+          tHKR = -0.18;
+        } else if (isRearing) {
+          tFL = -0.64 + Math.sin(t * 14.0) * 0.18;
+          tFR = -0.82 + Math.cos(t * 14.0) * 0.18;
+          tFKL = 1.04 + Math.sin(t * 14.0 + 0.6) * 0.24;
+          tFKR = 1.18 + Math.cos(t * 14.0 + 0.6) * 0.24;
+          tHL = 0.11;
+          tHR = 0.08;
+          tHKL = -0.14;
+          tHKR = -0.10;
+        } else if (isCantering) {
+          const sA = Math.sin(stride);
+          const sB = Math.sin(stride + Math.PI * 0.85);
+          tFL = sA * 0.26 - 0.06;
+          tFR = sB * 0.26 - 0.06;
+          tFKL = Math.max(0, sA) * 0.48 + 0.05;
+          tFKR = Math.max(0, sB) * 0.48 + 0.05;
+          tHL = sB * 0.22;
+          tHR = sA * 0.22;
+          tHKL = -Math.max(0, -sB) * 0.30;
+          tHKR = -Math.max(0, -sA) * 0.30;
+        } else if (sim.state === 'eating') {
+          tFL = -0.14;
+          tFR = 0.08;
+          tFKL = 0.06;
+        } else if (sim.state === 'sleeping') {
+          tHR = 0.10;
+          tHKR = -0.16;
+        } else if (!reducedMotion) {
+          tFL = -0.03 + Math.sin(t * 0.9) * 0.014;
+          tFR = 0.02 - Math.sin(t * 0.9) * 0.014;
+        }
+
+        if (fL) fL.rotation.x = THREE.MathUtils.damp(fL.rotation.x, tFL, 11, dt);
+        if (fR) fR.rotation.x = THREE.MathUtils.damp(fR.rotation.x, tFR, 11, dt);
+        if (fKL) fKL.rotation.x = THREE.MathUtils.damp(fKL.rotation.x, tFKL, 12, dt);
+        if (fKR) fKR.rotation.x = THREE.MathUtils.damp(fKR.rotation.x, tFKR, 12, dt);
+        if (hL) hL.rotation.x = THREE.MathUtils.damp(hL.rotation.x, tHL, 10, dt);
+        if (hR) hR.rotation.x = THREE.MathUtils.damp(hR.rotation.x, tHR, 10, dt);
+        if (hKL) hKL.rotation.x = THREE.MathUtils.damp(hKL.rotation.x, tHKL, 11, dt);
+        if (hKR) hKR.rotation.x = THREE.MathUtils.damp(hKR.rotation.x, tHKR, 11, dt);
       } else {
         rootRef.current.rotation.x = THREE.MathUtils.damp(
           rootRef.current.rotation.x,
@@ -3038,27 +3645,34 @@ function PetScene({
         );
       }
 
-      // Micro balanceo vivo en reposo (peso corporal sobre las patas, nunca congelado)
       const baseYaw =
-        species === 'caballo' ? 0.54 : species === 'gato' ? -0.22 : species === 'conejo' ? 0.08 : 0;
+        species === 'caballo' ? 0.56 : species === 'gato' ? -0.22 : species === 'conejo' ? 0.08 : 0;
+      const trickSpin =
+        sim.state === 'trick' && !reducedMotion && species !== 'caballo'
+          ? Math.sin((1 - sim.trickTimer / 2.4) * Math.PI * 2) * 0.65
+          : 0;
+      const eatTurnYaw = sim.state === 'eating' ? 0.16 : 0;
+      const playFollowYaw = sim.state === 'playing' ? THREE.MathUtils.clamp(sim.ballX * 0.35, -0.35, 0.35) : 0;
       const joySpin =
         sim.state === 'happy' && !reducedMotion
           ? species === 'caballo'
-            ? Math.sin(t * 5.2) * 0.05
+            ? Math.sin(t * 4.5) * 0.045
             : Math.sin(t * 8.5) * 0.14
-          : (reducedMotion ? 0 : Math.sin(t * 1.35) * 0.02);
+          : reducedMotion
+            ? 0
+            : Math.sin(t * 1.35) * 0.02;
       rootRef.current.rotation.y = THREE.MathUtils.damp(
         rootRef.current.rotation.y,
-        baseYaw + joySpin,
+        baseYaw + joySpin + eatTurnYaw + playFollowYaw + trickSpin,
         9,
         dt
       );
     }
 
-    // Respiración torácica y movimientos de costillar
+    // Respiración torácica suave
     if (!reducedMotion) {
-      const breathRate = sim.state === 'sleeping' ? 1.4 : species === 'caballo' ? 1.85 : 2.4;
-      const breathAmp = sim.state === 'sleeping' ? 0.03 : 0.02;
+      const breathRate = sim.state === 'sleeping' ? 1.3 : species === 'caballo' ? 1.85 : 2.4;
+      const breathAmp = sim.state === 'sleeping' ? 0.032 : 0.02;
       const b = Math.sin(t * breathRate) * breathAmp;
       if (ribcageRef.current) {
         ribcageRef.current.scale.set(1 + b * 1.3, 1 + b * 0.75, 1 + b * 0.4);
@@ -3073,16 +3687,14 @@ function PetScene({
       let targetSpineX = 0;
       let targetSpineZ = 0;
       if (sim.state === 'eating') {
-        // Adelanta el torso buscando la comida en [0, 0.02, 0.95]
-        targetSpineX = species === 'caballo' ? 0.22 : 0.38;
-      } else if (sim.state === 'happy' && species === 'caballo' && !reducedMotion) {
-        targetSpineX = -0.18 + Math.sin(t * 8.5) * 0.03;
+        targetSpineX = species === 'caballo' ? 0.08 : 0.36;
+      } else if ((sim.state === 'happy' || sim.state === 'trick') && species === 'caballo' && !reducedMotion) {
+        targetSpineX = Math.sin(t * 9.0) * 0.035;
       } else if (sim.state === 'sleeping') {
-        targetSpineX = 0.12;
+        targetSpineX = species === 'caballo' ? 0.05 : 0.14;
       } else if (!reducedMotion) {
-        // Balanceo sutil de peso corporal
-        targetSpineX = Math.sin(t * 1.5) * 0.015;
-        targetSpineZ = Math.cos(t * 1.1) * 0.01;
+        targetSpineX = Math.sin(t * 1.5) * 0.012;
+        targetSpineZ = Math.cos(t * 1.1) * 0.008;
       }
       spineRef.current.rotation.x = THREE.MathUtils.damp(spineRef.current.rotation.x, targetSpineX, 7, dt);
       spineRef.current.rotation.z = THREE.MathUtils.damp(spineRef.current.rotation.z, targetSpineZ, 7, dt);
@@ -3093,15 +3705,18 @@ function PetScene({
       let targetNeckY = 0;
       let targetNeckZ = 0;
       if (sim.state === 'eating') {
-        // Cuello del caballo desciende suavemente hacia el plato
-        targetNeckX = 0.82;
-        targetNeckY = -0.15;
+        targetNeckX = 0.74;
+        targetNeckY = -0.1;
         targetNeckZ = 0.04;
-      } else if (sim.state === 'happy' && !reducedMotion) {
-        targetNeckX = -0.22 + Math.sin(t * 9.5) * 0.06;
-        targetNeckZ = Math.sin(t * 6.5) * 0.05;
+      } else if ((sim.state === 'happy' || sim.state === 'trick') && !reducedMotion) {
+        if (sim.happyTimer > 1.55 || sim.trickTimer > 1.0) {
+          targetNeckX = -0.18 + Math.sin(t * 10) * 0.06;
+          targetNeckZ = Math.sin(t * 6.5) * 0.05;
+        } else {
+          targetNeckX = 0.06 + Math.sin(t * 9.0) * 0.09;
+        }
       } else if (sim.state === 'sleeping') {
-        targetNeckX = 0.24;
+        targetNeckX = 0.28;
       } else if (!reducedMotion) {
         targetNeckX = 0.02 + Math.sin(t * 1.35) * 0.022;
       }
@@ -3109,56 +3724,65 @@ function PetScene({
       neckRef.current.rotation.y = THREE.MathUtils.damp(neckRef.current.rotation.y, targetNeckY, 7, dt);
       neckRef.current.rotation.z = THREE.MathUtils.damp(neckRef.current.rotation.z, targetNeckZ, 7, dt);
     } else if (neckRef.current) {
-      if (sim.state === 'eating') {
-        neckRef.current.rotation.x = THREE.MathUtils.damp(neckRef.current.rotation.x, 0.35, 7, dt);
-      } else {
-        neckRef.current.rotation.x = THREE.MathUtils.damp(neckRef.current.rotation.x, 0, 7, dt);
-      }
+      const targetNeck = sim.state === 'eating' ? 0.34 : sim.state === 'sleeping' ? 0.14 : 0;
+      neckRef.current.rotation.x = THREE.MathUtils.damp(neckRef.current.rotation.x, targetNeck, 7, dt);
     }
 
-    // Balanceo orgánico de la crin larga con la brisa / alegría
+    // Balanceo de crin
     if (maneRef.current && species === 'caballo') {
       if (reducedMotion) {
         maneRef.current.rotation.set(0, 0, 0);
       } else {
-        const targetZ =
-          sim.state === 'happy'
-            ? Math.sin(t * 13) * 0.12 + 0.06
-            : Math.sin(t * 1.9) * 0.035 + Math.cos(t * 3.1) * 0.014;
-        const targetX =
-          sim.state === 'happy'
-            ? Math.cos(t * 11) * 0.07
-            : Math.cos(t * 1.5) * 0.022;
+        const excited = sim.state === 'happy' || sim.state === 'trick';
+        const targetZ = excited
+          ? Math.sin(t * 13) * 0.14 + 0.06
+          : Math.sin(t * 1.9) * 0.032 + Math.cos(t * 3.1) * 0.012;
+        const targetX = excited ? Math.cos(t * 11) * 0.08 : Math.cos(t * 1.5) * 0.02;
         maneRef.current.rotation.z = THREE.MathUtils.damp(maneRef.current.rotation.z, targetZ, 10, dt);
         maneRef.current.rotation.x = THREE.MathUtils.damp(maneRef.current.rotation.x, targetX, 10, dt);
       }
     }
 
-    // Seguimiento suave de la cabeza al cursor + poses expresivas
+    // Seguimiento de cabeza y mirada al cursor / pelota
+    const lookX =
+      sim.state === 'playing'
+        ? THREE.MathUtils.clamp(sim.ballX * 0.45, -0.35, 0.35)
+        : THREE.MathUtils.clamp(state.pointer.x * 0.25, -0.25, 0.25);
+    const lookY =
+      sim.state === 'playing'
+        ? THREE.MathUtils.clamp((sim.ballY - 0.35) * 0.4, -0.22, 0.28)
+        : THREE.MathUtils.clamp(state.pointer.y * 0.18, -0.18, 0.18);
+
+    if (pupilLookLRef.current && pupilLookRRef.current) {
+      const targetLookYaw = reducedMotion || sim.state === 'sleeping' ? 0 : lookX;
+      const targetLookPitch = reducedMotion || sim.state === 'sleeping' ? 0 : -lookY;
+      pupilLookLRef.current.rotation.y = THREE.MathUtils.damp(pupilLookLRef.current.rotation.y, targetLookYaw, 10, dt);
+      pupilLookLRef.current.rotation.x = THREE.MathUtils.damp(pupilLookLRef.current.rotation.x, targetLookPitch, 10, dt);
+      pupilLookRRef.current.rotation.y = THREE.MathUtils.damp(pupilLookRRef.current.rotation.y, targetLookYaw, 10, dt);
+      pupilLookRRef.current.rotation.x = THREE.MathUtils.damp(pupilLookRRef.current.rotation.x, targetLookPitch, 10, dt);
+    }
+
     if (headRef.current) {
-      let targetHeadY = species === 'caballo' ? -0.15 : 0;
-      let targetHeadX = species === 'caballo' ? 0.42 : 0;
+      let targetHeadY = species === 'caballo' ? -0.14 : 0;
+      let targetHeadX = species === 'caballo' ? 0.08 : 0;
       let targetHeadZ = 0;
 
       if (sim.state === 'eating') {
-        if (species === 'caballo') {
-          targetHeadY = -0.12;
-          targetHeadX = 0.46 + (reducedMotion ? 0 : Math.sin(t * 13) * 0.06);
-        } else {
-          targetHeadY = 0;
-          targetHeadX = 0.48 + (reducedMotion ? 0 : Math.sin(t * 14) * 0.07);
-        }
+        targetHeadY = species === 'caballo' ? -0.06 : 0.08;
+        targetHeadX = (species === 'caballo' ? 0.24 : 0.46) + (reducedMotion ? 0 : Math.sin(t * 13) * 0.06);
       } else if (sim.state === 'sleeping') {
-        targetHeadX = species === 'caballo' ? 0.54 : 0.26;
+        targetHeadX = 0.28;
         targetHeadZ = 0.08;
+      } else if (sim.state === 'playing' && !reducedMotion) {
+        targetHeadY = THREE.MathUtils.clamp(sim.ballX * 0.38, -0.35, 0.35);
+        targetHeadX = THREE.MathUtils.clamp(-(sim.ballY - 0.35) * 0.28, -0.25, 0.2);
       } else if (!reducedMotion) {
         if (species === 'caballo') {
-          targetHeadY = -0.15 + THREE.MathUtils.clamp(state.pointer.x * 0.28, -0.28, 0.28);
-          targetHeadX += THREE.MathUtils.clamp(-state.pointer.y * 0.18, -0.16, 0.18);
-          if (sim.state === 'happy') {
-            // Relincho orgulloso con cabeza erguida hacia arriba
-            targetHeadX = 0.08 + Math.sin(t * 11) * 0.08;
-            targetHeadZ = Math.sin(t * 7.5) * 0.08;
+          targetHeadY = -0.14 + THREE.MathUtils.clamp(state.pointer.x * 0.26, -0.26, 0.26);
+          targetHeadX += THREE.MathUtils.clamp(-state.pointer.y * 0.16, -0.15, 0.16);
+          if (sim.state === 'happy' || sim.state === 'trick') {
+            targetHeadX = -0.12 + Math.sin(t * 11) * 0.07;
+            targetHeadZ = Math.sin(t * 7.5) * 0.07;
           }
         } else {
           targetHeadY = THREE.MathUtils.clamp(state.pointer.x * 0.36, -0.4, 0.4);
@@ -3174,38 +3798,36 @@ function PetScene({
       headRef.current.rotation.z = THREE.MathUtils.damp(headRef.current.rotation.z, targetHeadZ, 7, dt);
     }
 
-    // Parpadeo natural orgánico cada 3 - 5 segundos mediante rotación de párpados
+    // Parpadeo natural cada 2.5 - 5.5s y ojo entrecerrado feliz al acariciar
     sim.blinkTimer -= dt;
     if (sim.blinkTimer <= 0) {
       sim.isBlinking = !sim.isBlinking;
-      sim.blinkTimer = sim.isBlinking ? 0.14 : 3.0 + ((Math.sin(t * 5.7) + 1) * 1.0);
+      sim.blinkTimer = sim.isBlinking ? 0.13 : 2.6 + ((Math.sin(t * 5.7) + 1) * 1.4);
     }
-    const targetBlink = sim.state === 'sleeping' || sim.isBlinking ? 1 : 0;
+    const targetBlink = sim.state === 'sleeping' || sim.isBlinking ? 1 : sim.state === 'happy' ? 0.22 : 0;
     sim.blinkAmount = THREE.MathUtils.damp(sim.blinkAmount, targetBlink, 24, dt);
 
-    const upperRot = THREE.MathUtils.lerp(-0.78, 0.08, sim.blinkAmount);
-    const lowerRot = THREE.MathUtils.lerp(0.85, 0.04, sim.blinkAmount);
+    const upperRot = THREE.MathUtils.lerp(-0.82, 0.08, sim.blinkAmount);
+    const lowerRot = THREE.MathUtils.lerp(0.86, 0.04, sim.blinkAmount);
     if (upperLidLRef.current) upperLidLRef.current.rotation.x = upperRot;
     if (upperLidRRef.current) upperLidRRef.current.rotation.x = upperRot;
     if (lowerLidLRef.current) lowerLidLRef.current.rotation.x = lowerRot;
     if (lowerLidRRef.current) lowerLidRRef.current.rotation.x = lowerRot;
 
-    // Lengüita feliz del cachorro
     if (tongueRef.current) {
-      tongueRef.current.visible = sim.state === 'happy' || fedToday;
+      tongueRef.current.visible = sim.state === 'happy' || sim.state === 'playing' || fedToday;
       if (tongueRef.current.visible && !reducedMotion) {
         tongueRef.current.rotation.x = 0.35 + Math.sin(t * 12) * 0.12;
       }
     }
 
-    // Temblor de nariz / masticación suave al comer / relincho
     if (muzzleRef.current && !reducedMotion) {
       if (species === 'conejo' && sim.state !== 'sleeping') {
         muzzleRef.current.position.y = -0.02 + Math.sin(t * 17) * 0.005;
       } else if (sim.state === 'eating') {
         muzzleRef.current.scale.y = 1 + Math.sin(t * 15) * 0.075;
         muzzleRef.current.scale.z = 1 + Math.cos(t * 15) * 0.03;
-      } else if (sim.state === 'happy' && species === 'caballo') {
+      } else if ((sim.state === 'happy' || sim.state === 'trick') && species === 'caballo') {
         muzzleRef.current.scale.y = 1 + Math.sin(t * 16) * 0.04;
       } else {
         muzzleRef.current.scale.y = THREE.MathUtils.damp(muzzleRef.current.scale.y, 1, 8, dt);
@@ -3213,11 +3835,12 @@ function PetScene({
       }
     }
 
-    // Movimiento natural de orejas con física de resorte armónico
+    // Orejas con inercia de resorte secundario
     if (earLRef.current && earRRef.current && !reducedMotion) {
-      const earSpeed = sim.state === 'happy' ? 9.0 : 2.2;
-      const targetWaveL = Math.sin(t * earSpeed) * (sim.state === 'happy' ? 0.16 : 0.045);
-      const targetWaveR = Math.sin(t * earSpeed + 0.7) * (sim.state === 'happy' ? 0.16 : 0.045);
+      const excited = sim.state === 'happy' || sim.state === 'playing' || sim.state === 'trick';
+      const earSpeed = excited ? 9.5 : 2.2;
+      const targetWaveL = Math.sin(t * earSpeed) * (excited ? 0.17 : 0.045);
+      const targetWaveR = Math.sin(t * earSpeed + 0.7) * (excited ? 0.17 : 0.045);
 
       const fL = (targetWaveL - sim.earSpringL) * 95 - sim.earVelL * 11;
       const fR = (targetWaveR - sim.earSpringR) * 95 - sim.earVelR * 11;
@@ -3228,41 +3851,86 @@ function PetScene({
 
       const baseZ =
         species === 'perro' ? 0.32 : species === 'conejo' ? 0.12 : species === 'gato' ? 0.22 : 0.15;
-      const jumpImpulse = sim.jumpVel * 0.04;
+      const jumpImpulse = sim.jumpVel * 0.045;
       earLRef.current.rotation.z = baseZ + sim.earSpringL + jumpImpulse;
       earRRef.current.rotation.z = -baseZ - sim.earSpringR - jumpImpulse;
     }
 
-    // Cola multieslabón con inercia elástica (wagging feliz / brisa suave)
+    // Cola multieslabón con inercia
     if (tailBaseRef.current && tailMidRef.current && tailTipRef.current && !reducedMotion) {
-      const tailSpeed =
-        sim.state === 'happy'
-          ? (species === 'perro' ? 14 : species === 'gato' ? 6 : 8)
-          : (species === 'perro' ? 4 : species === 'caballo' ? 2 : 2.5);
-      const tailAmp =
-        sim.state === 'happy'
-          ? (species === 'perro' ? 0.45 : 0.3)
-          : (species === 'perro' ? 0.18 : 0.12);
+      const excited = sim.state === 'happy' || sim.state === 'playing' || sim.state === 'trick';
+      const tailSpeed = excited
+        ? species === 'perro'
+          ? 14
+          : species === 'gato'
+            ? 6.5
+            : 8.5
+        : species === 'perro'
+          ? 4
+          : species === 'caballo'
+            ? 2
+            : 2.5;
+      const tailAmp = excited
+        ? species === 'perro'
+          ? 0.48
+          : 0.32
+        : species === 'perro'
+          ? 0.18
+          : 0.12;
       const baseWave = Math.sin(t * tailSpeed);
       tailBaseRef.current.rotation.y = baseWave * tailAmp;
       tailMidRef.current.rotation.y = Math.sin(t * tailSpeed - 0.5) * tailAmp * 0.9;
       tailTipRef.current.rotation.y = Math.sin(t * tailSpeed - 1.0) * tailAmp * 0.8;
-      tailBaseRef.current.rotation.x = 0.08 + (sim.state === 'happy' ? -0.15 : 0) + Math.sin(t * 1.5) * 0.03;
+      tailBaseRef.current.rotation.x = 0.08 + (excited ? -0.15 : 0) + Math.sin(t * 1.5) * 0.03;
     }
 
-    if (bowlRef.current) {
-      bowlRef.current.visible = sim.eatTimer > 0 || fedToday;
-    }
-
-    if (ballRef.current) {
-      ballRef.current.visible = sim.happyTimer > 0 && species !== 'caballo';
-      if (ballRef.current.visible) {
-        ballRef.current.position.set(
-          0.62,
-          0.1 + Math.abs(Math.sin(t * 7.5)) * 0.42,
-          0.46
+    // Plato siempre visible sobre el diorama; la comida baja mordisco a mordisco al comer
+    if (bowlRef.current && foodClusterRef.current) {
+      bowlRef.current.visible = true;
+      if (sim.eatTimer > 0) {
+        const eatProgress = 1 - sim.eatTimer / 3.2;
+        const nibbleScale = 1 - Math.sin(eatProgress * Math.PI) * 0.36;
+        foodClusterRef.current.scale.set(
+          Math.max(0.62, nibbleScale),
+          Math.max(0.55, nibbleScale),
+          Math.max(0.62, nibbleScale)
         );
-        ballRef.current.rotation.x += dt * 4;
+        foodClusterRef.current.position.y = -eatProgress * 0.024;
+      } else {
+        foodClusterRef.current.scale.x = THREE.MathUtils.damp(foodClusterRef.current.scale.x, 1, 8, dt);
+        foodClusterRef.current.scale.y = THREE.MathUtils.damp(foodClusterRef.current.scale.y, 1, 8, dt);
+        foodClusterRef.current.scale.z = THREE.MathUtils.damp(foodClusterRef.current.scale.z, 1, 8, dt);
+        foodClusterRef.current.position.y = THREE.MathUtils.damp(foodClusterRef.current.position.y, 0, 8, dt);
+      }
+    }
+
+    // Pelota física parabólica al presionar Jugar (o al acariciar especies pequeñas)
+    if (ballRef.current) {
+      const ballActive = sim.playTimer > 0 || (sim.happyTimer > 0 && species !== 'caballo');
+      ballRef.current.visible = ballActive;
+      if (ballActive) {
+        if (sim.playTimer > 0 && !reducedMotion) {
+          sim.ballVy -= 9.8 * dt;
+          sim.ballX += sim.ballVx * dt;
+          sim.ballY += sim.ballVy * dt;
+          if (sim.ballY <= 0.095) {
+            sim.ballY = 0.095;
+            sim.ballVy = Math.abs(sim.ballVy) * 0.72;
+          }
+          if (sim.ballX > 0.92 || sim.ballX < -0.92) {
+            sim.ballVx *= -0.88;
+            sim.ballX = THREE.MathUtils.clamp(sim.ballX, -0.92, 0.92);
+          }
+          ballRef.current.position.set(sim.ballX, sim.ballY, sim.ballZ);
+          ballRef.current.rotation.z -= sim.ballVx * dt * 4.2;
+        } else {
+          ballRef.current.position.set(
+            0.66,
+            0.1 + Math.abs(Math.sin(t * 7.5)) * 0.36,
+            0.52
+          );
+          ballRef.current.rotation.x += dt * 4;
+        }
       }
     }
 
@@ -3288,15 +3956,25 @@ function PetScene({
     lowerLidL: lowerLidLRef,
     upperLidR: upperLidRRef,
     lowerLidR: lowerLidRRef,
+    pupilLookL: pupilLookLRef,
+    pupilLookR: pupilLookRRef,
     tongue: tongueRef,
     tailBase: tailBaseRef,
     tailMid: tailMidRef,
     tailTip: tailTipRef,
+    frontLegL: frontLegLRef,
+    frontLegR: frontLegRRef,
+    frontKneeL: frontKneeLRef,
+    frontKneeR: frontKneeRRef,
+    hindLegL: hindLegLRef,
+    hindLegR: hindLegRRef,
+    hindHockL: hindHockLRef,
+    hindHockR: hindHockRRef,
   };
 
   const handleTap = () => {
     simRef.current.happyTimer = 2.8;
-    simRef.current.anticipationTimer = 0.22;
+    simRef.current.anticipationTimer = 0.16;
     happyBurstRef.current = 2.8;
     if (species === 'caballo') {
       soundFx.playHorseWhinny();
@@ -3307,11 +3985,9 @@ function PetScene({
   return (
     <>
       <StudioLighting fogNear={7} fogFar={16} showContactShadow={false} />
-      {/* Luz de contra adicional para realzar el borde del pelaje (rim light) */}
       <directionalLight position={[-2.6, 2.8, -4.0]} color="#FFF2D6" intensity={1.15} />
 
       <group position={[0, -0.45, 0]}>
-        {/* Montículo orgánico de tierra fértil #7D634B con normalMap granuloso */}
         <mesh geometry={dioramaGeo.mound} receiveShadow>
           <meshStandardMaterial
             map={earthTex.map}
@@ -3321,10 +3997,8 @@ function PetScene({
           />
         </mesh>
 
-        {/* Briznas de césped verde natural mecidas por el viento */}
         <GrassField reducedMotion={reducedMotion} />
 
-        {/* Pequeñas margaritas silvestres */}
         {[
           [-0.95, 0.015, 0.52],
           [0.92, 0.015, 0.42],
@@ -3352,7 +4026,6 @@ function PetScene({
           </group>
         ))}
 
-        {/* Piedras naturales grises erosionadas */}
         <mesh geometry={dioramaGeo.stoneA} position={[-1.12, 0.015, 0.22]} castShadow>
           <meshStandardMaterial color="#969087" roughness={0.9} />
         </mesh>
@@ -3363,12 +4036,10 @@ function PetScene({
           <meshStandardMaterial color="#A39D93" roughness={0.88} />
         </mesh>
 
-        {/* Arco metálico en oro satinado anclado firmemente dentro del montículo de tierra */}
         <mesh geometry={dioramaGeo.arch} castShadow>
           <meshStandardMaterial color="#C49A45" metalness={0.86} roughness={0.24} />
         </mesh>
 
-        {/* Mascota 100% procedural y offline según especie */}
         {species === 'caballo' && (
           <CaballoRig
             rig={rigRefs}
@@ -3377,6 +4048,7 @@ function PetScene({
             noseTex={noseTex}
             maneTex={horseManeTex}
             hoofTex={horseHoofTex}
+            streakCount={streakCount}
             onTapPet={handleTap}
           />
         )}
@@ -3386,6 +4058,7 @@ function PetScene({
             furTex={furTex}
             irisTex={irisTex}
             noseTex={noseTex}
+            streakCount={streakCount}
             onTapPet={handleTap}
           />
         )}
@@ -3397,6 +4070,7 @@ function PetScene({
             noseTex={noseTex}
             collarTex={collarTex}
             medallionTex={medallionTex}
+            streakCount={streakCount}
             onTapPet={handleTap}
           />
         )}
@@ -3406,98 +4080,26 @@ function PetScene({
             furTex={furTex}
             irisTex={irisTex}
             noseTex={noseTex}
+            streakCount={streakCount}
             onTapPet={handleTap}
           />
         )}
 
-        {/* Partículas y estados */}
         <HappinessParticles burstRef={happyBurstRef} />
         <GoldenSparkles burstRef={happyBurstRef} activeSpecies={species} />
         <EatingCrumbs eatRef={eatCrumbsRef} />
+        <LandingDustPuff dustRef={dustBurstRef} />
         <SleepZzz activeRef={sleepingFlagRef} />
 
-        {/* Plato de cerámica editorial 3D al Alimentar ubicado exactamente frente a la mascota */}
-        <group ref={bowlRef} position={[0, 0.02, 0.95]} visible={false}>
-          <mesh geometry={dioramaGeo.bowl} castShadow receiveShadow>
-            <meshStandardMaterial color="#FAF6EE" roughness={0.22} />
-          </mesh>
-          {species === 'caballo' ? (
-            <group position={[0, 0.036, 0]}>
-              {/* Cama dorada de avena */}
-              <mesh scale={[1.15, 0.35, 1.15]} receiveShadow>
-                <sphereGeometry args={[0.132, 18, 12]} />
-                <meshStandardMaterial color="#D9B778" roughness={0.86} />
-              </mesh>
-              {[
-                [-0.075, 0.034, 0.02],
-                [0.07, 0.032, 0.04],
-                [0.01, 0.036, -0.065],
-                [-0.04, 0.032, -0.045],
-                [0.065, 0.034, -0.02],
-                [-0.02, 0.035, 0.075],
-              ].map(([ox, oy, oz], i) => (
-                <mesh
-                  key={`oat-${i}`}
-                  position={[ox, oy, oz]}
-                  rotation={[0.2 * i, 0.8 * i, 0.4]}
-                  scale={[1.4, 0.7, 0.8]}
-                >
-                  <sphereGeometry args={[0.015, 8, 8]} />
-                  <meshStandardMaterial color="#C89E54" roughness={0.82} />
-                </mesh>
-              ))}
-              {/* Dos manzanas rojas brillantes */}
-              <group position={[-0.025, 0.056, 0.015]}>
-                <mesh castShadow>
-                  <sphereGeometry args={[0.056, 16, 16]} />
-                  <meshPhysicalMaterial color="#C84B28" roughness={0.22} clearcoat={0.7} />
-                </mesh>
-                <mesh position={[0.014, 0.055, 0]} rotation={[0, 0, -0.4]}>
-                  <sphereGeometry args={[0.018, 10, 10]} />
-                  <meshStandardMaterial color="#4D7A3C" roughness={0.5} />
-                </mesh>
-              </group>
-              <group position={[0.055, 0.048, -0.01]}>
-                <mesh castShadow>
-                  <sphereGeometry args={[0.046, 14, 14]} />
-                  <meshPhysicalMaterial color="#D96B27" roughness={0.25} clearcoat={0.65} />
-                </mesh>
-              </group>
-            </group>
-          ) : species === 'conejo' ? (
-            <group position={[0, 0.068, 0]} rotation={[0.45, 0.5, 0.85]}>
-              <mesh geometry={dioramaGeo.daisyPetal} scale={[3.4, 3.8, 3.6]} castShadow>
-                <meshStandardMaterial color="#E66924" roughness={0.45} />
-              </mesh>
-              <mesh position={[0, -0.025, 0]}>
-                <sphereGeometry args={[0.028, 10, 10]} />
-                <meshStandardMaterial color="#4D7A3C" roughness={0.6} />
-              </mesh>
-            </group>
-          ) : species === 'gato' ? (
-            <mesh position={[0, 0.056, 0]} rotation={[0.18, 0.4, 0]} scale={[1.3, 0.45, 0.85]}>
-              <sphereGeometry args={[0.062, 14, 14]} />
-              <meshStandardMaterial color="#F28C6A" roughness={0.36} />
-            </mesh>
-          ) : (
-            <group position={[0, 0.045, 0]}>
-              {[
-                [-0.04, 0.01, 0.02],
-                [0.04, 0.015, -0.02],
-                [0, 0.03, 0],
-                [-0.02, 0.012, -0.04],
-                [0.03, 0.01, 0.04],
-              ].map(([kx, ky, kz], i) => (
-                <mesh key={i} position={[kx, ky, kz]}>
-                  <sphereGeometry args={[0.026, 10, 10]} />
-                  <meshStandardMaterial color="#6B3F21" roughness={0.75} />
-                </mesh>
-              ))}
-            </group>
-          )}
-        </group>
+        {/* Plato editorial elevado con comida por especie siempre visible */}
+        <PetBowlWithDiet
+          species={species}
+          bowlGeometry={dioramaGeo.bowl}
+          bowlRef={bowlRef}
+          foodClusterRef={foodClusterRef}
+        />
 
-        {/* Pelota de juguete 3D al Acariciar / Jugar */}
+        {/* Pelota física de juguete 3D */}
         <mesh ref={ballRef} visible={false} castShadow>
           <sphereGeometry args={[0.095, 18, 18]} />
           <meshPhysicalMaterial color="#045743" roughness={0.28} clearcoat={0.4} />

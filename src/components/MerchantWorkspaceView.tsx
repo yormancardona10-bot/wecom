@@ -1,14 +1,18 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
   BarChart3,
   MessageSquare,
   Package,
+  ShieldCheck,
   ShoppingBag,
   Store,
   Tag,
 } from 'lucide-react';
+import { formatCOP } from '../data/catalog';
 import { OFFICIAL_STORES, getOfficialStoreById } from '../data/officialStores';
+import { wecomDb, type DbOrderRecord } from '../db/wecomDb';
 import type { OfficialStoreId } from '../types/store';
 import { MerchantOrdersBoard } from './merchant/MerchantOrdersBoard';
 import { MerchantProductsManager } from './merchant/MerchantProductsManager';
@@ -58,36 +62,77 @@ export function MerchantWorkspaceView({
   const activeStore =
     getOfficialStoreById(activeStoreId) ?? OFFICIAL_STORES[0];
 
+  const storeOrders = useLiveQuery(
+    async () => {
+      const all = await wecomDb.orders.toArray();
+      return all.filter((o) => o.officialStoreId === activeStoreId);
+    },
+    [activeStoreId],
+    [] as DbOrderRecord[]
+  );
+
+  const escrowMetrics = useMemo(() => {
+    const inCustody = storeOrders.filter(
+      (o) => (o.escrowStatus ?? 'HELD_IN_ESCROW') !== 'RELEASED'
+    );
+    const custodyTotalCop = inCustody.reduce(
+      (sum, o) => sum + (o.totalCop ?? 0),
+      0
+    );
+    const releasedCount = storeOrders.filter(
+      (o) => o.escrowStatus === 'RELEASED'
+    ).length;
+    return {
+      activeCount: inCustody.length,
+      custodyTotalCop,
+      releasedCount,
+    };
+  }, [storeOrders]);
+
   return (
     <section
       aria-label="Centro de Comerciante WECOM"
-      className="flex-1 bg-[#F5F1E8] text-[#1A1816] border-t border-[#1C1917]/12"
+      className="flex-1 bg-[#F5F1E8] text-[#1A1816]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        {/* Cabecera editorial del comerciante */}
+        {/* Cabecera editorial operativa del comerciante */}
         <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-[#1C1917]/12">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-3">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] text-[#57534E]">
               <button
                 type="button"
                 onClick={onBackToStore}
-                className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#57534E] hover:text-[#1A1816] transition-colors cursor-pointer"
+                className="min-h-[36px] inline-flex items-center gap-1.5 uppercase tracking-wider text-[#57534E] hover:text-[#1A1816] transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Volver a vitrina</span>
+                <span>Volver a la tienda</span>
               </button>
-              <span className="text-[#1C1917]/20">·</span>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[#045743]/25 bg-[#045743]/10 text-[#045743] font-mono text-[11px]">
+              <span className="text-[#1C1917]/20" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 text-[#045743] font-semibold">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Centro del Comerciante · Logística</span>
+              </span>
+              <span className="text-[#1C1917]/20" aria-hidden="true">·</span>
+              <span className="font-semibold text-[#1A1816]">
                 {activeStore.badgeLabel}
               </span>
             </div>
             <h1 className="font-serif text-2xl sm:text-3xl tracking-tight text-[#1A1816]">
               Centro Operativo · {activeStore.name}
             </h1>
-            <p className="text-sm text-[#57534E]">
-              {activeStore.city} · Despacho {activeStore.dispatchSla} · Respuesta{' '}
-              <span className="tabular-nums">{activeStore.responseMedian}</span>
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-[#57534E] tabular-nums">
+              <span>{activeStore.city}</span>
+              <span aria-hidden="true">·</span>
+              <span>Despacho {activeStore.dispatchSla}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-xs text-[#045743] font-semibold">
+                {escrowMetrics.activeCount} en custodia ({formatCOP(escrowMetrics.custodyTotalCop)})
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-xs">
+                {escrowMetrics.releasedCount} liberados
+              </span>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -99,7 +144,7 @@ export function MerchantWorkspaceView({
                 onChange={(e) =>
                   setActiveStoreId(e.target.value as OfficialStoreId)
                 }
-                className="px-3 py-2 rounded border border-[#1C1917]/15 bg-[#FAF7F0] text-sm font-sans text-[#1A1816] focus:outline-none focus:border-[#045743]"
+                className="min-h-[40px] px-3 py-2 rounded border border-[#1C1917]/15 bg-[#FAF7F0] text-sm font-sans text-[#1A1816] focus:outline-none focus:border-[#045743]"
               >
                 {OFFICIAL_STORES.map((store) => (
                   <option key={store.id} value={store.id}>

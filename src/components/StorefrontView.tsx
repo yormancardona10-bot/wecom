@@ -270,7 +270,7 @@ export function StorefrontView({
               }}
             >
               <MessageSquare className="w-4 h-4" aria-hidden="true" />
-              <span>[ Escribir a la tienda ]</span>
+              <span>Escribir a la tienda</span>
             </ActionButton>
           </div>
 

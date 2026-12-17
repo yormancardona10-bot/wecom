@@ -334,25 +334,25 @@ export function createEquineHoofGeometry(): THREE.BufferGeometry {
   return createSculptedLathe(
     [
       [0.0, 0.0],
-      [0.056, 0.0],
-      [0.054, 0.014],
-      [0.047, 0.046],
-      [0.043, 0.064],
-      [0.046, 0.072],
-      [0.039, 0.077],
-      [0.0, 0.079],
+      [0.048, 0.0],
+      [0.047, 0.011],
+      [0.041, 0.038],
+      [0.035, 0.056],
+      [0.037, 0.063],
+      [0.030, 0.067],
+      [0.0, 0.069],
     ],
     36,
     (pos) => {
-      // Inclina hacia adelante la pinza del casco y estrecha los talones
-      const yRatio = THREE.MathUtils.clamp(pos.y / 0.079, 0, 1);
+      // Inclina hacia adelante la pinza del casco y estrecha los talones anatómicos
+      const yRatio = THREE.MathUtils.clamp(pos.y / 0.069, 0, 1);
       if (pos.z > 0) {
-        pos.z *= 1.18 - yRatio * 0.14;
+        pos.z *= 1.22 - yRatio * 0.16;
       } else {
-        pos.z *= 0.84;
+        pos.z *= 0.82;
       }
-      pos.z += (1 - yRatio) * 0.013;
-      pos.x *= 0.92;
+      pos.z += (1 - yRatio) * 0.012;
+      pos.x *= 0.90;
     }
   );
 }
@@ -773,3 +773,195 @@ export function createEmbeddedEquineLegGeometry(isFront: boolean): THREE.BufferG
     startBulge: 0.95, // semiesfera suave superior
   });
 }
+
+// ============================================================================
+// ANCLAJE DE OJOS FRONTALES Y PLATO CON COMIDA ELEVADA POR ESPECIE
+// ============================================================================
+
+export type PetSpeciesId = 'caballo' | 'gato' | 'perro' | 'conejo';
+
+export interface PetEyeAnchor {
+  species: PetSpeciesId;
+  offsetX: number;
+  offsetY: number;
+  /** Coordenada Z de la superficie frontal del cráneo a la altura del ojo */
+  headRadiusZ: number;
+  eyeRadius: number;
+  /** Ángulo lateral suave (radianes) manteniendo visión frontal nítida */
+  yawAngle: number;
+  tiltZ: number;
+  lidColor: string;
+  lidScale: number;
+  irisHex: string;
+  browHex: string;
+  cheekHex: string;
+  showEyelashes: boolean;
+}
+
+export const PET_EYE_ANCHORS: Record<PetSpeciesId, PetEyeAnchor> = {
+  caballo: {
+    species: 'caballo',
+    offsetX: 0.044,
+    offsetY: 0.025,
+    headRadiusZ: 0.082,
+    eyeRadius: 0.021,
+    yawAngle: 0.34,
+    tiltZ: -0.04,
+    lidColor: '#CC8B49',
+    lidScale: 1.06,
+    irisHex: '#5B3116',
+    browHex: '#8E5324',
+    cheekHex: '#DDA26A',
+    showEyelashes: true,
+  },
+  gato: {
+    species: 'gato',
+    offsetX: 0.068,
+    offsetY: 0.024,
+    headRadiusZ: 0.162,
+    eyeRadius: 0.031,
+    yawAngle: 0.12,
+    tiltZ: -0.06,
+    lidColor: '#E5C49F',
+    lidScale: 1.08,
+    irisHex: '#589C43',
+    browHex: '#9C6A3F',
+    cheekHex: '#F3B4AF',
+    showEyelashes: true,
+  },
+  perro: {
+    species: 'perro',
+    offsetX: 0.068,
+    offsetY: 0.036,
+    headRadiusZ: 0.182,
+    eyeRadius: 0.030,
+    yawAngle: 0.10,
+    tiltZ: 0.0,
+    lidColor: '#D5AA6B',
+    lidScale: 1.08,
+    irisHex: '#5C3216',
+    browHex: '#9A682B',
+    cheekHex: '#E9AA9E',
+    showEyelashes: false,
+  },
+  conejo: {
+    species: 'conejo',
+    offsetX: 0.072,
+    offsetY: 0.028,
+    headRadiusZ: 0.178,
+    eyeRadius: 0.029,
+    yawAngle: 0.20,
+    tiltZ: -0.02,
+    lidColor: '#FBF7F0',
+    lidScale: 1.08,
+    irisHex: '#43271A',
+    browHex: '#CEBFAC',
+    cheekHex: '#F5B5BE',
+    showEyelashes: true,
+  },
+};
+
+export interface ComputedEyePairPlacement {
+  left: { x: number; y: number; z: number; yaw: number; tiltZ: number };
+  right: { x: number; y: number; z: number; yaw: number; tiltZ: number };
+  forwardZ: number;
+}
+
+/**
+ * Calcula la posición frontal garantizada de ambos ojos fuera del cráneo (z > 0),
+ * evitando que queden enterrados en la malla o apuntando de perfil extremo.
+ */
+export function computeFrontEyePosition(anchor: PetEyeAnchor): ComputedEyePairPlacement {
+  const forwardZ = anchor.headRadiusZ * 0.92 + anchor.eyeRadius * 0.24;
+  return {
+    left: {
+      x: -anchor.offsetX,
+      y: anchor.offsetY,
+      z: forwardZ,
+      yaw: -anchor.yawAngle,
+      tiltZ: -anchor.tiltZ,
+    },
+    right: {
+      x: anchor.offsetX,
+      y: anchor.offsetY,
+      z: forwardZ,
+      yaw: anchor.yawAngle,
+      tiltZ: anchor.tiltZ,
+    },
+    forwardZ,
+  };
+}
+
+/** Piso interior del plato cerámico para asegurar comida visible sobre este nivel */
+export const BOWL_INNER_FLOOR_Y = 0.08;
+export const BOWL_RIM_TOP_Y = 0.142;
+
+/**
+ * Plato de cerámica con suelo interior elevado en Y = BOWL_INNER_FLOOR_Y (0.08)
+ * y borde redondeado en Y = 0.142 para que toda porción de comida sobresalga nítida.
+ */
+export function createPetFoodBowlGeometry(): THREE.BufferGeometry {
+  return createSculptedLathe(
+    [
+      [0.0, 0.0],
+      [0.155, 0.0],
+      [0.205, 0.048],
+      [0.236, 0.132],
+      [0.214, BOWL_RIM_TOP_Y],
+      [0.188, 0.098],
+      [0.135, BOWL_INNER_FLOOR_Y],
+      [0.0, BOWL_INNER_FLOOR_Y],
+    ],
+    40
+  );
+}
+
+export interface DietFoodPieceSpec {
+  id: string;
+  position: [number, number, number];
+  radius: number;
+  color: string;
+  kind: 'hay' | 'apple' | 'kibble' | 'bone' | 'fish' | 'carrot' | 'leaf';
+}
+
+/**
+ * Distribución de dieta 3D específica por especie con todos los alimentos
+ * elevados estrictamente por encima de BOWL_INNER_FLOOR_Y (y >= 0.14).
+ */
+export function getSpeciesDietLayout(species: PetSpeciesId): DietFoodPieceSpec[] {
+  const base = BOWL_INNER_FLOOR_Y;
+  switch (species) {
+    case 'caballo':
+      return [
+        { id: 'hay-bed', position: [0, base + 0.055, 0], radius: 0.125, color: '#D9B768', kind: 'hay' },
+        { id: 'apple-main', position: [-0.032, base + 0.092, 0.015], radius: 0.058, color: '#C84B28', kind: 'apple' },
+        { id: 'apple-amber', position: [0.058, base + 0.078, -0.014], radius: 0.046, color: '#DE702B', kind: 'apple' },
+        { id: 'apple-leaf', position: [-0.018, base + 0.146, 0.015], radius: 0.02, color: '#4D7A3C', kind: 'leaf' },
+        { id: 'oat-1', position: [0.04, base + 0.072, 0.058], radius: 0.022, color: '#C89E54', kind: 'hay' },
+        { id: 'oat-2', position: [-0.072, base + 0.07, -0.038], radius: 0.02, color: '#C89E54', kind: 'hay' },
+      ];
+    case 'perro':
+      return [
+        { id: 'kibble-1', position: [-0.052, base + 0.062, 0.024], radius: 0.03, color: '#7D4926', kind: 'kibble' },
+        { id: 'kibble-2', position: [0.048, base + 0.064, -0.026], radius: 0.03, color: '#8C542C', kind: 'kibble' },
+        { id: 'kibble-3', position: [0.002, base + 0.078, 0.002], radius: 0.032, color: '#6E3F1E', kind: 'kibble' },
+        { id: 'kibble-4', position: [-0.022, base + 0.064, -0.05], radius: 0.028, color: '#8C542C', kind: 'kibble' },
+        { id: 'kibble-5', position: [0.042, base + 0.062, 0.048], radius: 0.028, color: '#7D4926', kind: 'kibble' },
+        { id: 'bone-hero', position: [0, base + 0.105, 0.01], radius: 0.032, color: '#F6EFE2', kind: 'bone' },
+      ];
+    case 'gato':
+      return [
+        { id: 'salmon-fillet', position: [-0.014, base + 0.076, 0.008], radius: 0.065, color: '#EE7F5E', kind: 'fish' },
+        { id: 'tuna-cut', position: [0.054, base + 0.074, -0.022], radius: 0.045, color: '#D95D48', kind: 'fish' },
+        { id: 'herb-garnish', position: [-0.025, base + 0.108, 0.025], radius: 0.022, color: '#588B44', kind: 'leaf' },
+      ];
+    case 'conejo':
+      return [
+        { id: 'carrot-body', position: [0.01, base + 0.088, 0.012], radius: 0.046, color: '#E66924', kind: 'carrot' },
+        { id: 'carrot-tops', position: [-0.062, base + 0.106, -0.018], radius: 0.034, color: '#4D7A3C', kind: 'leaf' },
+        { id: 'clover-left', position: [-0.055, base + 0.068, 0.042], radius: 0.036, color: '#689F48', kind: 'leaf' },
+        { id: 'clover-right', position: [0.062, base + 0.07, -0.034], radius: 0.034, color: '#5A8D3E', kind: 'leaf' },
+      ];
+  }
+}
+

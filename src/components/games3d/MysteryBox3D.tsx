@@ -317,7 +317,7 @@ function BoxScene({ taps, opened, onTapBox }: MysteryBox3DProps) {
               />
             </mesh>
 
-            {/* Sello dorado cepillado WECOM */}
+            {/* Sello dorado cepillado WECOM con anillo de tensión según toques */}
             <mesh position={[0, 0.08, 0.725]} rotation={[Math.PI / 2, 0, 0]} castShadow>
               <cylinderGeometry args={[0.21, 0.21, 0.042, 28]} />
               <meshStandardMaterial
@@ -326,13 +326,35 @@ function BoxScene({ taps, opened, onTapBox }: MysteryBox3DProps) {
                 roughnessMap={pbr.brass.roughnessMap}
                 metalness={0.88}
                 roughness={1}
+                emissive={taps >= 1 && !opened ? '#F5C451' : '#000000'}
+                emissiveIntensity={taps >= 2 ? 0.55 : taps === 1 ? 0.22 : 0}
               />
             </mesh>
-            <mesh position={[0, 0.08, 0.752]}>
+            {taps > 0 && !opened && (
+              <mesh position={[0, 0.08, 0.752]}>
+                <ringGeometry args={[0.22, 0.255, 28]} />
+                <meshBasicMaterial
+                  color={taps >= 2 ? '#FFE29A' : '#C84B28'}
+                  transparent
+                  opacity={taps >= 2 ? 0.92 : 0.68}
+                />
+              </mesh>
+            )}
+            <mesh position={[0, 0.08, 0.754]}>
               <planeGeometry args={[0.31, 0.155]} />
               <meshBasicMaterial map={sealTexture} transparent />
             </mesh>
           </group>
+
+          {/* Destello interior previo al abrir cuando el sello está por ceder (taps >= 2) */}
+          {!opened && taps >= 2 && (
+            <pointLight
+              position={[0, 0.58, 0.25]}
+              color="#FFE29A"
+              intensity={2.4}
+              distance={3.2}
+            />
+          )}
 
           {/* Haz de luz cálida interior al abrirse */}
           {opened && (
@@ -396,7 +418,7 @@ function BoxScene({ taps, opened, onTapBox }: MysteryBox3DProps) {
           <RigidBody
             ref={lidBodyRef}
             type={opened ? 'dynamic' : 'kinematicPosition'}
-            position={[0, 0.62, 0]}
+            position={[0, 0.62 + (opened ? 0 : taps * 0.025), 0]}
             colliders="cuboid"
           >
             <group

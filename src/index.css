@@ -6,16 +6,47 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+:root {
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F7F7F7;
+  --bg-surface-hover: #EFEFEF;
+  --border-hairline: rgba(26, 24, 22, 0.12);
+  --ink-primary: #1A1816;
+  --ink-secondary: #57534E;
+}
+
+[data-theme="arena"] {
+  --bg-canvas: #F5F1E8;
+  --bg-surface: #EFE9DC;
+  --bg-surface-hover: #E6DFD0;
+  --border-hairline: rgba(28, 25, 23, 0.12);
+}
+
+[data-theme="arena"] body,
+[data-theme="arena"] .wecom-theme-canvas,
+[data-theme="arena"] .bg-\[\#FFFFFF\],
+[data-theme="arena"] .bg-\[\#FFFFFF\]\/92,
+[data-theme="arena"] .bg-\[\#FFFFFF\]\/95,
+[data-theme="arena"] .bg-\[\#FFFFFF\]\/96 {
+  background-color: var(--bg-canvas) !important;
+}
+
+[data-theme="arena"] .bg-\[\#F7F7F7\],
+[data-theme="arena"] .bg-\[\#F6F6F6\] {
+  background-color: var(--bg-surface) !important;
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     color: #1c1917;
-    background-color: #ffffff;
+    background-color: var(--bg-canvas);
     overflow-x: clip;
   }
 
   body {
+    background-color: var(--bg-canvas);
     overflow-x: clip;
   }
 

@@ -7,7 +7,7 @@ import {
   Heart,
   HelpCircle,
   Layers,
-  Menu,
+  LayoutGrid,
   PlusCircle,
   ShieldCheck,
   ShoppingBag,
@@ -208,7 +208,7 @@ export function SlimRail({
               }}
               aria-label="Abrir menú y herramientas WECOM"
             >
-              <Menu className="w-5 h-5 stroke-[1.75]" aria-hidden="true" />
+              <LayoutGrid className="w-5 h-5 stroke-[1.75]" aria-hidden="true" />
             </ActionButton>
           </RailTooltipItem>
 

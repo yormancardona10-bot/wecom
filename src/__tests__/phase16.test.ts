@@ -279,7 +279,14 @@ describe('Fase 16: Rediseño UX SlimRail + Menú Bento 1px', () => {
     expect(filterNav).not.toBeNull();
     expect(filterNav?.className).toContain('lg:justify-between');
 
-    const techBtn = Array.from(filterNav?.querySelectorAll('button') ?? []).find(
+    const prefsBtn = level2?.querySelector(
+      'button[aria-label="Filtros de búsqueda y preferencias"]'
+    ) as HTMLButtonElement | null;
+    act(() => {
+      prefsBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const prefsPopover = level2?.querySelector('#header-search-prefs-popover');
+    const techBtn = Array.from(prefsPopover?.querySelectorAll('button') ?? []).find(
       (btn) => btn.textContent?.includes('Tech & Electro')
     );
     expect(techBtn?.getAttribute('aria-pressed')).toBe('true');

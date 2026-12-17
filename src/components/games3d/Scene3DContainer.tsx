@@ -1,8 +1,7 @@
-import { Component, type ErrorInfo, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
-import type { RootState } from '@react-three/fiber';
-import { Environment, Lightformer } from '@react-three/drei';
+import { Component, type ErrorInfo, type ReactNode, Suspense, useEffect, useState } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { ProceduralRoomEnvironment } from './pbrKit';
 
 interface ErrorBoundaryProps {
   fallback: ReactNode;
@@ -123,6 +122,35 @@ function canCreateWebGLContext(): boolean {
   }
 }
 
+function WebGLContextListener({
+  onLost,
+  onRestored,
+}: {
+  onLost: () => void;
+  onRestored: () => void;
+}) {
+  const { gl, invalidate } = useThree();
+  useEffect(() => {
+    const dom = gl?.domElement;
+    if (!dom) return;
+    const handleLost = (e: Event) => {
+      e.preventDefault();
+      onLost();
+    };
+    const handleRestored = () => {
+      onRestored();
+      invalidate();
+    };
+    dom.addEventListener('webglcontextlost', handleLost, false);
+    dom.addEventListener('webglcontextrestored', handleRestored, false);
+    return () => {
+      dom.removeEventListener('webglcontextlost', handleLost, false);
+      dom.removeEventListener('webglcontextrestored', handleRestored, false);
+    };
+  }, [gl, invalidate, onLost, onRestored]);
+  return null;
+}
+
 export function Scene3DContainer({
   cameraPosition = [0, 1.45, 5.0],
   fov = 38,
@@ -133,10 +161,9 @@ export function Scene3DContainer({
   onSceneReady,
   children,
 }: Scene3DContainerProps) {
-  const sceneRef = useRef<THREE.Scene | null>(null);
-  const glRef = useRef<THREE.WebGLRenderer | null>(null);
   const prefersReducedMotion = usePrefersReducedMotion();
   const [webglAvailable] = useState<boolean>(() => canCreateWebGLContext());
+  const [contextLost, setContextLost] = useState(false);
 
   const fallbackUI = reducedMotionFallback ?? (
     <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#F5F1E8] text-[#1A1816]">
@@ -146,27 +173,6 @@ export function Scene3DContainer({
       </p>
     </div>
   );
-
-  useEffect(() => {
-    return () => {
-      const scene = sceneRef.current;
-      const gl = glRef.current;
-
-      if (scene) {
-        disposeThreeSceneResources(scene);
-      }
-
-      if (gl) {
-        // Descarta buffers y shaders del renderer al desmontar el contenedor.
-        gl.dispose();
-        // Libera el contexto WebGL de forma explícita (best-effort).
-        gl.forceContextLoss?.();
-      }
-
-      sceneRef.current = null;
-      glRef.current = null;
-    };
-  }, []);
 
   const shouldShowFallback =
     !webglAvailable || (prefersReducedMotion && Boolean(reducedMotionFallback));
@@ -180,67 +186,54 @@ export function Scene3DContainer({
       ) : (
         <WebGLErrorBoundary fallback={fallbackUI}>
           <Canvas
-          shadows
-          dpr={[1, 1.5]}
-          camera={{ position: cameraPosition, fov, near: 0.1, far: 100 }}
-          gl={{
-            antialias: true,
-            powerPreference: 'high-performance',
-            toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.05,
-          }}
-          onCreated={(state: RootState) => {
-            sceneRef.current = state.scene;
-            glRef.current = state.gl;
-            onSceneReady?.();
-          }}
-          className="w-full h-full touch-none"
-        >
-          {!customLighting && (
-            <>
-              <color attach="background" args={['#F5F1E8']} />
-              <fog attach="fog" args={['#F5F1E8', 8, 18]} />
-              <ambientLight color="#FFF8EE" intensity={0.85} />
-              <directionalLight
-                position={[3.5, 6, 4.5]}
-                intensity={1.8}
-                castShadow
-                shadow-mapSize-width={1024}
-                shadow-mapSize-height={1024}
-                shadow-bias={-0.0004}
-              />
-              <directionalLight position={[-4, 2.5, -3]} intensity={0.75} color="#FFD28E" />
-              <Environment resolution={256}>
-                <Lightformer
-                  form="rect"
-                  intensity={2.4}
-                  color="#FFF8EC"
-                  scale={[7, 4, 1]}
-                  position={[0, 4.5, 3]}
-                  rotation={[Math.PI / 4, 0, 0]}
+            shadows
+            dpr={[1, 2]}
+            camera={{ position: cameraPosition, fov, near: 0.1, far: 100 }}
+            gl={{
+              antialias: true,
+              powerPreference: 'high-performance',
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 1.05,
+            }}
+            onCreated={() => {
+              onSceneReady?.();
+            }}
+            className="w-full h-full touch-none"
+          >
+            <WebGLContextListener
+              onLost={() => setContextLost(true)}
+              onRestored={() => setContextLost(false)}
+            />
+            {!customLighting && (
+              <>
+                <color attach="background" args={['#F5F1E8']} />
+                <fog attach="fog" args={['#F5F1E8', 8, 18]} />
+                <ambientLight color="#FFF8EE" intensity={0.85} />
+                <directionalLight
+                  position={[3.5, 6, 4.5]}
+                  intensity={1.8}
+                  castShadow
+                  shadow-mapSize-width={1024}
+                  shadow-mapSize-height={1024}
+                  shadow-bias={-0.0004}
                 />
-                <Lightformer
-                  form="rect"
-                  intensity={1.6}
-                  color="#FFE4B5"
-                  scale={[5, 4, 1]}
-                  position={[-4, 2, 1]}
-                  rotation={[0, Math.PI / 2, 0]}
-                />
-                <Lightformer
-                  form="ring"
-                  intensity={1.5}
-                  color="#FFD28E"
-                  scale={[3.5, 3.5, 1]}
-                  position={[4, 3, -2]}
-                  rotation={[0, -Math.PI / 3, 0]}
-                />
-              </Environment>
-            </>
+                <directionalLight position={[-4, 2.5, -3]} intensity={0.75} color="#FFD28E" />
+                <ProceduralRoomEnvironment environmentIntensity={0.85} />
+              </>
+            )}
+            <Suspense fallback={null}>{children}</Suspense>
+          </Canvas>
+          {contextLost && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#F5F1E8]/95 text-center p-4">
+              <p className="text-xs font-semibold text-[#1A1816]">
+                Restaurando escena 3D…
+              </p>
+              <p className="text-[11px] text-[#57534E] mt-1">
+                Tu progreso y premios siguen intactos.
+              </p>
+            </div>
           )}
-          <Suspense fallback={null}>{children}</Suspense>
-        </Canvas>
-      </WebGLErrorBoundary>
+        </WebGLErrorBoundary>
       )}
       {overlay}
     </div>

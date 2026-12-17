@@ -42,7 +42,7 @@ describe('Fase 28 UX Fusion: Navegación Híbrida + Estudio Galería 4+5+3 con D
     vi.restoreAllMocks();
   });
 
-  it('CategoryImmersionView renderiza lienzo claro #F5F1E8, 3 pasos guiados (1 · Color, 2 · Kit, 3 · Entrega) y bandeja Completa el set', async () => {
+  it('CategoryImmersionView renderiza lienzo blanco galería #FFFFFF, 3 pasos guiados (1 · Color, 2 · Kit, 3 · Entrega) y bandeja Completa el set', async () => {
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);

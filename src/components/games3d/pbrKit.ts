@@ -1,6 +1,8 @@
 import { createElement, Fragment, useEffect } from 'react';
-import { ContactShadows, Environment, Lightformer } from '@react-three/drei';
+import { ContactShadows } from '@react-three/drei';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export type PBRMaterialKind =
   | 'brushed_metal'
@@ -310,6 +312,55 @@ export function useDisposeTextures(
   }, disposables);
 }
 
+export function ProceduralRoomEnvironment({
+  environmentIntensity = 0.85,
+}: {
+  environmentIntensity?: number;
+}) {
+  const { gl, scene } = useThree();
+
+  useEffect(() => {
+    if (!gl || typeof gl.getContext !== 'function') return;
+    let disposed = false;
+    const previousEnv = scene.environment;
+    const previousIntensity = scene.environmentIntensity;
+    let envRT: THREE.WebGLRenderTarget | null = null;
+    let pmremGenerator: THREE.PMREMGenerator | null = null;
+    let roomEnv: RoomEnvironment | null = null;
+
+    try {
+      roomEnv = new RoomEnvironment();
+      pmremGenerator = new THREE.PMREMGenerator(gl);
+      pmremGenerator.compileEquirectangularShader();
+      envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+      if (!disposed) {
+        scene.environment = envRT.texture;
+        scene.environmentIntensity = environmentIntensity;
+      }
+    } catch {
+      // Fallback silencioso si el contexto WebGL se perdió antes de generar IBL
+    } finally {
+      roomEnv?.dispose();
+      pmremGenerator?.dispose();
+    }
+
+    return () => {
+      disposed = true;
+      if (envRT && scene.environment === envRT.texture) {
+        scene.environment = previousEnv;
+        scene.environmentIntensity = previousIntensity;
+      }
+      try {
+        envRT?.dispose();
+      } catch {
+        // Ignora errores de limpieza si el contexto WebGL ya fue liberado
+      }
+    };
+  }, [gl, scene, environmentIntensity]);
+
+  return null;
+}
+
 interface StudioLightingProps {
   fogNear?: number;
   fogFar?: number;
@@ -358,42 +409,7 @@ export function StudioLighting({
       color: '#E6EEF8',
       intensity: 0.55,
     }),
-    createElement(
-      Environment,
-      { resolution: 256 },
-      createElement(Lightformer, {
-        form: 'rect',
-        intensity: 2.6,
-        color: '#FFF8EC',
-        scale: [8, 4.5, 1],
-        position: [0, 4.8, 3.2],
-        rotation: [Math.PI / 4, 0, 0],
-      }),
-      createElement(Lightformer, {
-        form: 'rect',
-        intensity: 1.7,
-        color: '#FFE4B5',
-        scale: [5.5, 4, 1],
-        position: [-4.5, 2.2, 1.5],
-        rotation: [0, Math.PI / 2, 0],
-      }),
-      createElement(Lightformer, {
-        form: 'ring',
-        intensity: 1.8,
-        color: '#FFD996',
-        scale: [3.8, 3.8, 1],
-        position: [4.2, 3.2, -2],
-        rotation: [0, -Math.PI / 3, 0],
-      }),
-      createElement(Lightformer, {
-        form: 'rect',
-        intensity: 1.1,
-        color: '#E6EEF8',
-        scale: [6, 3, 1],
-        position: [0, -2.5, 4],
-        rotation: [-Math.PI / 3, 0, 0],
-      })
-    ),
+    createElement(ProceduralRoomEnvironment, { environmentIntensity: 0.9 }),
     showContactShadow
       ? createElement(ContactShadows, {
           position: [0, contactShadowY, 0],

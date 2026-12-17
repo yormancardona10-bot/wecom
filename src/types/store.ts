@@ -197,6 +197,8 @@ export type QuickFilterType =
   | 'all'
   | 'flash'
   | 'top'
+  | 'premium'
+  | 'rated'
   | 'tech'
   | 'living'
   | 'under49';

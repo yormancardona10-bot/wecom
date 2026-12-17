@@ -128,7 +128,34 @@ export function CustomerOrdersView({
             )}
           </div>
 
-          <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Filtros de pedidos">
+          <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 border border-[#E5E5E5] bg-[#F7F7F7] rounded-xl divide-x divide-[#E5E5E5]">
+            <div className="p-3.5">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-[#57534E]">
+                Órdenes totales
+              </p>
+              <p className="mt-1 text-xl font-bold text-[#1A1816] tabular-nums">
+                {orders.length}
+              </p>
+            </div>
+            <div className="p-3.5">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-[#57534E]">
+                Activas / En camino
+              </p>
+              <p className="mt-1 text-xl font-bold text-[#045743] tabular-nums">
+                {counts['En custodia'] + counts['En ruta']}
+              </p>
+            </div>
+            <div className="col-span-2 sm:col-span-1 border-t sm:border-t-0 border-[#E5E5E5] p-3.5">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-[#57534E]">
+                Entregadas
+              </p>
+              <p className="mt-1 text-xl font-bold text-[#1A1816] tabular-nums">
+                {counts.Entregados}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Filtros de pedidos">
             {FILTERS.map((filter) => {
               const active = activeFilter === filter;
               return (
@@ -156,8 +183,8 @@ export function CustomerOrdersView({
 
         <section className="mt-8 space-y-5" aria-label="Listado de pedidos">
           {filteredOrders.length === 0 ? (
-            <div className="border border-[#1C1917]/12 bg-[#FBF8F2] rounded-xl p-8 sm:p-10 text-center">
-              <div className="mx-auto w-12 h-12 rounded-full border border-[#E5E5E5] bg-[#F7F7F7] flex items-center justify-center">
+            <div className="border border-[#E5E5E5] bg-[#F7F7F7] rounded-xl p-8 sm:p-10 text-center">
+              <div className="mx-auto w-12 h-12 rounded-full border border-[#E5E5E5] bg-[#FFFFFF] flex items-center justify-center">
                 <Package className="w-5 h-5 text-[#57534E]" aria-hidden="true" />
               </div>
               <p className="mt-4 text-lg font-serif text-[#1A1816]">No hay pedidos en esta vista</p>
@@ -185,7 +212,7 @@ export function CustomerOrdersView({
               return (
                 <article
                   key={order.id}
-                  className="border border-[#1C1917]/12 bg-[#FBF8F2] rounded-xl overflow-hidden"
+                  className="border border-[#E5E5E5] bg-[#F7F7F7] rounded-xl overflow-hidden"
                 >
                   <div className="p-5 sm:p-6 border-b border-[#1C1917]/10">
                     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -357,7 +384,7 @@ export function CustomerOrdersView({
                           aria-label={`Volver a pedir la orden ${order.id}`}
                         >
                           <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                          [ Volver a pedir ]
+                          <span>Volver a pedir</span>
                         </ActionButton>
                         <div className="text-[11px] text-[#57534E] leading-relaxed">
                           Repite esta compra con los mismos artículos.

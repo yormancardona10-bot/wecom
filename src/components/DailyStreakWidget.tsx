@@ -1,10 +1,24 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Check, Coins, Flame, Gift, Heart, Pencil, Sparkles, Truck, Utensils } from 'lucide-react';
+import {
+  Check,
+  CircleDot,
+  Coins,
+  Crown,
+  Flame,
+  Gift,
+  Heart,
+  Moon,
+  Pencil,
+  Sparkles,
+  Truck,
+  Utensils,
+  Zap,
+} from 'lucide-react';
 import { haptics } from '../utils/haptics';
 import { soundFx } from '../utils/soundFx';
 import { ActionButton } from './ui/ActionButton';
 import { KineticRewardButton } from './ui/KineticRewardButton';
-import type { PetSpecies } from './games3d/StreakPet3D';
+import type { PetActionCommand, PetActionType, PetSpecies } from './games3d/StreakPet3D';
 
 const StreakPet3D = lazy(() =>
   import('./games3d/StreakPet3D').then((m) => ({ default: m.StreakPet3D }))
@@ -53,21 +67,27 @@ function getLocalTodayISO(): string {
   return `${y}-${m}-${d}`;
 }
 
-function readDailyPetCare(fallback: boolean): { fed: boolean; petted: boolean } {
+function readDailyPetCare(fallback: boolean): { fed: boolean; petted: boolean; played: boolean } {
   try {
     const raw = window.localStorage.getItem('wecom_pet_care_v1');
-    if (!raw) return { fed: fallback, petted: fallback };
-    const parsed = JSON.parse(raw) as { date?: string; fed?: boolean; petted?: boolean };
+    if (!raw) return { fed: fallback, petted: fallback, played: false };
+    const parsed = JSON.parse(raw) as {
+      date?: string;
+      fed?: boolean;
+      petted?: boolean;
+      played?: boolean;
+    };
     if (parsed.date === getLocalTodayISO()) {
       return {
         fed: Boolean(parsed.fed || fallback),
         petted: Boolean(parsed.petted || fallback),
+        played: Boolean(parsed.played),
       };
     }
   } catch {
     // ignore storage errors
   }
-  return { fed: fallback, petted: fallback };
+  return { fed: fallback, petted: fallback, played: false };
 }
 
 export function DailyStreakWidget({
@@ -105,8 +125,14 @@ export function DailyStreakWidget({
   const [pettedToday, setPettedToday] = useState(
     () => readDailyPetCare(hasCheckedInToday).petted
   );
+  const [playedToday, setPlayedToday] = useState(
+    () => readDailyPetCare(hasCheckedInToday).played
+  );
+  const [resting, setResting] = useState(false);
   const [feedTrigger, setFeedTrigger] = useState(0);
   const [petTrigger, setPetTrigger] = useState(0);
+  const [actionCommand, setActionCommand] = useState<PetActionCommand>({ type: 'pet', seq: 0 });
+  const [lastActionNote, setLastActionNote] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -125,12 +151,50 @@ export function DailyStreakWidget({
           date: getLocalTodayISO(),
           fed: fedToday,
           petted: pettedToday,
+          played: playedToday,
         })
       );
     } catch {
       // ignore
     }
-  }, [fedToday, pettedToday]);
+  }, [fedToday, pettedToday, playedToday]);
+
+  const dispatchAction = (type: PetActionType) => {
+    setActionCommand((prev) => ({ type, seq: prev.seq + 1 }));
+    if (type === 'rest') {
+      const nextRest = !resting;
+      setResting(nextRest);
+      setLastActionNote(nextRest ? `${petName} tomó una siesta cálida.` : `${petName} despertó con energía.`);
+      haptics.tap();
+      return;
+    }
+
+    setResting(false);
+    if (type === 'pet') {
+      haptics.reward();
+      soundFx.playTick();
+      setPettedToday(true);
+      setPetTrigger((c) => c + 1);
+      setLastActionNote(`${petName} disfruta tus caricias.`);
+    } else if (type === 'feed') {
+      haptics.success();
+      soundFx.playDrop();
+      setFedToday(true);
+      setFeedTrigger((c) => c + 1);
+      setLastActionNote(`${petName} saboreó su plato fresco.`);
+    } else if (type === 'play') {
+      haptics.success();
+      soundFx.playCatchCombo(2);
+      setPlayedToday(true);
+      setPettedToday(true);
+      setLastActionNote(`${petName} persigue la pelota 3D.`);
+    } else if (type === 'trick') {
+      haptics.reward();
+      soundFx.playTick();
+      setPlayedToday(true);
+      setLastActionNote(`${petName} ejecutó un salto ágil.`);
+    }
+  };
 
   const handleClaim = () => {
     const res = onClaimCheckIn();
@@ -153,6 +217,19 @@ export function DailyStreakWidget({
     : streakCount;
   const nextDayPreview =
     DAYS.find((d) => d.day === nextDayNumber)?.reward ?? '+25 pts';
+
+  const hungerPct = fedToday ? 100 : 52;
+  const moodPct = pettedToday && playedToday ? 100 : pettedToday || playedToday ? 84 : 60;
+  const energyPct = resting ? 100 : fedToday ? 92 : 66;
+  const streakPct = Math.min(100, Math.round((Math.max(1, streakCount) / 7) * 100));
+  const accessoryLabel =
+    streakCount >= 6
+      ? 'Corona dorada WECOM'
+      : streakCount >= 4
+        ? 'Collar + dije latón'
+        : streakCount >= 2
+          ? 'Pañoleta terracota'
+          : 'Desbloquea cinta en Día 2';
 
   return (
     <div className="space-y-4">
@@ -191,7 +268,7 @@ export function DailyStreakWidget({
                   setSpecies(opt.id);
                   setPetName(opt.defaultName);
                 }}
-                className={`min-h-[34px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[36px] px-3 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   species === opt.id
                     ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
                     : 'bg-[#F5F1E8] text-[#57534E] border-[#1A1816]/15 hover:text-[#1A1816]'
@@ -202,17 +279,23 @@ export function DailyStreakWidget({
             ))}
           </div>
 
-          <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#F5F1E8] border border-[#1A1816]/15 rounded-lg focus-within:border-[#C84B28]">
-            <Pencil className="w-3 h-3 text-[#57534E] shrink-0" aria-hidden="true" />
-            <input
-              type="text"
-              value={petName}
-              maxLength={16}
-              onChange={(e) => setPetName(e.target.value)}
-              aria-label="Nombre de tu mascota"
-              className="w-20 bg-transparent text-xs font-bold text-[#1A1816] text-center focus:outline-none"
-            />
-          </label>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#F5F1E8] border border-[#1A1816]/12 text-[10px] font-medium text-[#57534E]">
+              <Crown className="w-3 h-3 text-[#C49A45]" aria-hidden="true" />
+              {accessoryLabel}
+            </span>
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#F5F1E8] border border-[#1A1816]/15 rounded-lg focus-within:border-[#C84B28]">
+              <Pencil className="w-3 h-3 text-[#57534E] shrink-0" aria-hidden="true" />
+              <input
+                type="text"
+                value={petName}
+                maxLength={16}
+                onChange={(e) => setPetName(e.target.value)}
+                aria-label="Nombre de tu mascota"
+                className="w-20 bg-transparent text-xs font-bold text-[#1A1816] text-center focus:outline-none"
+              />
+            </label>
+          </div>
         </div>
 
         <Suspense
@@ -229,81 +312,124 @@ export function DailyStreakWidget({
             hasCheckedInToday={hasCheckedInToday}
             feedTrigger={feedTrigger}
             petTrigger={petTrigger}
-            onTapPet={() => {
-              haptics.tap();
-              soundFx.playTick();
-              setPettedToday(true);
-              setPetTrigger((c) => c + 1);
-            }}
+            actionCommand={actionCommand}
+            resting={resting}
+            streakCount={streakCount}
+            onTapPet={() => dispatchAction('pet')}
           />
         </Suspense>
 
-        {/* Indicadores Energía & Felicidad */}
-        <div className="grid grid-cols-2 gap-3 px-1">
+        {/* Indicadores Hambre, Ánimo, Energía & Racha */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 px-1">
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
-              <span>Energía</span>
-              <span className="font-mono font-bold text-[#1A1816] tabular-nums">
-                {fedToday ? '100%' : '55%'}
-              </span>
+              <span>Hambre</span>
+              <span className="font-mono font-bold text-[#1A1816] tabular-nums">{hungerPct}%</span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#C84B28] transition-all duration-300"
-                style={{ width: fedToday ? '100%' : '55%' }}
+                style={{ width: `${hungerPct}%` }}
               />
             </div>
           </div>
 
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
-              <span>Felicidad</span>
-              <span className="font-mono font-bold text-[#1A1816] tabular-nums">
-                {pettedToday ? '100%' : '60%'}
-              </span>
+              <span>Ánimo</span>
+              <span className="font-mono font-bold text-[#1A1816] tabular-nums">{moodPct}%</span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#045743] transition-all duration-300"
-                style={{ width: pettedToday ? '100%' : '60%' }}
+                style={{ width: `${moodPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
+              <span>Energía</span>
+              <span className="font-mono font-bold text-[#1A1816] tabular-nums">{energyPct}%</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#C49A45] transition-all duration-300"
+                style={{ width: `${energyPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
+              <span>Racha</span>
+              <span className="font-mono font-bold text-[#1A1816] tabular-nums">
+                Día {streakCount}/7
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#1A1816] transition-all duration-300"
+                style={{ width: `${streakPct}%` }}
               />
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <ActionButton
-            variant={fedToday ? 'secondary' : 'primary'}
-            size="sm"
-            onClick={() => {
-              haptics.success();
-              soundFx.playDrop();
-              setFedToday(true);
-              setFeedTrigger((c) => c + 1);
-            }}
-          >
-            <Utensils className="w-3.5 h-3.5" aria-hidden="true" />
-            {fedToday ? 'Energía 100% ✓' : 'Alimentar'}
-          </ActionButton>
+        {/* 5 acciones reales 3D */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <ActionButton
             variant={pettedToday ? 'secondary' : 'primary'}
             size="sm"
-            onClick={() => {
-              haptics.reward();
-              soundFx.playTick();
-              setPettedToday(true);
-              setPetTrigger((c) => c + 1);
-            }}
+            onClick={() => dispatchAction('pet')}
+            className="min-h-[42px]"
           >
             <Heart className="w-3.5 h-3.5" aria-hidden="true" />
-            {pettedToday ? 'Felicidad 100% ✓' : 'Acariciar / Jugar'}
+            Acariciar
+          </ActionButton>
+          <ActionButton
+            variant={fedToday ? 'secondary' : 'primary'}
+            size="sm"
+            onClick={() => dispatchAction('feed')}
+            className="min-h-[42px]"
+          >
+            <Utensils className="w-3.5 h-3.5" aria-hidden="true" />
+            {fedToday ? 'Servido ✓' : 'Alimentar'}
+          </ActionButton>
+          <ActionButton
+            variant="secondary"
+            size="sm"
+            onClick={() => dispatchAction('play')}
+            className="min-h-[42px]"
+          >
+            <CircleDot className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
+            Jugar
+          </ActionButton>
+          <ActionButton
+            variant="secondary"
+            size="sm"
+            onClick={() => dispatchAction('trick')}
+            className="min-h-[42px]"
+          >
+            <Zap className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+            Truco
+          </ActionButton>
+          <ActionButton
+            variant={resting ? 'primary' : 'secondary'}
+            size="sm"
+            onClick={() => dispatchAction('rest')}
+            className="min-h-[42px] col-span-2 sm:col-span-1"
+          >
+            <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+            {resting ? 'Despertar' : 'Descansar'}
           </ActionButton>
         </div>
 
-        {hasCheckedInToday && (
+        {(lastActionNote || hasCheckedInToday) && (
           <p className="text-[11px] text-center text-[#045743] font-medium flex items-center justify-center gap-1">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            ¡{petName} está feliz y al 100%! Vuelve mañana para mantener tu racha de {streakCount} días.
+            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            {lastActionNote ??
+              `¡${petName} está feliz y al 100%! Vuelve mañana para mantener tu racha de ${streakCount} días.`}
           </p>
         )}
       </div>

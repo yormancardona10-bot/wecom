@@ -463,6 +463,16 @@ export default function ProductStage3D({
           product.model3dUrl ? '' : 'cursor-grab active:cursor-grabbing'
         } ${sizeScaleClass} transition-transform duration-300`}
       >
+        {/* Halo cálido orbital detrás de la vista 3D */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-4 rounded-full ${
+            reducedMotion ? '' : 'wecom-halo-breathe'
+          }`}
+          style={{
+            background: `radial-gradient(circle at ${lightPos.x}% ${lightPos.y}%, rgba(196, 154, 69, 0.24) 0%, ${(activeVariant?.colorHex ?? '#C84B28')}18 45%, transparent 74%)`,
+          }}
+        />
         {/* Base / Pedestal de estudio sutil con aro editorial 1px */}
         <div
           aria-hidden="true"
