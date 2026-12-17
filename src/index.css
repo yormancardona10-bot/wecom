@@ -49,6 +49,25 @@
   scrollbar-width: none;
 }
 
+.custom-modal-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-modal-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-modal-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(26, 24, 22, 0.16);
+  border-radius: 9999px;
+}
+.custom-modal-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(26, 24, 22, 0.32);
+}
+.custom-modal-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(26, 24, 22, 0.16) transparent;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

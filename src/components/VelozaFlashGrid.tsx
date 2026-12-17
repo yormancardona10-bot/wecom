@@ -29,6 +29,7 @@ import { getRecommendedProducts } from '../utils/recommender';
 import {
   applySubfilterAndSort,
   buildDynamicSubfilters,
+  type PriceRangeId,
   type SortOptionId,
   type SubfilterId,
 } from '../utils/subcategoryFilters';
@@ -46,6 +47,7 @@ interface VelozaFlashGridProps {
   wishlist?: string[];
   activeSubfilter?: SubfilterId;
   sortBy?: SortOptionId;
+  priceRange?: PriceRangeId;
   hideEmbeddedSubcategoryBar?: boolean;
   onChangeSubfilter?: (id: SubfilterId) => void;
   onChangeSort?: (sort: SortOptionId) => void;
@@ -69,6 +71,7 @@ export function VelozaFlashGrid({
   wishlist = [],
   activeSubfilter: controlledSubfilter,
   sortBy: controlledSortBy,
+  priceRange = 'all',
   hideEmbeddedSubcategoryBar = false,
   onChangeSubfilter,
   onChangeSort,
@@ -113,8 +116,8 @@ export function VelozaFlashGrid({
   }, [facets, activeSubfilter]);
 
   const refinedProducts = useMemo(
-    () => applySubfilterAndSort(products, effectiveSubfilter, sortBy),
-    [products, effectiveSubfilter, sortBy]
+    () => applySubfilterAndSort(products, effectiveSubfilter, sortBy, priceRange),
+    [products, effectiveSubfilter, sortBy, priceRange]
   );
 
   const totalPages = Math.max(1, Math.ceil(refinedProducts.length / ITEMS_PER_PAGE));

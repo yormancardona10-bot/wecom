@@ -2,7 +2,8 @@ import * as THREE from 'three';
 
 export interface TaperedLimbOptions {
   aspectFn?: (t: number) => [number, number];
-  colorFn?: (t: number, angle: number) => THREE.Color;
+  colorFn?: (t: number, angle: number, pos: THREE.Vector3) => THREE.Color;
+  deformVertex?: (pos: THREE.Vector3, t: number, angle: number) => void;
   capStart?: boolean;
   capEnd?: boolean;
   startBulge?: number;
@@ -54,6 +55,7 @@ export function createTaperedLimb(
   const {
     aspectFn,
     colorFn,
+    deformVertex,
     capStart = true,
     capEnd = true,
     startBulge = 0.45,
@@ -93,6 +95,9 @@ export function createTaperedLimb(
         .addScaledVector(N, cos * ax)
         .addScaledVector(B, sin * ay);
       vertexVec.copy(p).addScaledVector(normalVec, radius);
+      if (deformVertex) {
+        deformVertex(vertexVec, t, theta);
+      }
       normalVec.normalize();
 
       positions.push(vertexVec.x, vertexVec.y, vertexVec.z);
@@ -100,7 +105,7 @@ export function createTaperedLimb(
       uvs.push(u, t);
 
       if (colorFn) {
-        const c = colorFn(t, theta);
+        const c = colorFn(t, theta, vertexVec);
         colors.push(c.r, c.g, c.b);
       }
     }
@@ -127,7 +132,7 @@ export function createTaperedLimb(
     normals.push(-startTangent.x, -startTangent.y, -startTangent.z);
     uvs.push(0.5, 0);
     if (colorFn) {
-      const c = colorFn(0, 0);
+      const c = colorFn(0, 0, polePos);
       colors.push(c.r, c.g, c.b);
     }
     for (let j = 0; j < radialSegments; j++) {
@@ -145,7 +150,7 @@ export function createTaperedLimb(
     normals.push(endTangent.x, endTangent.y, endTangent.z);
     uvs.push(0.5, 1);
     if (colorFn) {
-      const c = colorFn(1, 0);
+      const c = colorFn(1, 0, polePos);
       colors.push(c.r, c.g, c.b);
     }
     const rowStart = stride * tubularSegments;
@@ -223,6 +228,7 @@ export interface OrganicEarOptions {
   cupDepth?: number;
   tipSharpness?: number;
   droop?: number;
+  colorFn?: (v: number, s: number) => THREE.Color;
 }
 
 export interface OrganicEarPair {
@@ -242,6 +248,7 @@ export function createOrganicEar(opts: OrganicEarOptions): OrganicEarPair {
     cupDepth = 0.018,
     tipSharpness = 0.25,
     droop = 0,
+    colorFn,
   } = opts;
 
   const buildShell = (isInner: boolean): THREE.BufferGeometry => {
@@ -249,6 +256,7 @@ export function createOrganicEar(opts: OrganicEarOptions): OrganicEarPair {
     const cols = 12;
     const positions: number[] = [];
     const uvs: number[] = [];
+    const colors: number[] = [];
     const indices: number[] = [];
 
     for (let i = 0; i <= rows; i++) {
@@ -275,6 +283,10 @@ export function createOrganicEar(opts: OrganicEarOptions): OrganicEarPair {
 
         positions.push(x, y, z + zCurve);
         uvs.push(u, v);
+        if (colorFn) {
+          const c = colorFn(v, s);
+          colors.push(c.r, c.g, c.b);
+        }
       }
     }
 
@@ -298,6 +310,9 @@ export function createOrganicEar(opts: OrganicEarOptions): OrganicEarPair {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    if (colorFn) {
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    }
     geo.setIndex(indices);
     geo.computeVertexNormals();
     if (geo.index && geo.attributes.uv && geo.attributes.normal) {
@@ -320,22 +335,24 @@ export function createEquineHoofGeometry(): THREE.BufferGeometry {
     [
       [0.0, 0.0],
       [0.056, 0.0],
-      [0.054, 0.015],
-      [0.046, 0.052],
-      [0.042, 0.068],
-      [0.0, 0.072],
+      [0.054, 0.014],
+      [0.047, 0.046],
+      [0.043, 0.064],
+      [0.046, 0.072],
+      [0.039, 0.077],
+      [0.0, 0.079],
     ],
-    32,
+    36,
     (pos) => {
-      // Inclina ligeramente hacia adelante la pinza del casco y estrecha los talones
-      const yRatio = THREE.MathUtils.clamp(pos.y / 0.072, 0, 1);
+      // Inclina hacia adelante la pinza del casco y estrecha los talones
+      const yRatio = THREE.MathUtils.clamp(pos.y / 0.079, 0, 1);
       if (pos.z > 0) {
-        pos.z *= 1.16 - yRatio * 0.14;
+        pos.z *= 1.18 - yRatio * 0.14;
       } else {
-        pos.z *= 0.88;
+        pos.z *= 0.84;
       }
-      pos.z += (1 - yRatio) * 0.012;
-      pos.x *= 0.94;
+      pos.z += (1 - yRatio) * 0.013;
+      pos.x *= 0.92;
     }
   );
 }
@@ -420,4 +437,339 @@ export function createHeartGeometry(): THREE.ExtrudeGeometry {
   });
   geo.center();
   return geo;
+}
+
+/**
+ * Construye una cinta tubular orgánica sin torsión Frenet (aspecto ancho y aplanado
+ * con punta afilada) para mechones abundantes de crin, flequillo y cola equina.
+ */
+export function createManeRibbonGeometry(
+  points: THREE.Vector3[],
+  widths: number[],
+  thicknesses: number[],
+  tubularSegments = 20,
+  outwardHint = new THREE.Vector3(-1, 0.15, 0.2)
+): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
+  const radialSegments = 10;
+  const stride = radialSegments + 1;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const pt = new THREE.Vector3();
+  const tan = new THREE.Vector3();
+  const across = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  const hint = outwardHint.clone().normalize();
+
+  for (let i = 0; i <= tubularSegments; i++) {
+    const t = i / tubularSegments;
+    curve.getPointAt(t, pt);
+    curve.getTangentAt(t, tan).normalize();
+
+    across.crossVectors(hint, tan);
+    if (across.lengthSq() < 1e-5) {
+      across.set(0, 0, 1).cross(tan);
+    }
+    across.normalize();
+    normal.crossVectors(tan, across).normalize();
+
+    const halfW = sampleCatmullRadius(widths, t);
+    const halfT = sampleCatmullRadius(thicknesses, t);
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const u = j / radialSegments;
+      const theta = u * Math.PI * 2;
+      const cos = Math.cos(theta);
+      const sin = Math.sin(theta);
+
+      v.copy(pt)
+        .addScaledVector(across, cos * halfW)
+        .addScaledVector(normal, sin * halfT);
+
+      positions.push(v.x, v.y, v.z);
+      uvs.push(u, t);
+    }
+  }
+
+  for (let i = 0; i < tubularSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = stride * i + j;
+      const b = stride * (i + 1) + j;
+      const c = stride * (i + 1) + (j + 1);
+      const d = stride * i + (j + 1);
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  // Tapa inicial suave
+  const p0 = curve.getPointAt(0);
+  const t0 = curve.getTangentAt(0).normalize();
+  const r0 = sampleCatmullRadius(thicknesses, 0);
+  const startCapIdx = positions.length / 3;
+  positions.push(p0.x - t0.x * r0 * 0.4, p0.y - t0.y * r0 * 0.4, p0.z - t0.z * r0 * 0.4);
+  uvs.push(0.5, 0);
+  for (let j = 0; j < radialSegments; j++) {
+    indices.push(startCapIdx, j, j + 1);
+  }
+
+  // Punta afilada en el extremo
+  const p1 = curve.getPointAt(1);
+  const t1 = curve.getTangentAt(1).normalize();
+  const w1 = sampleCatmullRadius(widths, 1);
+  const endCapIdx = positions.length / 3;
+  positions.push(
+    p1.x + t1.x * Math.max(0.012, w1 * 1.4),
+    p1.y + t1.y * Math.max(0.012, w1 * 1.4),
+    p1.z + t1.z * Math.max(0.012, w1 * 1.4)
+  );
+  uvs.push(0.5, 1);
+  const rowStart = stride * tubularSegments;
+  for (let j = 0; j < radialSegments; j++) {
+    indices.push(endCapIdx, rowStart + j + 1, rowStart + j);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  if (geo.index && geo.attributes.uv && geo.attributes.normal) {
+    geo.computeTangents();
+  }
+  return geo;
+}
+
+/**
+ * Construye el arco dorado editorial mediante TubeGeometry cuyos extremos descienden
+ * firmemente dentro del montículo de tierra (y = -0.18) sin flotar.
+ */
+export function createGoldenArchGeometry(): THREE.TubeGeometry {
+  const curve = new THREE.CatmullRomCurve3(
+    [
+      new THREE.Vector3(-1.08, -0.18, -0.78),
+      new THREE.Vector3(-1.08, 0.22, -0.78),
+      new THREE.Vector3(-0.92, 0.86, -0.78),
+      new THREE.Vector3(-0.48, 1.32, -0.78),
+      new THREE.Vector3(0.0, 1.46, -0.78),
+      new THREE.Vector3(0.48, 1.32, -0.78),
+      new THREE.Vector3(0.92, 0.86, -0.78),
+      new THREE.Vector3(1.08, 0.22, -0.78),
+      new THREE.Vector3(1.08, -0.18, -0.78),
+    ],
+    false,
+    'centripetal',
+    0.5
+  );
+  return new THREE.TubeGeometry(curve, 80, 0.018, 14, false);
+}
+
+/**
+ * Genera el cuerpo equino completo (grupa -> lomo -> cruz -> pecho -> cuello -> cabeza -> hocico)
+ * como UNA SOLA MALLA CONTINUA lofted (CatmullRomCurve3 con anillos elípticos de 32 vértices),
+ * eliminando por completo cualquier corte, hendidura o esquina cuadrada.
+ */
+export function createContinuousEquineBodyGeometry(): THREE.BufferGeometry {
+  const points = [
+    new THREE.Vector3(0, -0.42, -0.16), // 0: grupa posterior baja
+    new THREE.Vector3(0, -0.32, -0.22), // 1: anca / muslo superior
+    new THREE.Vector3(0, -0.14, -0.18), // 2: grupa alta / inicio del lomo
+    new THREE.Vector3(0, 0.04, -0.08),  // 3: centro del lomo (silla)
+    new THREE.Vector3(0, 0.22, 0.04),   // 4: cruz marcada
+    new THREE.Vector3(0, 0.38, 0.16),   // 5: base del cuello / pecho superior
+    new THREE.Vector3(0, 0.55, 0.28),   // 6: mitad del cuello arqueado
+    new THREE.Vector3(0, 0.72, 0.42),   // 7: nuca / unión con la cabeza
+    new THREE.Vector3(0, 0.84, 0.52),   // 8: cráneo / frente
+    new THREE.Vector3(0, 0.88, 0.62),   // 9: puente nasal superior
+    new THREE.Vector3(0, 0.82, 0.74),   // 10: hocico medio
+    new THREE.Vector3(0, 0.76, 0.82),   // 11: punta del hocico (ollares)
+  ];
+
+  const radii = [
+    0.16, // grupa
+    0.18, // anca
+    0.17, // lomo
+    0.15, // silla
+    0.18, // cruz / costillar
+    0.20, // pecho
+    0.13, // cuello bajo
+    0.10, // cuello alto
+    0.09, // cráneo
+    0.07, // puente nasal
+    0.055,// hocico
+    0.048,// punta hocico
+  ];
+
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
+  const tubularSegments = 56;
+  const radialSegments = 32;
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const stride = radialSegments + 1;
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  const p = new THREE.Vector3();
+  const normalVec = new THREE.Vector3();
+  const vertexVec = new THREE.Vector3();
+  const tmpColor = new THREE.Color();
+  const coatNeutral = new THREE.Color('#FFFFFF');
+  const coatHighlight = new THREE.Color('#FFF7EA');
+  const muzzleCharcoal = new THREE.Color('#343232');
+
+  for (let i = 0; i <= tubularSegments; i++) {
+    const t = i / tubularSegments;
+    curve.getPointAt(t, p);
+    const N = frames.normals[i];
+    const B = frames.binormals[i];
+    const r = sampleCatmullRadius(radii, t);
+
+    // Relación de aspecto anatómica (cuerpo comprimido lateralmente, cabeza y hocico refinados)
+    let ax = 0.82;
+    let ay = 1.18;
+    if (t > 0.55) {
+      ax = 0.72;
+      ay = 1.05;
+    } else if (t < 0.35) {
+      ax = 0.88;
+      ay = 1.12;
+    }
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const u = j / radialSegments;
+      const theta = u * Math.PI * 2;
+      const sin = Math.sin(theta);
+      const cos = -Math.cos(theta);
+
+      normalVec
+        .set(0, 0, 0)
+        .addScaledVector(N, cos * ax)
+        .addScaledVector(B, sin * ay);
+      vertexVec.copy(p).addScaledVector(normalVec, r);
+
+      // Deformaciones anatómicas finas para mallas orgánicas sin esquinas
+      if (t > 0.55 && t < 0.85) {
+        // Cuencas oculares y arcos superciliares suaves
+        const absX = Math.abs(vertexVec.x);
+        if (absX > 0.02 && Math.abs(vertexVec.z - 0.50) < 0.06) {
+          const sgn = Math.sign(vertexVec.x);
+          vertexVec.x -= sgn * 0.014;
+          vertexVec.y += 0.008;
+        }
+      }
+
+      // Quijada continua redondeada
+      if (t > 0.45 && t < 0.72 && vertexVec.y < p.y - 0.02) {
+        vertexVec.x *= 1.12;
+      }
+
+      normalVec.normalize();
+      positions.push(vertexVec.x, vertexVec.y, vertexVec.z);
+      normals.push(normalVec.x, normalVec.y, normalVec.z);
+      uvs.push(u, t);
+
+      // Color e iluminación por vértices
+      const darkMuzzle = THREE.MathUtils.smoothstep(t, 0.75, 1.0);
+      const dorsalHighlight = t > 0.3 && t < 0.7 && cos < -0.4 ? 0.35 : 0;
+      const c = tmpColor
+        .copy(coatNeutral)
+        .lerp(coatHighlight, dorsalHighlight)
+        .lerp(muzzleCharcoal, darkMuzzle);
+      colors.push(c.r, c.g, c.b);
+    }
+  }
+
+  for (let i = 0; i < tubularSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = stride * i + j;
+      const b = stride * (i + 1) + j;
+      const c = stride * (i + 1) + (j + 1);
+      const d = stride * i + (j + 1);
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  // Tapa trasera suave (grupa)
+  const p0 = curve.getPointAt(0);
+  const t0 = curve.getTangentAt(0);
+  const r0 = sampleCatmullRadius(radii, 0);
+  const startPole = p0.clone().addScaledVector(t0, -r0 * 0.5);
+  const startIdx = positions.length / 3;
+  positions.push(startPole.x, startPole.y, startPole.z);
+  normals.push(-t0.x, -t0.y, -t0.z);
+  uvs.push(0.5, 0);
+  colors.push(0.8, 0.54, 0.29);
+  for (let j = 0; j < radialSegments; j++) {
+    indices.push(startIdx, j, j + 1);
+  }
+
+  // Tapa delantera suave (hocico)
+  const p1 = curve.getPointAt(1);
+  const t1 = curve.getTangentAt(1);
+  const r1 = sampleCatmullRadius(radii, 1);
+  const endPole = p1.clone().addScaledVector(t1, r1 * 0.5);
+  const endIdx = positions.length / 3;
+  positions.push(endPole.x, endPole.y, endPole.z);
+  normals.push(t1.x, t1.y, t1.z);
+  uvs.push(0.5, 1);
+  colors.push(0.2, 0.18, 0.17);
+  const rowStart = stride * tubularSegments;
+  for (let j = 0; j < radialSegments; j++) {
+    indices.push(endIdx, rowStart + j + 1, rowStart + j);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  if (geo.index && geo.attributes.uv && geo.attributes.normal) {
+    geo.computeTangents();
+  }
+  return geo;
+}
+
+/**
+ * Construye una pata equina continua con extremo superior redondeado (semiesfera)
+ * que queda 100% envuelto dentro del torso sin bordes salidos.
+ */
+export function createEmbeddedEquineLegGeometry(isFront: boolean): THREE.BufferGeometry {
+  const points = isFront
+    ? [
+        new THREE.Vector3(0, 0.58, 0.0),   // inicio redondeado dentro del pecho
+        new THREE.Vector3(0, 0.44, 0.015), // codo
+        new THREE.Vector3(0, 0.31, 0.02),  // rodilla / carpo
+        new THREE.Vector3(0, 0.18, 0.012), // caña
+        new THREE.Vector3(0, 0.10, 0.008), // menudillo
+        new THREE.Vector3(0, 0.04, 0.022), // cuartilla hacia el casco
+      ]
+    : [
+        new THREE.Vector3(0, 0.62, 0.0),    // inicio redondeado dentro de la grupa/cadera
+        new THREE.Vector3(0, 0.46, 0.035),  // muslo / babilla
+        new THREE.Vector3(0, 0.30, -0.042), // corvejón
+        new THREE.Vector3(0, 0.17, -0.012), // caña trasera
+        new THREE.Vector3(0, 0.10, 0.004),  // menudillo
+        new THREE.Vector3(0, 0.04, 0.02),   // cuartilla
+      ];
+
+  const radii = isFront
+    ? [0.088, 0.068, 0.052, 0.032, 0.038, 0.032]
+    : [0.112, 0.086, 0.058, 0.034, 0.038, 0.032];
+
+  return createTaperedLimb(points, radii, 24, 32, {
+    aspectFn: () => [0.88, 1.05],
+    capStart: true,
+    capEnd: false,
+    startBulge: 0.95, // semiesfera suave superior
+  });
 }

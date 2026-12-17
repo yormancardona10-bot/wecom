@@ -116,15 +116,40 @@ export function buildDynamicSubfilters(products: Product[]): SubfilterFacet[] {
   return facets;
 }
 
+export type PriceRangeId = 'all' | 'under49' | '50to150' | 'over150';
+
+export const PRICE_RANGE_OPTIONS: Array<{ id: PriceRangeId; label: string }> = [
+  { id: 'all', label: 'Todo precio' },
+  { id: 'under49', label: '< $49.900' },
+  { id: '50to150', label: '$50.000 – $150.000' },
+  { id: 'over150', label: '> $150.000' },
+];
+
+export function matchesPriceRange(price: number, priceRange: PriceRangeId): boolean {
+  switch (priceRange) {
+    case 'under49':
+      return price <= 49900;
+    case '50to150':
+      return price > 49900 && price <= 150000;
+    case 'over150':
+      return price > 150000;
+    case 'all':
+    default:
+      return true;
+  }
+}
+
 export function applySubfilterAndSort(
   products: Product[],
   subfilterId: SubfilterId,
-  sortBy: SortOptionId
+  sortBy: SortOptionId,
+  priceRange: PriceRangeId = 'all'
 ): Product[] {
-  const filtered =
-    subfilterId === 'all'
-      ? [...products]
-      : products.filter((p) => matchesSubfilter(p, subfilterId));
+  const filtered = products.filter(
+    (p) =>
+      (subfilterId === 'all' || matchesSubfilter(p, subfilterId)) &&
+      matchesPriceRange(p.price, priceRange)
+  );
 
   switch (sortBy) {
     case 'price_asc':

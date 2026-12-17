@@ -112,7 +112,7 @@ export function EditorialProductShowroom({
     const child = el.children.item(activeIndex) as HTMLElement | null;
     if (!child) return;
     const left = child.offsetLeft - (el.clientWidth - child.clientWidth) / 2;
-    if (reducedMotion) {
+    if (reducedMotion || typeof el.scrollTo !== 'function') {
       el.scrollLeft = left;
     } else {
       el.scrollTo({ left, behavior: 'smooth' });

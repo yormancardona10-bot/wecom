@@ -1570,7 +1570,7 @@ function resolveLifestyleArg(
  */
 export function renderEditorialLifestyleView(
   source: CanvasImageSource,
-  titleHint?: string,
+  _titleHint?: string,
   categoryOrOptions?: EditorialLifestyleArg
 ): string {
   const made = createCanvas();

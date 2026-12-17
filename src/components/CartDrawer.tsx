@@ -4,12 +4,14 @@ import {
   CheckCircle2,
   Minus,
   Plus,
+  ShieldCheck,
   ShoppingBag,
   Tag,
+  Truck,
   X,
 } from 'lucide-react';
 import { m, type PanInfo } from 'motion/react';
-import { formatCOP } from '../data/catalog';
+import { FREE_SHIPPING_THRESHOLD, formatCOP } from '../data/catalog';
 import { wecomDb } from '../db/wecomDb';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import type {
@@ -68,7 +70,7 @@ interface CartDrawerProps {
 const INITIAL_FORM: CheckoutFormData = {
   fullName: '',
   phone: '',
-  city: '',
+  city: 'Medellín',
   address: '',
   paymentMethod: 'contraentrega',
 };
@@ -132,6 +134,20 @@ export function CartDrawer({
 
   if (!isOpen) return null;
 
+  const remainingToPriorityShipping = Math.max(
+    0,
+    FREE_SHIPPING_THRESHOLD - subtotal
+  );
+  const shippingProgressPct = Math.min(
+    100,
+    Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100)
+  );
+  const priorityUnlocked = remainingToPriorityShipping === 0;
+  const computedSavings = Math.max(
+    totalSavings,
+    discountAmount + tier2DiscountAmount
+  );
+
   const handleCouponSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const raw = couponInput.trim().toUpperCase();
@@ -169,8 +185,7 @@ export function CartDrawer({
       } else {
         setCouponMsg({
           ok: true,
-          message:
-            res.message || 'Cupón aplicado correctamente.',
+          message: res.message || 'Cupón aplicado correctamente.',
         });
       }
       haptics.success();
@@ -203,7 +218,7 @@ export function CartDrawer({
         : `descuento fijo de ${formatCOP(promo.value)} COP`;
     setCouponMsg({
       ok: false,
-      message: `Cupón ${promo.code} (tienda, activo): ${discountLabel}, pedido mínimo ${formatCOP(promo.minOrderCop)}. Este código aún no está habilitado en cupones base; no se pudo aplicar en el carrito.`,
+      message: `Cupón ${promo.code} (tienda, activo): ${discountLabel}, pedido mínimo ${formatCOP(promo.minOrderCop)}.`,
     });
     haptics.tick();
   };
@@ -237,6 +252,16 @@ export function CartDrawer({
     }
   };
 
+  const baseCouponCodes = ['WECOM30', 'VELOZA35', 'ENVIOGRATIS'] as const;
+  const extraStoreCouponCodes = (activeDbPromos ?? [])
+    .map((p) => p.code.trim().toUpperCase())
+    .filter(
+      (code) =>
+        code.length > 0 &&
+        !(baseCouponCodes as readonly string[]).includes(code)
+    )
+    .slice(0, 3);
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
@@ -255,38 +280,93 @@ export function CartDrawer({
         animate={{ x: 0, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.8 }}
         onClick={(e) => e.stopPropagation()}
+<<<<<<< HEAD
         className="w-full max-w-md h-full bg-[#FFFFFF] border-l border-[#E5E5E5] flex flex-col justify-between text-[#1C1917] touch-pan-y"
+=======
+        className="w-full max-w-md h-full bg-[#F5F1E8] border-l border-[#1C1917]/14 flex flex-col justify-between text-[#1A1816] touch-pan-y"
+>>>>>>> origin/main
       >
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-[#1C1917]/10 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <ShoppingBag className="w-4 h-4 text-[#C84B28]" aria-hidden="true" />
-            <h2 id="cart-drawer-title" className="text-lg font-semibold tracking-tight">
-              {step === 'cart' && 'Tu Selección'}
-              {step === 'checkout' && 'Finalizar Compra'}
-              {step === 'receipt' && 'Orden Confirmada'}
-            </h2>
+        {/* Header editorial + barra de progreso superior COP de 4px */}
+        <div className="bg-[#FFFFFF] border-b border-[#1C1917]/12">
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ShoppingBag
+                className="w-4 h-4 text-[#C84B28] shrink-0"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <h2
+                  id="cart-drawer-title"
+                  className="text-base font-bold tracking-tight truncate"
+                >
+                  {step === 'cart' && 'Tu Selección'}
+                  {step === 'checkout' && 'Finalizar Compra'}
+                  {step === 'receipt' && 'Orden Confirmada'}
+                </h2>
+                <p className="text-[11px] text-[#57534E] font-mono tabular-nums">
+                  {cart.reduce((s, l) => s + l.quantity, 0)} pieza(s) · Custodia Escrow
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar Tu Selección"
+              className="w-10 h-10 rounded-full border border-[#1C1917]/14 bg-[#F5F1E8] hover:bg-[#EFE9DC] flex items-center justify-center text-[#1A1816] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#1A1816]"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
 
-          <ActionButton
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            aria-label="Cerrar Tu Selección"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </ActionButton>
+          {cart.length > 0 && step === 'cart' && (
+            <div className="px-5 pb-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#1A1816]">
+                  <Truck
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      priorityUnlocked ? 'text-[#045743]' : 'text-[#C84B28]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {priorityUnlocked
+                      ? 'Envío prioritario desbloqueado ($0 COP)'
+                      : `Faltan ${formatCOP(remainingToPriorityShipping)} COP para envío prioritario`}
+                  </span>
+                </span>
+                <span className="font-mono text-[10px] font-bold text-[#045743]">
+                  {shippingProgressPct}%
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={shippingProgressPct}
+                aria-label="Progreso hacia envío prioritario"
+                className="h-1 w-full bg-[#EFE9DC] rounded-full overflow-hidden"
+              >
+                <div
+                  className={`h-full transition-all duration-300 rounded-full ${
+                    priorityUnlocked ? 'bg-[#045743]' : 'bg-[#C84B28]'
+                  }`}
+                  style={{ width: `${shippingProgressPct}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Body */}
         <div
           data-lenis-prevent
-          className="flex-1 overflow-y-auto px-6 py-5 space-y-5"
+          className="flex-1 overflow-y-auto px-5 py-4 space-y-4"
         >
           {step === 'receipt' && confirmedOrder ? (
-            <div className="space-y-5">
-              <div className="p-5 bg-white rounded-2xl border border-[#1C1917]/10 space-y-3">
-                <div className="flex items-center gap-2 text-[#1E3528]">
+            <div className="space-y-4">
+              <div className="p-5 bg-white rounded-2xl border border-[#1C1917]/12 space-y-3">
+                <div className="flex items-center gap-2 text-[#045743]">
                   <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <span className="text-sm font-bold">
                     Orden {confirmedOrder.orderNumber} confirmada
@@ -305,7 +385,7 @@ export function CartDrawer({
                 </p>
               </div>
 
-              <div className="bg-white rounded-2xl border border-[#1C1917]/10 p-4 space-y-2.5">
+              <div className="bg-white rounded-2xl border border-[#1C1917]/12 p-4 space-y-2.5">
                 <p className="text-xs font-bold">Detalle del pedido</p>
                 {confirmedOrder.items.map((item, idx) => (
                   <div
@@ -315,7 +395,7 @@ export function CartDrawer({
                     <span>
                       {item.quantity}× {item.productName} ({item.variantLabel})
                     </span>
-                    <span className="font-semibold text-[#1C1917] tabular-nums shrink-0">
+                    <span className="font-semibold text-[#1A1816] tabular-nums shrink-0">
                       {formatCOP(item.unitPrice * item.quantity)}
                     </span>
                   </div>
@@ -471,8 +551,8 @@ export function CartDrawer({
                 onOpenMysteryBox={onOpenMysteryBox}
               />
 
-              {/* Productos en bolsa (primero a la vista, sin ruido) */}
-              <ul className="space-y-3">
+              {/* Lista de ítems 56x56 sobre superficie cálida #EFE9DC */}
+              <ul className="space-y-2.5">
                 {cart.map((item) => {
                   const moreLeft = getRemainingStock(
                     item.productId,
@@ -482,9 +562,13 @@ export function CartDrawer({
                   return (
                     <li
                       key={`${item.productId}-${item.variantId}`}
-                      className="p-3.5 bg-white rounded-2xl border border-[#1C1917]/[0.08] flex gap-3.5"
+                      className="p-3 bg-[#FFFFFF] rounded-2xl border border-[#1C1917]/14 flex items-start gap-3"
                     >
+<<<<<<< HEAD
                       <div className="w-18 h-18 rounded-xl overflow-hidden bg-[#F7F7F7] shrink-0">
+=======
+                      <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#EFE9DC] border border-[#1C1917]/10 shrink-0">
+>>>>>>> origin/main
                         <ResilientImage
                           src={item.product.image}
                           alt={item.product.imageAlt}
@@ -493,40 +577,38 @@ export function CartDrawer({
                         />
                       </div>
 
-                      <div className="flex-1 min-w-0 flex flex-col justify-between">
+                      <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 space-y-0.5">
-                            <p className="text-xs font-bold truncate">
+                            <p className="text-xs font-bold text-[#1A1816] truncate">
                               {cleanTitle}
                             </p>
                             <p className="text-[11px] text-[#57534E]">
                               {item.variant.label}
                             </p>
                             {item.priceLock && (
-                              <span className="inline-block mt-0.5 text-[10px] font-semibold px-2 py-0.5 rounded bg-[#E8F3ED] text-[#1E3528]">
+                              <span className="inline-block mt-0.5 text-[10px] font-semibold px-2 py-0.5 rounded bg-[#E8F3ED] text-[#045743]">
                                 Precio protegido -{item.priceLock.discountPct}%
                               </span>
                             )}
                           </div>
 
-                          <ActionButton
-                            variant="ghost"
-                            size="icon"
+                          <button
+                            type="button"
                             onClick={() =>
                               onRemoveItem(item.productId, item.variantId)
                             }
                             aria-label={`Eliminar ${cleanTitle}`}
-                            className="text-[#78716C] hover:bg-[#D9381E]/10 hover:text-[#D9381E]"
+                            className="min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-[#57534E] hover:bg-[#D9381E]/10 hover:text-[#D9381E] transition-colors cursor-pointer shrink-0"
                           >
                             <X className="w-4 h-4" aria-hidden="true" />
-                          </ActionButton>
+                          </button>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 pt-2.5">
-                          <div className="inline-flex items-center border border-[#1A1816]/20 rounded-full">
-                            <ActionButton
-                              variant="ghost"
-                              size="icon"
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="inline-flex items-center border border-[#1C1917]/18 bg-[#F5F1E8] rounded-full">
+                            <button
+                              type="button"
                               onClick={() =>
                                 onUpdateQuantity(
                                   item.productId,
@@ -535,16 +617,15 @@ export function CartDrawer({
                                 )
                               }
                               aria-label="Restar"
-                              className="rounded-l-full hover:no-underline"
+                              className="min-w-[36px] min-h-[36px] rounded-l-full flex items-center justify-center text-[#1A1816] hover:bg-[#EFE9DC] transition-colors cursor-pointer"
                             >
                               <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-                            </ActionButton>
-                            <span className="w-6 text-center text-xs font-bold tabular-nums">
+                            </button>
+                            <span className="w-7 text-center text-xs font-bold tabular-nums">
                               {item.quantity}
                             </span>
-                            <ActionButton
-                              variant="ghost"
-                              size="icon"
+                            <button
+                              type="button"
                               disabled={moreLeft <= 0}
                               onClick={() =>
                                 onUpdateQuantity(
@@ -554,13 +635,13 @@ export function CartDrawer({
                                 )
                               }
                               aria-label="Sumar"
-                              className="rounded-r-full hover:no-underline"
+                              className="min-w-[36px] min-h-[36px] rounded-r-full flex items-center justify-center text-[#1A1816] hover:bg-[#EFE9DC] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                             >
                               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                            </ActionButton>
+                            </button>
                           </div>
 
-                          <span className="text-xs font-bold tabular-nums">
+                          <span className="text-xs font-bold tabular-nums text-[#1A1816]">
                             {formatCOP(item.lineTotal)}
                           </span>
                         </div>
@@ -570,10 +651,10 @@ export function CartDrawer({
                 })}
               </ul>
 
-              {/* Cupones colapsables (Patrón Baymard) */}
-              <div className="pt-1 border-t border-[#1C1917]/[0.08] space-y-2.5">
+              {/* Cupones colapsables (Patrón Baymard + promos activas de Dexie) */}
+              <div className="pt-2 border-t border-[#1C1917]/12 space-y-2.5">
                 {activeCoupon && !couponExpanded ? (
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-[#1C1917]/10 text-xs">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-[#1C1917]/14 text-xs">
                     <span className="truncate">
                       Cupón <strong className="font-mono">{activeCoupon.code}</strong>{' '}
                       {couponEligible ? 'activo' : 'pendiente'}
@@ -617,7 +698,7 @@ export function CartDrawer({
                     </ActionButton>
                   </div>
                 ) : (
-                  <div className="p-3 rounded-2xl bg-white/85 border border-[#1C1917]/10 space-y-2.5">
+                  <div className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#1C1917]/14 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-[#57534E] inline-flex items-center gap-1.5">
                         <Tag className="w-3.5 h-3.5" aria-hidden="true" />
@@ -642,7 +723,7 @@ export function CartDrawer({
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value)}
                         placeholder="Cupón (ej. WECOM30)"
-                        className="flex-1 min-h-[40px] px-3.5 text-xs font-mono uppercase bg-white border border-[#1A1816]/18 rounded-full focus:outline-none focus:border-[#1A1816]"
+                        className="flex-1 min-h-[40px] px-3.5 text-xs font-mono uppercase bg-[#F5F1E8] border border-[#1C1917]/16 rounded-full focus:outline-none focus:border-[#1A1816]"
                       />
                       <ActionButton type="submit" variant="secondary" size="sm">
                         Aplicar
@@ -650,39 +731,51 @@ export function CartDrawer({
                     </form>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {(['WECOM30', 'VELOZA35', 'ENVIOGRATIS'] as const).map(
-                        (code) => {
-                          const isSelected = activeCoupon?.code === code;
-                          return (
-                            <ActionButton
-                              key={code}
-                              variant="pill-filter"
-                              active={isSelected}
-                              onClick={() => {
-                                if (isSelected) {
-                                  haptics.tick();
-                                  onRemoveCoupon();
-                                  setCouponMsg(null);
-                                  return;
-                                }
-                                const res = onApplyCoupon(code);
-                                setCouponMsg(res);
-                                if (res.ok) haptics.success();
-                                else haptics.tick();
-                              }}
-                              className="font-mono"
-                            >
-                              {code}
-                            </ActionButton>
-                          );
-                        }
-                      )}
+                      {baseCouponCodes.map((code) => {
+                        const isSelected = activeCoupon?.code === code;
+                        return (
+                          <ActionButton
+                            key={code}
+                            variant="pill-filter"
+                            active={isSelected}
+                            onClick={() => {
+                              if (isSelected) {
+                                haptics.tick();
+                                onRemoveCoupon();
+                                setCouponMsg(null);
+                                return;
+                              }
+                              const res = onApplyCoupon(code);
+                              setCouponMsg(res);
+                              if (res.ok) haptics.success();
+                              else haptics.tick();
+                            }}
+                            className="font-mono"
+                          >
+                            {code}
+                          </ActionButton>
+                        );
+                      })}
+                      {extraStoreCouponCodes.map((code) => (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => {
+                            setCouponInput(code);
+                            const res = onApplyCoupon(code);
+                            setCouponMsg(res);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-full border border-[#045743]/30 bg-[#E8F3ED] text-[#045743] font-mono text-[11px] font-semibold cursor-pointer hover:border-[#045743]"
+                        >
+                          {code}
+                        </button>
+                      ))}
                     </div>
 
                     {couponMsg && (
                       <p
                         className={`text-[11px] px-1 ${
-                          couponMsg.ok ? 'text-[#1E3528]' : 'text-[#9E1B32]'
+                          couponMsg.ok ? 'text-[#045743]' : 'text-[#9E1B32]'
                         }`}
                       >
                         {couponMsg.message}
@@ -690,7 +783,11 @@ export function CartDrawer({
                     )}
 
                     {activeCoupon && (
+<<<<<<< HEAD
                       <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-[#F7F7F7] border border-[#E5E5E5] text-xs">
+=======
+                      <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/12 text-xs">
+>>>>>>> origin/main
                         <span>
                           <strong className="font-mono">{activeCoupon.code}</strong>{' '}
                           {couponEligible ? 'activo' : 'pendiente'}
@@ -715,49 +812,40 @@ export function CartDrawer({
           )}
         </div>
 
-        {/* Sticky Footer Totals: 1 único ActionButton variant="primary" */}
+        {/* Sticky Footer Totals: 1 único CTA primario terracota */}
         {cart.length > 0 && step !== 'receipt' && (
-          <div className="px-6 py-4 bg-white border-t border-[#1C1917]/10 space-y-3">
-            <div className="space-y-1 text-xs tabular-nums">
+          <div className="px-5 py-4 bg-[#FFFFFF] border-t border-[#1C1917]/14 space-y-3">
+            <div className="space-y-1.5 text-xs tabular-nums">
               <div className="flex justify-between text-[#57534E]">
                 <span>Subtotal</span>
                 <AnimatedCOP value={subtotal} />
               </div>
-              {discountAmount > 0 && (
-                <div className="flex justify-between text-[#9E1B32] font-semibold">
-                  <span>Descuento cupón</span>
-                  <AnimatedCOP value={discountAmount} prefix="-" />
-                </div>
-              )}
-              {tier2DiscountAmount > 0 && (
+
+              {computedSavings > 0 && (
                 <div className="flex justify-between text-[#045743] font-semibold">
-                  <span>10% Extra Hito 2 (&gt; $160.000)</span>
-                  <AnimatedCOP value={tier2DiscountAmount} prefix="-" />
+                  <span>Ahorro aplicado</span>
+                  <AnimatedCOP value={computedSavings} prefix="-" />
                 </div>
               )}
+
               {mysteryBoxClaimed && mysteryGiftName && (
-                <div className="flex justify-between text-[#E84A27] font-semibold">
+                <div className="flex justify-between text-[#C84B28] font-semibold">
                   <span className="truncate pr-2">Regalo: {mysteryGiftName}</span>
-                  <span>$0</span>
+                  <span>$0 COP</span>
                 </div>
               )}
+
               <div className="flex justify-between text-[#57534E]">
                 <span>Envío nacional</span>
-                <span>
+                <span className={shippingCost === 0 ? 'text-[#045743] font-semibold' : ''}>
                   {shippingCost === 0 ? 'Gratis' : formatCOP(shippingCost)}
                 </span>
               </div>
-              <div className="flex justify-between text-base font-bold pt-2 border-t border-[#1C1917]/10">
-                <span>Total</span>
+
+              <div className="flex justify-between items-baseline text-base font-bold pt-2 border-t border-[#1C1917]/12 text-[#1A1816]">
+                <span>Total estimado COP</span>
                 <AnimatedCOP value={total} />
               </div>
-              {totalSavings > 0 && (
-                <div className="pt-1 flex justify-end">
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#1E3528]/10 text-[11px] font-bold text-[#1E3528]">
-                    ¡Estás ahorrando <AnimatedCOP value={totalSavings} className="ml-1" />!
-                  </span>
-                </div>
-              )}
             </div>
 
             {step === 'cart' ? (
@@ -774,8 +862,10 @@ export function CartDrawer({
                     setStep('checkout');
                   }
                 }}
+                className="min-h-[48px] bg-[#C84B28] border-[#C84B28] hover:bg-[#B13D1D] hover:border-[#B13D1D] text-white"
               >
-                <span>Finalizar compra ·</span>
+                <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Continuar al pago seguro ·</span>
                 <AnimatedCOP value={total} />
               </ActionButton>
             ) : (
@@ -785,7 +875,7 @@ export function CartDrawer({
                 variant="primary"
                 size="md"
                 fullWidth
-                className="bg-[#C84B28] border-[#C84B28] hover:bg-[#B13D1D] hover:border-[#B13D1D]"
+                className="min-h-[48px] bg-[#C84B28] border-[#C84B28] hover:bg-[#B13D1D] hover:border-[#B13D1D] text-white"
               >
                 <span>Confirmar pedido ·</span>
                 <AnimatedCOP value={total} />

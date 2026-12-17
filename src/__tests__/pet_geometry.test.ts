@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   createEquineHoofGeometry,
+  createGoldenArchGeometry,
   createGrassBladeGeometry,
   createHeartGeometry,
+  createManeRibbonGeometry,
   createOrganicEar,
   createSculptedLathe,
   createSculptedStoneGeometry,
@@ -102,5 +104,50 @@ describe('petGeometry sculpted builders', () => {
     const heart = createHeartGeometry();
     assertValidBufferGeometry(heart);
     heart.dispose();
+  });
+
+  it('soporta colorFn para puntas oscuras de oreja equina y casco apoyado en y = 0', () => {
+    const tmp = new THREE.Color();
+    const coat = new THREE.Color('#FFFFFF');
+    const tip = new THREE.Color('#221D1A');
+    const ear = createOrganicEar({
+      length: 0.15,
+      width: 0.062,
+      thickness: 0.017,
+      curveBack: 0.013,
+      cupDepth: 0.02,
+      tipSharpness: 0.48,
+      colorFn: (v) => tmp.copy(coat).lerp(tip, THREE.MathUtils.smoothstep(v, 0.64, 0.96)),
+    });
+    assertValidBufferGeometry(ear.outer);
+    expect(ear.outer.attributes.color).toBeDefined();
+    ear.outer.dispose();
+    ear.inner.dispose();
+
+    const hoof = createEquineHoofGeometry();
+    hoof.computeBoundingBox();
+    expect(hoof.boundingBox).not.toBeNull();
+    expect(hoof.boundingBox!.min.y).toBeGreaterThanOrEqual(-0.001);
+    expect(hoof.boundingBox!.min.y).toBeLessThanOrEqual(0.01);
+    hoof.dispose();
+
+    const ribbon = createManeRibbonGeometry(
+      [
+        new THREE.Vector3(0, 0.45, 0.1),
+        new THREE.Vector3(-0.1, 0.28, 0.08),
+        new THREE.Vector3(-0.14, 0.04, 0.12),
+      ],
+      [0.032, 0.038, 0.003],
+      [0.011, 0.01, 0.002]
+    );
+    assertValidBufferGeometry(ribbon);
+    ribbon.dispose();
+
+    const arch = createGoldenArchGeometry();
+    assertValidBufferGeometry(arch);
+    arch.computeBoundingBox();
+    expect(arch.boundingBox!.min.y).toBeLessThanOrEqual(-0.15);
+    expect(arch.boundingBox!.max.y).toBeGreaterThan(1.3);
+    arch.dispose();
   });
 });

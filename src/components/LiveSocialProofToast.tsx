@@ -4,10 +4,12 @@ import { SOCIAL_PROOF_EVENTS } from '../data/catalog';
 import type { CategoryId } from '../types/store';
 
 interface LiveSocialProofToastProps {
+  paused?: boolean;
   onSelectEvent: (categoryId: CategoryId, productId: string) => void;
 }
 
 export function LiveSocialProofToast({
+  paused = false,
   onSelectEvent,
 }: LiveSocialProofToastProps) {
   const [eventIdx, setEventIdx] = useState(0);
@@ -15,7 +17,10 @@ export function LiveSocialProofToast({
   const [silenced, setSilenced] = useState(false);
 
   useEffect(() => {
-    if (silenced) return;
+    if (silenced || paused) {
+      setVisible(false);
+      return;
+    }
 
     let hideTimeout: number | undefined;
 
@@ -38,9 +43,9 @@ export function LiveSocialProofToast({
       if (hideTimeout) window.clearTimeout(hideTimeout);
       window.clearInterval(cycleInterval);
     };
-  }, [silenced]);
+  }, [silenced, paused]);
 
-  if (silenced || !visible) return null;
+  if (silenced || paused || !visible) return null;
 
   const current = SOCIAL_PROOF_EVENTS[eventIdx];
 

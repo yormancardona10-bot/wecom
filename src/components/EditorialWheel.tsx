@@ -6,7 +6,6 @@ import {
   Gift,
   Sparkles,
   Tag,
-  Truck,
 } from 'lucide-react';
 import { COUPONS } from '../data/catalog';
 import { WHEEL_SLICES, type WheelSlice } from '../data/wheelSlices';

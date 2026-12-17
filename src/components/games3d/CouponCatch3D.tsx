@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, RoundedBox, Sparkles } from '@react-three/drei';
+import { RoundedBox, Sparkles } from '@react-three/drei';
 import { Physics, RigidBody, type RapierRigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
-import { ChevronLeft, ChevronRight, Play, RotateCcw, Sparkles as SparklesIcon, Tag, Zap } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  RotateCcw,
+  Sparkles as SparklesIcon,
+  Tag,
+  Zap,
+} from 'lucide-react';
 import { fireEditorialConfetti } from '../../hooks/useGamificationStore';
 import { trackEvent } from '../../utils/analytics';
 import { haptics } from '../../utils/haptics';
 import { soundFx } from '../../utils/soundFx';
 import { ActionButton } from '../ui/ActionButton';
 import { KineticRewardButton } from '../ui/KineticRewardButton';
+import { createProceduralPBR, StudioLighting } from './pbrKit';
 import { Scene3DContainer } from './Scene3DContainer';
 import { createLabelTexture } from './textTexture';
 
@@ -21,6 +30,7 @@ interface FallingItem {
   x: number;
   y: number;
   rotSpeed: number;
+  swayPhase: number;
 }
 
 interface FloatingFeedback {
@@ -30,6 +40,12 @@ interface FloatingFeedback {
   large?: boolean;
 }
 
+const _bagVec = new THREE.Vector3();
+const _itemVec = new THREE.Vector3();
+const _deltaVec = new THREE.Vector3();
+const MAX_ENERGY_ARCS = 12;
+const ARC_SEGMENTS = 10;
+
 function createCouponTicketTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -37,32 +53,141 @@ function createCouponTicketTexture(): THREE.CanvasTexture {
   const ctx = c.getContext('2d');
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, 512, 256);
-    grad.addColorStop(0, '#D4AF37');
+    grad.addColorStop(0, '#C49A45');
     grad.addColorStop(0.5, '#F2D06B');
-    grad.addColorStop(1, '#B88928');
+    grad.addColorStop(1, '#A67C28');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 256);
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
     ctx.lineWidth = 6;
     ctx.setLineDash([14, 10]);
     ctx.strokeRect(18, 18, 476, 220);
     ctx.setLineDash([]);
 
     ctx.fillStyle = '#1A1816';
-    ctx.font = '900 54px system-ui, sans-serif';
+    ctx.font = '900 52px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('CUPÓN %', 256, 98);
+    ctx.fillText('CUPÓN %', 256, 96);
 
     ctx.fillStyle = '#045743';
     ctx.font = '800 44px system-ui, sans-serif';
     ctx.fillText('+15 PTS', 256, 170);
   }
   const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
+}
+
+function createBraidedHandleGeometry(): THREE.TubeGeometry {
+  const pts: THREE.Vector3[] = [];
+  const steps = 28;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const angle = Math.PI * t;
+    const x = -Math.cos(angle) * 0.21;
+    const y = Math.sin(angle) * 0.23;
+    const z = Math.sin(t * Math.PI * 10) * 0.012;
+    pts.push(new THREE.Vector3(x, y, z));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return new THREE.TubeGeometry(curve, 32, 0.024, 10, false);
+}
+
+function MagnetEnergyArcs({
+  magnetActive,
+  bagXRef,
+  attractedMapRef,
+}: {
+  magnetActive: boolean;
+  bagXRef: React.MutableRefObject<number>;
+  attractedMapRef: React.MutableRefObject<Map<number, { x: number; y: number }>>;
+}) {
+  const geom = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const positions = new Float32Array(MAX_ENERGY_ARCS * ARC_SEGMENTS * 2 * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    g.setDrawRange(0, 0);
+    return g;
+  }, []);
+
+  const mat = useMemo(
+    () =>
+      new THREE.LineBasicMaterial({
+        color: '#F5C451',
+        transparent: true,
+        opacity: 0.9,
+      }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      geom.dispose();
+      mat.dispose();
+    };
+  }, [geom, mat]);
+
+  useFrame((state) => {
+    if (!magnetActive || attractedMapRef.current.size === 0) {
+      geom.setDrawRange(0, 0);
+      return;
+    }
+
+    const posAttr = geom.getAttribute('position') as THREE.BufferAttribute;
+    const arr = posAttr.array as Float32Array;
+    const t = state.clock.elapsedTime;
+    const bx = bagXRef.current;
+    const by = -1.12;
+    let vertexIdx = 0;
+    let arcCount = 0;
+
+    for (const [id, target] of attractedMapRef.current) {
+      if (arcCount >= MAX_ENERGY_ARCS) break;
+      const midX = (bx + target.x) * 0.5 + Math.sin(t * 14 + id) * 0.14;
+      const midY = (by + target.y) * 0.5 + Math.cos(t * 12 + id) * 0.12;
+
+      for (let s = 0; s < ARC_SEGMENTS; s++) {
+        const t0 = s / ARC_SEGMENTS;
+        const t1 = (s + 1) / ARC_SEGMENTS;
+
+        const x0 =
+          (1 - t0) * (1 - t0) * bx +
+          2 * (1 - t0) * t0 * midX +
+          t0 * t0 * target.x;
+        const y0 =
+          (1 - t0) * (1 - t0) * by +
+          2 * (1 - t0) * t0 * midY +
+          t0 * t0 * target.y;
+
+        const x1 =
+          (1 - t1) * (1 - t1) * bx +
+          2 * (1 - t1) * t1 * midX +
+          t1 * t1 * target.x;
+        const y1 =
+          (1 - t1) * (1 - t1) * by +
+          2 * (1 - t1) * t1 * midY +
+          t1 * t1 * target.y;
+
+        arr[vertexIdx++] = x0;
+        arr[vertexIdx++] = y0;
+        arr[vertexIdx++] = 0.12;
+
+        arr[vertexIdx++] = x1;
+        arr[vertexIdx++] = y1;
+        arr[vertexIdx++] = 0.12;
+      }
+      arcCount++;
+    }
+
+    posAttr.needsUpdate = true;
+    geom.setDrawRange(0, arcCount * ARC_SEGMENTS * 2);
+  });
+
+  return <lineSegments geometry={geom} material={mat} frustumCulled={false} />;
 }
 
 function CatchCollector({
@@ -71,17 +196,25 @@ function CatchCollector({
   magnetActive,
   bounceTriggerRef,
   bagXRef,
+  fabricPBR,
+  brassPBR,
+  handleGeom,
 }: {
   targetXRef: React.MutableRefObject<number>;
   comboActive: boolean;
   magnetActive: boolean;
   bounceTriggerRef: React.MutableRefObject<number>;
   bagXRef: React.MutableRefObject<number>;
+  fabricPBR: ReturnType<typeof createProceduralPBR>;
+  brassPBR: ReturnType<typeof createProceduralPBR>;
+  handleGeom: THREE.TubeGeometry;
 }) {
   const bodyRef = useRef<RapierRigidBody>(null);
   const meshGroupRef = useRef<THREE.Group>(null);
-  const auraRef = useRef<THREE.Mesh>(null);
+  const waveOneRef = useRef<THREE.Mesh>(null);
+  const waveTwoRef = useRef<THREE.Mesh>(null);
   const currentXRef = useRef(0);
+
   const bagLogoTex = useMemo(
     () =>
       createLabelTexture('WECOM', {
@@ -113,22 +246,34 @@ function CatchCollector({
         z: 0,
       });
     }
+
     if (meshGroupRef.current) {
       meshGroupRef.current.rotation.z = THREE.MathUtils.lerp(
         meshGroupRef.current.rotation.z,
-        THREE.MathUtils.clamp(-vx * 0.025, -0.25, 0.25),
+        THREE.MathUtils.clamp(-vx * 0.026, -0.26, 0.26),
         dt * 10
       );
       if (bounceTriggerRef.current > 0) {
-        bounceTriggerRef.current = Math.max(0, bounceTriggerRef.current - dt * 4);
+        bounceTriggerRef.current = Math.max(0, bounceTriggerRef.current - dt * 4.2);
       }
-      const b = Math.sin(bounceTriggerRef.current * Math.PI) * 0.16;
-      meshGroupRef.current.scale.set(1 + b, 1 - b * 0.7, 1 + b);
+      const b = Math.sin(bounceTriggerRef.current * Math.PI) * 0.17;
+      meshGroupRef.current.scale.set(1 + b, 1 - b * 0.72, 1 + b);
     }
-    if (auraRef.current) {
-      auraRef.current.visible = comboActive || magnetActive;
-      auraRef.current.rotation.y = state.clock.elapsedTime * 2.2;
-    }
+
+    // Ondas magnéticas concéntricas animadas cuando el Imán está activo
+    const t = state.clock.elapsedTime;
+    const updateWave = (mesh: THREE.Mesh | null, phaseOffset: number) => {
+      if (!mesh) return;
+      mesh.visible = magnetActive || comboActive;
+      if (!mesh.visible) return;
+      const p = (t * 1.45 + phaseOffset) % 1;
+      const scale = 0.65 + p * 0.95;
+      mesh.scale.setScalar(scale);
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      mat.opacity = (1 - p) * 0.72;
+    };
+    updateWave(waveOneRef.current, 0);
+    updateWave(waveTwoRef.current, 0.5);
   });
 
   return (
@@ -140,43 +285,82 @@ function CatchCollector({
       name="collector"
     >
       <group ref={meshGroupRef}>
-        <RoundedBox args={[1.15, 0.62, 0.56]} radius={0.06} smoothness={4} castShadow>
+        {/* Bolsa WECOM en algodón/cuero crema PBR */}
+        <RoundedBox args={[1.18, 0.64, 0.58]} radius={0.055} smoothness={4} castShadow>
           <meshStandardMaterial
-            color="#EFE9DC"
-            metalness={0.08}
-            roughness={0.68}
+            map={fabricPBR.map}
+            normalMap={fabricPBR.normalMap}
+            roughnessMap={fabricPBR.roughnessMap}
+            metalness={0.06}
+            roughness={1}
             emissive={comboActive ? '#00C896' : magnetActive ? '#C84B28' : '#000000'}
-            emissiveIntensity={comboActive ? 0.18 : magnetActive ? 0.14 : 0}
+            emissiveIntensity={comboActive ? 0.16 : magnetActive ? 0.12 : 0}
           />
         </RoundedBox>
-        <mesh position={[0, 0.3, 0]} castShadow>
-          <boxGeometry args={[1.2, 0.06, 0.6]} />
-          <meshStandardMaterial
-            color={comboActive ? '#00C896' : '#C49A45'}
-            metalness={0.82}
-            roughness={0.2}
-          />
-        </mesh>
-        <mesh position={[0, 0.02, 0.285]}>
-          <planeGeometry args={[0.72, 0.36]} />
-          <meshBasicMaterial map={bagLogoTex} transparent />
-        </mesh>
-        <mesh position={[0, 0.34, 0.16]} castShadow>
-          <torusGeometry args={[0.2, 0.028, 10, 24, Math.PI]} />
-          <meshStandardMaterial color="#C84B28" roughness={0.35} metalness={0.25} />
-        </mesh>
-        <mesh position={[0, 0.34, -0.16]} castShadow>
-          <torusGeometry args={[0.2, 0.028, 10, 24, Math.PI]} />
-          <meshStandardMaterial color="#C84B28" roughness={0.35} metalness={0.25} />
+
+        {/* Interior oscuro profundo hueco */}
+        <mesh position={[0, 0.29, 0]}>
+          <boxGeometry args={[1.04, 0.08, 0.44]} />
+          <meshStandardMaterial color="#141210" roughness={0.92} metalness={0.05} />
         </mesh>
 
-        {/* Escudo/aura energética */}
-        <mesh ref={auraRef} visible={false}>
-          <torusGeometry args={[0.85, 0.025, 10, 32]} />
+        {/* Borde superior dorado cepillado */}
+        <mesh position={[0, 0.305, 0.26]} castShadow>
+          <boxGeometry args={[1.2, 0.055, 0.07]} />
+          <meshStandardMaterial
+            map={brassPBR.map}
+            normalMap={brassPBR.normalMap}
+            roughnessMap={brassPBR.roughnessMap}
+            color={comboActive ? '#00C896' : '#E5C675'}
+            metalness={0.85}
+            roughness={1}
+          />
+        </mesh>
+        <mesh position={[0, 0.305, -0.26]} castShadow>
+          <boxGeometry args={[1.2, 0.055, 0.07]} />
+          <meshStandardMaterial
+            map={brassPBR.map}
+            normalMap={brassPBR.normalMap}
+            roughnessMap={brassPBR.roughnessMap}
+            color={comboActive ? '#00C896' : '#E5C675'}
+            metalness={0.85}
+            roughness={1}
+          />
+        </mesh>
+
+        {/* Logotipo frontal WECOM */}
+        <mesh position={[0, 0.01, 0.295]}>
+          <planeGeometry args={[0.74, 0.36]} />
+          <meshBasicMaterial map={bagLogoTex} transparent />
+        </mesh>
+
+        {/* Asas trenzadas frontal y trasera */}
+        <mesh geometry={handleGeom} position={[0, 0.32, 0.17]} castShadow>
+          <meshStandardMaterial color="#C84B28" roughness={0.42} metalness={0.18} />
+        </mesh>
+        <mesh geometry={handleGeom} position={[0, 0.32, -0.17]} castShadow>
+          <meshStandardMaterial color="#C84B28" roughness={0.42} metalness={0.18} />
+        </mesh>
+
+        {/* Ondas magnéticas concéntricas alrededor de la bolsa */}
+        <mesh ref={waveOneRef} position={[0, 0.1, 0]} visible={false}>
+          <torusGeometry args={[0.85, 0.022, 10, 40]} />
           <meshStandardMaterial
             color={comboActive ? '#00C896' : '#F5C451'}
             emissive={comboActive ? '#00C896' : '#F5C451'}
-            emissiveIntensity={1.2}
+            emissiveIntensity={1.5}
+            transparent
+            opacity={0.7}
+          />
+        </mesh>
+        <mesh ref={waveTwoRef} position={[0, 0.1, 0]} visible={false}>
+          <torusGeometry args={[0.85, 0.018, 10, 40]} />
+          <meshStandardMaterial
+            color={comboActive ? '#00C896' : '#C84B28'}
+            emissive={comboActive ? '#00C896' : '#C84B28'}
+            emissiveIntensity={1.4}
+            transparent
+            opacity={0.6}
           />
         </mesh>
       </group>
@@ -189,56 +373,102 @@ function FallingRigidItem({
   ticketGeom,
   ticketTex,
   boltGeom,
+  fuseGeom,
+  brassPBR,
   magnetActive,
   bagXRef,
+  attractedMapRef,
   onResolve,
 }: {
   item: FallingItem;
   ticketGeom: THREE.ExtrudeGeometry;
   ticketTex: THREE.CanvasTexture;
   boltGeom: THREE.ExtrudeGeometry;
+  fuseGeom: THREE.TubeGeometry;
+  brassPBR: ReturnType<typeof createProceduralPBR>;
   magnetActive: boolean;
   bagXRef: React.MutableRefObject<number>;
+  attractedMapRef: React.MutableRefObject<Map<number, { x: number; y: number }>>;
   onResolve: (id: number, caught: boolean, kind: ItemKind) => void;
 }) {
   const bodyRef = useRef<RapierRigidBody>(null);
   const meshRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
+  const sparkRef = useRef<THREE.Mesh>(null);
   const resolvedRef = useRef(false);
 
-  useFrame((_, delta) => {
+  useEffect(() => {
+    const map = attractedMapRef.current;
+    return () => {
+      map.delete(item.id);
+    };
+  }, [attractedMapRef, item.id]);
+
+  useFrame((state, delta) => {
     if (resolvedRef.current) return;
+    const dt = Math.min(delta, 0.05);
+    const t = state.clock.elapsedTime;
+
     if (meshRef.current) {
-      meshRef.current.rotation.y += delta * item.rotSpeed;
       if (item.kind === 'ticket') {
-        meshRef.current.rotation.x += delta * 0.8;
+        meshRef.current.rotation.z = Math.sin(t * 4.5 + item.swayPhase) * 0.24;
+        meshRef.current.rotation.y += dt * item.rotSpeed * 0.8;
+      } else {
+        meshRef.current.rotation.y += dt * item.rotSpeed;
       }
     }
     if (ringRef.current) {
-      ringRef.current.rotation.z += delta * 3.2;
-      ringRef.current.rotation.x += delta * 1.8;
+      ringRef.current.rotation.z += dt * 3.4;
+      ringRef.current.rotation.x += dt * 1.9;
     }
+    if (sparkRef.current) {
+      const flicker = 0.8 + Math.sin(t * 28 + item.id) * 0.35;
+      sparkRef.current.scale.setScalar(flicker);
+    }
+
     if (bodyRef.current) {
       const pos = bodyRef.current.translation();
-      // Atracción magnética centrípeta (r = 5.5) para tickets y rayos x2 (nunca bombas)
-      if (magnetActive && (item.kind === 'ticket' || item.kind === 'prism') && pos.y > -1.5) {
-        const dx = bagXRef.current - pos.x;
-        const dy = -1.35 - pos.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 5.5 && dist > 0.05) {
-          const pull = (1 - dist / 5.5) * 14 + 4;
+      _itemVec.set(pos.x, pos.y, 0);
+      _bagVec.set(bagXRef.current, -1.35, 0);
+      _deltaVec.copy(_bagVec).sub(_itemVec);
+      const dist = _deltaVec.length();
+
+      const isAttractable = item.kind === 'ticket' || item.kind === 'prism';
+
+      // Física centrípeta real del Imán (r = 6.5) sobre cupones y rayos x2; repele bombas
+      if (magnetActive && isAttractable && dist < 6.5 && dist > 0.05 && pos.y > -1.75) {
+        const pull = THREE.MathUtils.lerp(18, 6, dist / 6.5);
+        const dir = _deltaVec.normalize();
+        const curVel = bodyRef.current.linvel();
+        bodyRef.current.setLinvel(
+          {
+            x: THREE.MathUtils.damp(curVel.x, dir.x * pull, 12, dt),
+            y: THREE.MathUtils.damp(curVel.y, dir.y * pull, 10, dt),
+            z: 0,
+          },
+          true
+        );
+        attractedMapRef.current.set(item.id, { x: pos.x, y: pos.y });
+      } else {
+        attractedMapRef.current.delete(item.id);
+        // Repulsión sutil a bombas cercanas cuando el Imán está activo
+        if (magnetActive && item.kind === 'damaged' && dist < 2.1 && dist > 0.05) {
+          const curVel = bodyRef.current.linvel();
+          const awayX = pos.x >= bagXRef.current ? 1 : -1;
           bodyRef.current.setLinvel(
             {
-              x: THREE.MathUtils.lerp(bodyRef.current.linvel().x, (dx / dist) * pull, delta * 8),
-              y: THREE.MathUtils.lerp(bodyRef.current.linvel().y, (dy / dist) * pull - 1.2, delta * 5),
+              x: THREE.MathUtils.damp(curVel.x, awayX * 3.6, 8, dt),
+              y: curVel.y,
               z: 0,
             },
             true
           );
         }
       }
+
       if (pos.y < -2.35) {
         resolvedRef.current = true;
+        attractedMapRef.current.delete(item.id);
         onResolve(item.id, false, item.kind);
       }
     }
@@ -248,12 +478,13 @@ function FallingRigidItem({
     <RigidBody
       ref={bodyRef}
       position={[item.x, item.y, 0]}
-      gravityScale={0.52}
+      gravityScale={0.5}
       restitution={item.kind === 'damaged' ? 0.65 : 0.2}
       onCollisionEnter={({ other }) => {
         if (resolvedRef.current) return;
         if (other.rigidBodyObject?.name === 'collector') {
           resolvedRef.current = true;
+          attractedMapRef.current.delete(item.id);
           onResolve(item.id, true, item.kind);
         }
       }}
@@ -262,7 +493,13 @@ function FallingRigidItem({
         {item.kind === 'ticket' && (
           <group>
             <mesh geometry={ticketGeom} castShadow>
-              <meshStandardMaterial color="#D4AF37" metalness={0.78} roughness={0.2} />
+              <meshStandardMaterial
+                map={brassPBR.map}
+                normalMap={brassPBR.normalMap}
+                roughnessMap={brassPBR.roughnessMap}
+                metalness={0.82}
+                roughness={1}
+              />
             </mesh>
             <mesh position={[0, 0, 0.048]}>
               <planeGeometry args={[0.52, 0.26]} />
@@ -274,65 +511,85 @@ function FallingRigidItem({
             </mesh>
           </group>
         )}
+
         {item.kind === 'prism' && (
           <group>
             <mesh geometry={boltGeom} castShadow>
-              <meshStandardMaterial
+              <meshPhysicalMaterial
                 color="#045743"
                 emissive="#00C896"
-                emissiveIntensity={0.65}
-                metalness={0.45}
-                roughness={0.18}
+                emissiveIntensity={0.72}
+                metalness={0.35}
+                roughness={0.14}
+                clearcoat={0.9}
               />
             </mesh>
             <mesh ref={ringRef}>
-              <torusGeometry args={[0.34, 0.02, 10, 32]} />
+              <torusGeometry args={[0.35, 0.022, 10, 32]} />
               <meshStandardMaterial
                 color="#F5C451"
                 emissive="#F5C451"
-                emissiveIntensity={0.5}
+                emissiveIntensity={0.65}
               />
             </mesh>
           </group>
         )}
+
         {item.kind === 'magnet' && (
           <group>
             <mesh castShadow>
-              <torusGeometry args={[0.2, 0.065, 12, 24, Math.PI]} />
-              <meshStandardMaterial color="#C84B28" metalness={0.5} roughness={0.28} />
+              <torusGeometry args={[0.2, 0.066, 14, 28, Math.PI]} />
+              <meshStandardMaterial color="#C84B28" metalness={0.45} roughness={0.28} />
             </mesh>
-            <mesh position={[-0.2, -0.06, 0]}>
-              <boxGeometry args={[0.13, 0.12, 0.13]} />
-              <meshStandardMaterial color="#D4AF37" metalness={0.85} roughness={0.18} />
+            <mesh position={[-0.2, -0.06, 0]} castShadow>
+              <boxGeometry args={[0.135, 0.12, 0.135]} />
+              <meshStandardMaterial color="#E5C675" metalness={0.9} roughness={0.14} />
             </mesh>
-            <mesh position={[0.2, -0.06, 0]}>
-              <boxGeometry args={[0.13, 0.12, 0.13]} />
-              <meshStandardMaterial color="#D4AF37" metalness={0.85} roughness={0.18} />
+            <mesh position={[0.2, -0.06, 0]} castShadow>
+              <boxGeometry args={[0.135, 0.12, 0.135]} />
+              <meshStandardMaterial color="#E5C675" metalness={0.9} roughness={0.14} />
             </mesh>
           </group>
         )}
+
         {item.kind === 'damaged' && (
           <group>
             <mesh castShadow>
               <sphereGeometry args={[0.24, 24, 24]} />
-              <meshStandardMaterial color="#1A1816" roughness={0.65} metalness={0.2} />
+              <meshStandardMaterial color="#1A1816" roughness={0.7} metalness={0.22} />
             </mesh>
-            {/* Mecha chispeante superior */}
-            <mesh position={[0, 0.26, 0]}>
-              <cylinderGeometry args={[0.02, 0.02, 0.12, 8]} />
-              <meshStandardMaterial color="#C49A45" />
+            {/* Boquilla de mecha metálica + mecha trenzada + chispa viva */}
+            <mesh position={[0, 0.23, 0]}>
+              <cylinderGeometry args={[0.055, 0.07, 0.06, 14]} />
+              <meshStandardMaterial color="#57534E" metalness={0.7} roughness={0.3} />
             </mesh>
-            <mesh position={[0, 0.34, 0]}>
-              <sphereGeometry args={[0.045, 8, 8]} />
-              <meshStandardMaterial color="#FF5722" emissive="#FF5722" emissiveIntensity={2} />
+            <mesh geometry={fuseGeom} position={[0, 0.24, 0]}>
+              <meshStandardMaterial color="#C49A45" roughness={0.75} />
             </mesh>
+            <mesh ref={sparkRef} position={[0.07, 0.39, 0]}>
+              <sphereGeometry args={[0.052, 10, 10]} />
+              <meshStandardMaterial
+                color="#FFF3C4"
+                emissive="#FF5722"
+                emissiveIntensity={2.6}
+              />
+            </mesh>
+            {/* ✕ terracota en relieve */}
             <mesh rotation={[0, 0, Math.PI / 4]}>
-              <boxGeometry args={[0.42, 0.07, 0.42]} />
-              <meshStandardMaterial color="#C84B28" emissive="#C84B28" emissiveIntensity={0.35} />
+              <boxGeometry args={[0.42, 0.072, 0.42]} />
+              <meshStandardMaterial
+                color="#C84B28"
+                emissive="#C84B28"
+                emissiveIntensity={0.4}
+              />
             </mesh>
             <mesh rotation={[0, 0, -Math.PI / 4]}>
-              <boxGeometry args={[0.42, 0.07, 0.42]} />
-              <meshStandardMaterial color="#C84B28" emissive="#C84B28" emissiveIntensity={0.35} />
+              <boxGeometry args={[0.42, 0.072, 0.42]} />
+              <meshStandardMaterial
+                color="#C84B28"
+                emissive="#C84B28"
+                emissiveIntensity={0.4}
+              />
             </mesh>
           </group>
         )}
@@ -365,8 +622,66 @@ function CatchScene({
   const nextIdRef = useRef(1);
   const spawnTimerRef = useRef(0);
   const bagXRef = useRef(0);
+  const attractedMapRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+
+  const pbr = useMemo(() => {
+    const stone = createProceduralPBR({
+      kind: 'stone',
+      baseColor: '#EAE2D0',
+      accentColor: '#DDD3BF',
+      size: 512,
+      repeat: [8, 3],
+      roughnessBase: 0.65,
+      roughnessVariance: 0.16,
+      normalStrength: 1.5,
+      seed: 5101,
+    });
+    const wall = createProceduralPBR({
+      kind: 'fabric',
+      baseColor: '#F5F1E8',
+      accentColor: '#EEE7D8',
+      size: 512,
+      repeat: [6, 4],
+      roughnessBase: 0.88,
+      roughnessVariance: 0.08,
+      normalStrength: 0.8,
+      seed: 5102,
+    });
+    const fabric = createProceduralPBR({
+      kind: 'fabric',
+      baseColor: '#EFE9DC',
+      accentColor: '#DFD6C3',
+      size: 512,
+      repeat: [3, 2],
+      roughnessBase: 0.66,
+      roughnessVariance: 0.12,
+      normalStrength: 1.6,
+      seed: 5103,
+    });
+    const brass = createProceduralPBR({
+      kind: 'brushed_metal',
+      baseColor: '#D4AF37',
+      accentColor: '#F0D77B',
+      size: 512,
+      roughnessBase: 0.24,
+      roughnessVariance: 0.1,
+      normalStrength: 1.6,
+      seed: 5104,
+    });
+    return { stone, wall, fabric, brass };
+  }, []);
 
   const ticketTex = useMemo(() => createCouponTicketTexture(), []);
+  const handleGeom = useMemo(() => createBraidedHandleGeometry(), []);
+  const fuseGeom = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.03, 0.08, 0.02),
+      new THREE.Vector3(0.07, 0.14, 0),
+    ]);
+    return new THREE.TubeGeometry(curve, 12, 0.015, 8, false);
+  }, []);
+
   const ticketGeom = useMemo(() => {
     const s = new THREE.Shape();
     const w = 0.28;
@@ -413,33 +728,43 @@ function CatchScene({
 
   useEffect(() => {
     return () => {
+      pbr.stone.dispose();
+      pbr.wall.dispose();
+      pbr.fabric.dispose();
+      pbr.brass.dispose();
       ticketTex.dispose();
+      handleGeom.dispose();
+      fuseGeom.dispose();
       ticketGeom.dispose();
       boltGeom.dispose();
     };
-  }, [ticketTex, ticketGeom, boltGeom]);
+  }, [pbr, ticketTex, handleGeom, fuseGeom, ticketGeom, boltGeom]);
 
   useEffect(() => {
     if (!playing) {
       setItems([]);
+      attractedMapRef.current.clear();
       spawnTimerRef.current = 0;
     }
   }, [playing]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    if (shakeRef.current > 0) {
-      shakeRef.current = Math.max(0, shakeRef.current - dt * 3.5);
-      camera.position.x = (Math.random() - 0.5) * shakeRef.current * 0.22;
-      camera.position.y = 0.2 + (Math.random() - 0.5) * shakeRef.current * 0.22;
+    // Sacudida de cámara con decaimiento exponencial al golpear bomba
+    if (shakeRef.current > 0.01) {
+      shakeRef.current *= Math.exp(-dt * 8.0);
+      const t = state.clock.elapsedTime * 52;
+      camera.position.x = Math.sin(t) * shakeRef.current * 0.22;
+      camera.position.y = 0.2 + Math.cos(t * 1.15) * shakeRef.current * 0.18;
     } else {
+      shakeRef.current = 0;
       camera.position.x = THREE.MathUtils.lerp(camera.position.x, 0, dt * 10);
       camera.position.y = THREE.MathUtils.lerp(camera.position.y, 0.2, dt * 10);
     }
 
     if (!playing) return;
     spawnTimerRef.current += dt;
-    const interval = frenzy ? 0.34 : 0.54;
+    const interval = frenzy ? 0.34 : 0.52;
     if (spawnTimerRef.current >= interval) {
       spawnTimerRef.current = 0;
       const roll = Math.random();
@@ -451,7 +776,7 @@ function CatchScene({
           ? 'ticket'
           : roll < 0.72
             ? 'prism'
-            : roll < 0.8
+            : roll < 0.81
               ? 'magnet'
               : 'damaged';
       setItems((prev) => [
@@ -461,7 +786,8 @@ function CatchScene({
           kind,
           x: (Math.random() - 0.5) * 4.2,
           y: 2.35,
-          rotSpeed: 1.6 + Math.random() * 1.8,
+          rotSpeed: 1.5 + Math.random() * 1.8,
+          swayPhase: Math.random() * Math.PI * 2,
         },
       ]);
     }
@@ -476,65 +802,117 @@ function CatchScene({
   );
 
   return (
-    <Physics gravity={[0, -5.8, 0]}>
-      {/* Muro de fondo crema editorial amplio (>= 26 unidades) sin franjas negras laterales */}
-      <mesh position={[0, 0, -1.5]} receiveShadow>
-        <planeGeometry args={[28, 16]} />
-        <meshStandardMaterial color="#F5F1E8" roughness={0.95} />
-      </mesh>
-      <mesh position={[0, -1.82, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[28, 12]} />
-        <meshStandardMaterial color="#EAE2D0" roughness={0.9} />
-      </mesh>
-      {/* Estanterías minimalistas de fondo */}
-      <mesh position={[-2.2, 0.9, -1.1]}>
-        <boxGeometry args={[1.4, 0.06, 0.3]} />
-        <meshStandardMaterial color="#D5CCB8" roughness={0.8} />
-      </mesh>
-      <mesh position={[2.2, 0.3, -1.1]}>
-        <boxGeometry args={[1.4, 0.06, 0.3]} />
-        <meshStandardMaterial color="#D5CCB8" roughness={0.8} />
-      </mesh>
-      <mesh position={[-3.2, 0, -0.4]} castShadow>
-        <boxGeometry args={[0.24, 5.5, 0.35]} />
-        <meshStandardMaterial color="#1A1816" metalness={0.4} roughness={0.35} />
-      </mesh>
-      <mesh position={[3.2, 0, -0.4]} castShadow>
-        <boxGeometry args={[0.24, 5.5, 0.35]} />
-        <meshStandardMaterial color="#1A1816" metalness={0.4} roughness={0.35} />
-      </mesh>
+    <>
+      <StudioLighting contactShadowY={-1.76} contactShadowScale={8} />
 
-      <Sparkles count={22} scale={[6, 4, 2]} size={1.8} speed={0.3} color="#D4AF37" />
+      <Physics gravity={[0, -5.8, 0]}>
+        {/* Escenario boutique continuo (cero franjas negras laterales en desktop ni móvil) */}
+        <mesh position={[0, 0, -1.65]} receiveShadow>
+          <planeGeometry args={[28, 16]} />
+          <meshStandardMaterial
+            map={pbr.wall.map}
+            normalMap={pbr.wall.normalMap}
+            roughnessMap={pbr.wall.roughnessMap}
+            roughness={1}
+          />
+        </mesh>
+        {/* Mostrador continuo de travertino claro */}
+        <mesh position={[0, -1.8, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[28, 12]} />
+          <meshStandardMaterial
+            map={pbr.stone.map}
+            normalMap={pbr.stone.normalMap}
+            roughnessMap={pbr.stone.roughnessMap}
+            roughness={1}
+          />
+        </mesh>
 
-      <CatchCollector
-        targetXRef={targetXRef}
-        comboActive={comboActive}
-        magnetActive={magnetActive}
-        bounceTriggerRef={bounceTriggerRef}
-        bagXRef={bagXRef}
-      />
-      {items.map((item) => (
-        <FallingRigidItem
-          key={item.id}
-          item={item}
-          ticketGeom={ticketGeom}
-          ticketTex={ticketTex}
-          boltGeom={boltGeom}
+        {/* Vitrinas iluminadas suaves de fondo */}
+        <group position={[-2.25, 0.85, -1.35]}>
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[1.5, 0.06, 0.35]} />
+            <meshStandardMaterial color="#D5CCB8" roughness={0.7} />
+          </mesh>
+          <mesh position={[0, -0.04, 0.08]}>
+            <boxGeometry args={[1.38, 0.015, 0.04]} />
+            <meshStandardMaterial
+              color="#FFF2CC"
+              emissive="#FFE19C"
+              emissiveIntensity={1.1}
+            />
+          </mesh>
+          <mesh position={[-0.35, 0.16, 0]} castShadow>
+            <cylinderGeometry args={[0.07, 0.09, 0.24, 16]} />
+            <meshStandardMaterial color="#C84B28" roughness={0.45} />
+          </mesh>
+        </group>
+
+        <group position={[2.25, 0.32, -1.35]}>
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[1.5, 0.06, 0.35]} />
+            <meshStandardMaterial color="#D5CCB8" roughness={0.7} />
+          </mesh>
+          <mesh position={[0, -0.04, 0.08]}>
+            <boxGeometry args={[1.38, 0.015, 0.04]} />
+            <meshStandardMaterial
+              color="#FFF2CC"
+              emissive="#FFE19C"
+              emissiveIntensity={1.1}
+            />
+          </mesh>
+          <mesh position={[0.3, 0.14, 0]} castShadow>
+            <boxGeometry args={[0.24, 0.2, 0.2]} />
+            <meshStandardMaterial color="#1A1816" roughness={0.35} />
+          </mesh>
+        </group>
+
+        {/* Columnas laterales del mostrador fuera del área central */}
+        <mesh position={[-3.3, 0, -0.45]} castShadow>
+          <boxGeometry args={[0.22, 5.6, 0.32]} />
+          <meshStandardMaterial color="#1A1816" metalness={0.35} roughness={0.38} />
+        </mesh>
+        <mesh position={[3.3, 0, -0.45]} castShadow>
+          <boxGeometry args={[0.22, 5.6, 0.32]} />
+          <meshStandardMaterial color="#1A1816" metalness={0.35} roughness={0.38} />
+        </mesh>
+
+        {/* Polvo dorado ambiental de boutique */}
+        <Sparkles count={28} scale={[8, 4.5, 2.5]} size={1.9} speed={0.28} color="#D4AF37" />
+
+        <CatchCollector
+          targetXRef={targetXRef}
+          comboActive={comboActive}
+          magnetActive={magnetActive}
+          bounceTriggerRef={bounceTriggerRef}
+          bagXRef={bagXRef}
+          fabricPBR={pbr.fabric}
+          brassPBR={pbr.brass}
+          handleGeom={handleGeom}
+        />
+
+        <MagnetEnergyArcs
           magnetActive={magnetActive}
           bagXRef={bagXRef}
-          onResolve={handleResolve}
+          attractedMapRef={attractedMapRef}
         />
-      ))}
 
-      <ContactShadows
-        position={[0, -1.78, 0]}
-        opacity={0.35}
-        scale={7}
-        blur={2.2}
-        far={3}
-        color="#1A1816"
-      />
-    </Physics>
+        {items.map((item) => (
+          <FallingRigidItem
+            key={item.id}
+            item={item}
+            ticketGeom={ticketGeom}
+            ticketTex={ticketTex}
+            boltGeom={boltGeom}
+            fuseGeom={fuseGeom}
+            brassPBR={pbr.brass}
+            magnetActive={magnetActive}
+            bagXRef={bagXRef}
+            attractedMapRef={attractedMapRef}
+            onResolve={handleResolve}
+          />
+        ))}
+      </Physics>
+    </>
   );
 }
 
@@ -572,6 +950,28 @@ export function CouponCatch3D({
   const comboActive = Date.now() < comboUntil;
   const magnetActive = Date.now() < magnetUntil;
   const frenzy = phase === 'playing' && timeLeft <= 5;
+
+  useEffect(() => {
+    if (comboUntil <= 0) return;
+    const ms = comboUntil - Date.now();
+    if (ms <= 0) {
+      setComboUntil(0);
+      return;
+    }
+    const id = window.setTimeout(() => setComboUntil(0), ms + 20);
+    return () => window.clearTimeout(id);
+  }, [comboUntil]);
+
+  useEffect(() => {
+    if (magnetUntil <= 0) return;
+    const ms = magnetUntil - Date.now();
+    if (ms <= 0) {
+      setMagnetUntil(0);
+      return;
+    }
+    const id = window.setTimeout(() => setMagnetUntil(0), ms + 20);
+    return () => window.clearTimeout(id);
+  }, [magnetUntil]);
 
   useEffect(() => {
     setLocalBest(bestScore);
@@ -694,7 +1094,7 @@ export function CouponCatch3D({
       setComboUntil(0);
       scoreRef.current = Math.max(0, scoreRef.current - 10);
       setScore(scoreRef.current);
-      shakeRef.current = 1.0;
+      shakeRef.current = 1.1;
       setRedFlash(true);
       window.setTimeout(() => setRedFlash(false), 260);
       setFeedback({ id: feedbackIdRef.current++, text: '-10', color: '#C84B28' });
@@ -715,6 +1115,7 @@ export function CouponCatch3D({
         }}
       >
         <Scene3DContainer
+          customLighting
           cameraPosition={[0, 0.2, 5.2]}
           fov={42}
           className={
@@ -729,12 +1130,12 @@ export function CouponCatch3D({
             <>
               {(phase === 'playing' || phase === 'countdown') && (
                 <div className="absolute top-3 inset-x-3 z-10 flex items-center justify-between pointer-events-none">
-                  <div className="px-3 py-1 rounded-full bg-[#F5F1E8]/85 backdrop-blur-md border border-[#1A1816]/10 text-[#1A1816] text-xs font-mono font-bold tabular-nums">
+                  <div className="px-3 py-1 rounded-full bg-[#F5F1E8]/88 border border-[#1A1816]/10 text-[#1A1816] text-xs font-mono font-bold tabular-nums">
                     {score} pts
                     {comboActive && <span className="ml-2 text-[#045743]">COMBO x2</span>}
                     {magnetActive && <span className="ml-2 text-[#C84B28]">IMÁN</span>}
                   </div>
-                  <div className="px-3 py-1 rounded-full bg-[#F5F1E8]/85 backdrop-blur-md border border-[#1A1816]/10 text-xs font-mono font-bold text-[#1A1816] tabular-nums">
+                  <div className="px-3 py-1 rounded-full bg-[#F5F1E8]/88 border border-[#1A1816]/10 text-xs font-mono font-bold text-[#1A1816] tabular-nums">
                     {frenzy ? `¡FRENESÍ ${timeLeft}s!` : `${timeLeft}s`}
                   </div>
                 </div>
@@ -753,7 +1154,7 @@ export function CouponCatch3D({
               )}
 
               {phase === 'intro' && (
-                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/90 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center gap-4">
+                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/95 flex flex-col items-center justify-center p-5 text-center gap-4">
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-md text-left">
                     <div className="p-2.5 rounded-xl bg-white border border-[#C49A45]/40">
                       <p className="text-[11px] font-bold text-[#C49A45]">Cupón Dorado</p>
@@ -788,7 +1189,7 @@ export function CouponCatch3D({
               )}
 
               {phase === 'summary' && (
-                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/92 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center gap-3">
+                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/96 flex flex-col items-center justify-center p-5 text-center gap-3">
                   <SparklesIcon className="w-7 h-7 text-[#C49A45]" aria-hidden="true" />
                   <div>
                     <p className="text-lg font-extrabold text-[#1A1816] tabular-nums">

@@ -3,6 +3,7 @@ import confetti from 'canvas-confetti';
 import { m, useReducedMotion } from 'motion/react';
 import {
   Check,
+  Coins,
   Copy,
   Disc,
   Flame,
@@ -75,11 +76,12 @@ interface GamificationHubModalProps {
 const HUB_TABS: Array<{
   id: HubTab;
   label: string;
+  srSuffix?: string;
   Icon: typeof Disc;
 }> = [
   { id: 'wheel', label: 'Gira & Gana', Icon: Disc },
-  { id: 'flash', label: 'Atrapa Cupones 3D', Icon: Zap },
-  { id: 'scratch', label: 'Raspa y Gana 3D', Icon: Sparkles },
+  { id: 'flash', label: 'Atrapa Cupones', srSuffix: ' 3D', Icon: Zap },
+  { id: 'scratch', label: 'Raspa y Gana', srSuffix: ' 3D', Icon: Sparkles },
   { id: 'streak', label: 'Racha 7 Días', Icon: Flame },
   { id: 'prizes', label: 'Mis Premios', Icon: Tag },
 ];
@@ -118,11 +120,18 @@ const GAME_RULES_COPY: Record<
   },
 };
 
+const BUYER_TIERS = [
+  { id: 'explorer', title: 'Explorador', threshold: 0 },
+  { id: 'curator', title: 'Curador Editorial', threshold: 200 },
+  { id: 'collector', title: 'Coleccionista WECOM', threshold: 500 },
+] as const;
+
 function resolveBuyerRank(points: number): {
   title: string;
   nextTitle: string | null;
   progressPct: number;
   pointsToNext: number;
+  levelIndex: number;
 } {
   if (points >= 500) {
     return {
@@ -130,6 +139,7 @@ function resolveBuyerRank(points: number): {
       nextTitle: null,
       progressPct: 100,
       pointsToNext: 0,
+      levelIndex: 2,
     };
   }
   if (points >= 200) {
@@ -138,16 +148,18 @@ function resolveBuyerRank(points: number): {
       nextTitle: 'Coleccionista WECOM',
       progressPct: Math.min(
         100,
-        Math.round(((points - 200) / 300) * 100)
+        Math.round(50 + ((points - 200) / 300) * 50)
       ),
       pointsToNext: 500 - points,
+      levelIndex: 1,
     };
   }
   return {
     title: 'Explorador',
     nextTitle: 'Curador Editorial',
-    progressPct: Math.min(100, Math.round((points / 200) * 100)),
+    progressPct: Math.min(50, Math.round((points / 200) * 50)),
     pointsToNext: 200 - points,
+    levelIndex: 0,
   };
 }
 
@@ -208,7 +220,7 @@ export function GamificationHubModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gamification-hub-title"
@@ -217,38 +229,57 @@ export function GamificationHubModal({
       <div
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-[#F5F1E8] border border-[#1C1917]/15 rounded-3xl p-4 sm:p-6 space-y-4 text-[#1A1816] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden overflow-y-auto"
+        className="w-full max-w-3xl bg-[#F5F1E8] border border-[#1A1816]/12 rounded-3xl p-5 sm:p-7 space-y-4 sm:space-y-5 text-[#1A1816] shadow-[0_24px_80px_rgba(26,24,22,0.18)] max-h-[92vh] flex flex-col overflow-hidden overflow-y-auto custom-modal-scrollbar"
       >
-        {/* Cabecera Editorial de Progreso */}
-        <div className="space-y-3 border-b border-[#1C1917]/12 pb-4 shrink-0">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+        {/* 1. Cabecera Editorial Bento: Identidad, Saldo y Utilidades */}
+        <div className="space-y-4 border-b border-[#1A1816]/10 pb-4 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            {/* Columna Izquierda: Rango, Título y Medallón de Saldo */}
+            <div className="space-y-2 min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-[#045743] animate-pulse" />
                 <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#C84B28]">
-                  Club WECOM · {rank.title}
-                </span>
-                <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white border border-[#1C1917]/12 text-[#2F5E4E] font-semibold">
-                  {availableTodayCount}{' '}
-                  {availableTodayCount === 1
-                    ? 'juego disponible hoy'
-                    : 'juegos disponibles hoy'}
+                  Club WECOM · Nivel {rank.title.toUpperCase()}
                 </span>
               </div>
-              <h2
-                id="gamification-hub-title"
-                className="text-xl sm:text-2xl font-bold tracking-tight mt-1 flex flex-wrap items-baseline gap-2"
-              >
-                <span>Centro de Recompensas</span>
-                <span className="font-mono text-sm font-bold text-[#C84B28]">
-                  <AnimatedCount value={points} suffix=" pts" />
-                </span>
-              </h2>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <h2
+                  id="gamification-hub-title"
+                  className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1A1816]"
+                >
+                  Centro de Recompensas
+                </h2>
+
+                {/* Tarjeta de puntos en carbón satinado (#1A1816) con brillo dorado */}
+                <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-[#1A1816] text-[#F5F1E8] border border-[#C49A45]/30 shadow-xs shrink-0">
+                  <div className="w-6 h-6 rounded-full bg-[#C49A45]/20 text-[#E5C158] flex items-center justify-center shrink-0">
+                    <Coins className="w-3.5 h-3.5" aria-hidden="true" />
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="font-mono text-xs sm:text-sm font-bold text-[#E5C158] leading-tight">
+                      <AnimatedCount value={points} suffix=" pts" />
+                    </span>
+                    <span className="text-[10px] text-[#A8A29E] leading-none">
+                      Canjeable por cupones y envíos gratis
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <ActionButton
-                variant="ghost"
-                size="sm"
+            {/* Columna Derecha: Píldora disponibilidad, SFX y Botón Cerrar */}
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
+              <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/80 border border-[#1A1816]/10 text-xs font-mono font-medium text-[#1A1816] shadow-xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#045743]" />
+                <span>
+                  {availableTodayCount}{' '}
+                  {availableTodayCount === 1 ? 'disponible hoy' : 'disponibles hoy'}
+                </span>
+              </div>
+
+              <button
+                type="button"
                 onClick={() => toggleSfxEnabled()}
                 aria-label={
                   sfxActive
@@ -256,147 +287,197 @@ export function GamificationHubModal({
                     : 'Activar efectos de sonido'
                 }
                 aria-pressed={sfxActive}
-                className="font-mono text-[10px]"
+                className="h-10 px-3 rounded-full border border-[#1A1816]/12 bg-white/80 hover:bg-white text-xs font-mono font-semibold flex items-center gap-1.5 text-[#1A1816] transition-colors cursor-pointer shadow-xs"
               >
                 {sfxActive ? (
-                  <Volume2 className="w-3.5 h-3.5 text-[#2F5E4E]" aria-hidden="true" />
+                  <Volume2 className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
                 ) : (
-                  <VolumeX className="w-3.5 h-3.5 text-[#57534E]" aria-hidden="true" />
+                  <VolumeX className="w-3.5 h-3.5 text-[#78716C]" aria-hidden="true" />
                 )}
                 <span>SFX</span>
-              </ActionButton>
+              </button>
 
-              <ActionButton
-                variant="ghost"
-                size="icon"
+              <button
+                type="button"
                 onClick={onClose}
                 aria-label="Cerrar Centro de Recompensas"
+                className="w-10 h-10 rounded-full border border-[#1A1816]/12 bg-white/80 hover:bg-white hover:rotate-90 transition-all flex items-center justify-center text-[#1A1816] shadow-xs cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
-              </ActionButton>
+              </button>
             </div>
           </div>
 
-          {/* Barra 1px de Nivel */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between font-mono text-[10px] text-[#57534E]">
-              <span>Explorador · Curador · Coleccionista WECOM</span>
-              <span>
+          {/* 2. Barra de Progreso con Hitos Conectados */}
+          <div className="pt-2">
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-mono text-[11px] font-semibold text-[#57534E]">
+                Progreso de Rango VIP
+              </span>
+              <span className="font-mono text-[11px] font-bold text-[#C84B28] px-2.5 py-0.5 rounded-full bg-white/80 border border-[#1A1816]/10">
                 {rank.nextTitle
                   ? `Faltan ${rank.pointsToNext} pts para ${rank.nextTitle}`
-                  : 'Nivel máximo desbloqueado'}
+                  : 'Nivel máximo desbloqueado ✨'}
               </span>
             </div>
-            <div
-              role="progressbar"
-              aria-valuenow={rank.progressPct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Progreso de nivel del comprador"
-              className="h-1.5 w-full rounded-full bg-[#1C1917]/10 overflow-hidden"
-            >
+
+            {/* Pista fina de 2px con nodos conectados */}
+            <div className="relative py-2.5">
+              {/* Pista base */}
+              <div className="absolute top-1/2 left-3 right-3 -translate-y-1/2 h-[2px] bg-[#1A1816]/12 rounded-full" />
+              {/* Pista activa con degradado cálido */}
               <div
-                className="h-full bg-[#C84B28] transition-[width] duration-300"
-                style={{ width: `${rank.progressPct}%` }}
+                className="absolute top-1/2 left-3 -translate-y-1/2 h-[2px] bg-gradient-to-r from-[#C84B28] to-[#C49A45] rounded-full transition-all duration-500"
+                style={{ width: `calc(${rank.progressPct}% * 0.94)` }}
               />
+
+              {/* 3 Nodos de hitos */}
+              <div className="relative flex items-center justify-between">
+                {BUYER_TIERS.map((tier, idx) => {
+                  const isUnlocked = points >= tier.threshold;
+                  const isCurrent = rank.levelIndex === idx;
+
+                  return (
+                    <div
+                      key={tier.id}
+                      className="flex flex-col items-center relative group"
+                    >
+                      <div
+                        className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${
+                          isUnlocked
+                            ? 'bg-[#1A1816] text-[#E5C158] border-2 border-[#C49A45] shadow-xs'
+                            : 'bg-[#ECE6DA] text-[#78716C] border border-[#1A1816]/20'
+                        } ${isCurrent ? 'ring-3 ring-[#C49A45]/30 scale-105' : ''}`}
+                      >
+                        {isUnlocked ? (
+                          <Check className="w-3 h-3 stroke-[2.5]" aria-hidden="true" />
+                        ) : (
+                          <span className="font-mono text-[9px]">{idx + 1}</span>
+                        )}
+                      </div>
+
+                      <div className="absolute top-7 flex flex-col items-center pointer-events-none whitespace-nowrap">
+                        <span
+                          className={`text-[11px] font-bold ${
+                            isCurrent
+                              ? 'text-[#1A1816]'
+                              : isUnlocked
+                                ? 'text-[#57534E]'
+                                : 'text-[#A8A29E]'
+                          }`}
+                        >
+                          {tier.title}
+                        </span>
+                        <span className="font-mono text-[9px] text-[#78716C]">
+                          {tier.threshold === 0 ? '0 pts' : `${tier.threshold} pts`}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
+            {/* Espaciador para la etiqueta inferior de los nodos */}
+            <div className="h-4" />
           </div>
         </div>
 
-        {/* Navegación por Pestañas Cinéticas 1px */}
-        <div
-          role="tablist"
-          aria-label="Juegos y premios disponibles"
-          className="flex shrink-0 overflow-x-auto no-scrollbar border border-[#1C1917]/15 rounded-xl divide-x divide-[#1C1917]/15 bg-white"
-        >
-          {HUB_TABS.map(({ id, label, Icon }) => {
-            const isSelected = tab === id;
-            const statusLabel =
-              id === 'wheel'
-                ? hasSpunWheelToday
-                  ? '✓ Hoy'
-                  : 'Listo'
-                : id === 'flash'
-                  ? hasPlayedFlashToday
-                    ? '✓ Hoy'
-                    : 'Listo'
-                  : id === 'scratch'
-                    ? hasScratchedToday
-                      ? '✓ Hoy'
-                      : 'Listo'
-                    : id === 'streak'
-                      ? hasCheckedInToday
-                        ? '✓ Hoy'
-                        : 'Listo'
-                      : `${unlockedCoupons.length}`;
-            const isDoneToday = statusLabel === '✓ Hoy';
+        {/* 3. Navegación por Pestañas Segmentada */}
+        <div className="relative p-1.5 rounded-2xl bg-[#EAE4D7]/80 border border-[#1A1816]/10 shrink-0">
+          <div
+            role="tablist"
+            aria-label="Juegos y premios disponibles"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:overflow-visible"
+          >
+            {HUB_TABS.map(({ id, label, srSuffix, Icon }) => {
+              const isSelected = tab === id;
+              const isDoneToday =
+                id === 'wheel'
+                  ? hasSpunWheelToday
+                  : id === 'flash'
+                    ? hasPlayedFlashToday
+                    : id === 'scratch'
+                      ? hasScratchedToday
+                      : id === 'streak'
+                        ? hasCheckedInToday
+                        : false;
 
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => {
-                  haptics.tap();
-                  setTab(id);
-                  setShowRules(false);
-                }}
-                className={`group relative min-h-[44px] flex-1 shrink-0 whitespace-nowrap px-3 py-2 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'text-[#F5F1E8]'
-                    : 'text-[#57534E] hover:bg-[#F5F1E8]/80 hover:text-[#1A1816]'
-                }`}
-              >
-                {isSelected && (
-                  <m.span
-                    layoutId="wecom-rewards-tab-pill"
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0 }
-                        : { type: 'spring', stiffness: 420, damping: 32 }
-                    }
-                    className="absolute inset-0 bg-[#1A1816] border-b-2 border-[#C49A45]"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="relative z-10 inline-flex items-center gap-1.5">
-                  <m.span
-                    aria-hidden="true"
-                    className="inline-flex shrink-0"
-                    whileHover={
-                      prefersReducedMotion
-                        ? undefined
-                        : id === 'wheel'
-                          ? { rotate: 45 }
-                          : id === 'flash'
-                            ? { scale: [1, 1.2, 1] }
-                            : { y: -1.5 }
-                    }
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                  </m.span>
-                  <span>{label}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full font-mono text-[9px] font-bold leading-none ${
-                      isDoneToday
-                        ? 'bg-[#045743] text-[#F5F1E8]'
-                        : isSelected
-                          ? 'bg-[#C49A45] text-[#1A1816]'
-                          : 'bg-[#F5F1E8] text-[#C84B28] border border-[#C84B28]/25'
-                    }`}
-                  >
-                    {statusLabel}
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    haptics.tap();
+                    setTab(id);
+                    setShowRules(false);
+                  }}
+                  className={`group relative flex-shrink-0 sm:flex-1 min-w-0 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer select-none ${
+                    isSelected
+                      ? 'text-[#F5F1E8]'
+                      : 'text-[#57534E] hover:text-[#1A1816] hover:bg-white/50'
+                  }`}
+                >
+                  {isSelected && (
+                    <m.span
+                      layoutId="gamificationActiveTab"
+                      transition={
+                        prefersReducedMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 450, damping: 35 }
+                      }
+                      className="absolute inset-0 bg-[#1A1816] rounded-xl shadow-sm"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center gap-2 min-w-0">
+                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {label}
+                      {srSuffix && <span className="sr-only">{srSuffix}</span>}
+                    </span>
+                    {id === 'prizes' ? (
+                      <span
+                        className={`px-1.5 py-0.5 text-[11px] font-semibold rounded-full leading-none shrink-0 ${
+                          isSelected
+                            ? 'bg-white/15 text-[#F5F1E8]'
+                            : 'bg-[#1A1816]/10 text-[#1A1816]'
+                        }`}
+                      >
+                        {unlockedCoupons.length}
+                      </span>
+                    ) : isDoneToday ? (
+                      <span
+                        className="inline-flex items-center shrink-0"
+                        title="✓ Hoy"
+                      >
+                        <Check
+                          className={`w-3 h-3 stroke-[2] ${
+                            isSelected ? 'text-[#C49A45]' : 'text-[#045743]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="sr-only">✓ Hoy</span>
+                      </span>
+                    ) : (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[#045743] shrink-0"
+                        title="Listo"
+                      >
+                        <span className="sr-only">Listo</span>
+                      </span>
+                    )}
                   </span>
-                </span>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Franja Didáctica "Cómo funciona" en 3 micro-pasos */}
         {currentRules && (
-          <div className="rounded-2xl border border-[#1C1917]/12 bg-white/75 px-3.5 py-2.5 space-y-2">
+          <div className="rounded-2xl border border-[#1A1816]/10 bg-white/80 px-4 py-2.5 space-y-2 shrink-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] sm:text-[11px] text-[#1A1816]">
                 <span>{currentRules.step1}</span>
@@ -407,7 +488,7 @@ export function GamificationHubModal({
                 <span className="text-[#C84B28]" aria-hidden="true">
                   →
                 </span>
-                <span className="font-semibold text-[#2F5E4E]">
+                <span className="font-semibold text-[#045743]">
                   {currentRules.step3}
                 </span>
               </div>
@@ -427,207 +508,217 @@ export function GamificationHubModal({
             </div>
 
             {showRules && (
-              <p className="text-xs text-[#57534E] leading-relaxed border-t border-[#1C1917]/10 pt-2">
+              <p className="text-xs text-[#57534E] leading-relaxed border-t border-[#1A1816]/10 pt-2">
                 {currentRules.detail}
               </p>
             )}
           </div>
         )}
 
-        {/* Contenido Activo por Pestaña (un solo contexto WebGL activo a la vez) */}
-        {tab === 'wheel' && (
-          <Suspense
-            fallback={
-              <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
-                Cargando ruleta 3D...
-              </div>
-            }
+        {/* 4. Contenido Activo por Pestaña con Transición Suave */}
+        <div className="flex-1 min-h-0">
+          <m.div
+            key={tab}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="h-full"
           >
-            <SpinWheel3D
-              hasSpunToday={hasSpunWheelToday}
-              lastWheelPrize={lastWheelPrize}
-              onCompleteSpin={(bonusPoints, prizeCode, prizeLabel) => {
-                onCompleteWheelSpin?.(bonusPoints, prizeCode, prizeLabel);
-              }}
-              onApplyCoupon={(code) => {
-                onApplyCoupon(code);
-                onClose();
-              }}
-            />
-          </Suspense>
-        )}
+              {tab === 'wheel' && (
+                <Suspense
+                  fallback={
+                    <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+                      Cargando ruleta 3D...
+                    </div>
+                  }
+                >
+                  <SpinWheel3D
+                    hasSpunToday={hasSpunWheelToday}
+                    lastWheelPrize={lastWheelPrize}
+                    onCompleteSpin={(bonusPoints, prizeCode, prizeLabel) => {
+                      onCompleteWheelSpin?.(bonusPoints, prizeCode, prizeLabel);
+                    }}
+                    onApplyCoupon={(code) => {
+                      onApplyCoupon(code);
+                      onClose();
+                    }}
+                  />
+                </Suspense>
+              )}
 
-        {tab === 'flash' && (
-          <Suspense
-            fallback={
-              <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
-                Cargando física 3D...
-              </div>
-            }
-          >
-            <CouponCatch3D
-              hasPlayedToday={hasPlayedFlashToday}
-              bestScore={catchBestScore}
-              onFinish={onFinishFlashGame}
-              onApplyCoupon={(code) => {
-                onApplyCoupon(code);
-                onClose();
-              }}
-            />
-          </Suspense>
-        )}
+              {tab === 'flash' && (
+                <Suspense
+                  fallback={
+                    <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+                      Cargando física 3D...
+                    </div>
+                  }
+                >
+                  <CouponCatch3D
+                    hasPlayedToday={hasPlayedFlashToday}
+                    bestScore={catchBestScore}
+                    onFinish={onFinishFlashGame}
+                    onApplyCoupon={(code) => {
+                      onApplyCoupon(code);
+                      onClose();
+                    }}
+                  />
+                </Suspense>
+              )}
 
-        {tab === 'scratch' && (
-          <Suspense
-            fallback={
-              <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
-                Cargando tarjeta 3D...
-              </div>
-            }
-          >
-            <ScratchCard3D
-              hasScratchedToday={hasScratchedToday}
-              lastScratchPrize={lastScratchPrize}
-              onCompleteScratch={onCompleteScratch}
-              onApplyCoupon={(code) => {
-                onApplyCoupon(code);
-                onClose();
-              }}
-            />
-          </Suspense>
-        )}
+              {tab === 'scratch' && (
+                <Suspense
+                  fallback={
+                    <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+                      Cargando tarjeta 3D...
+                    </div>
+                  }
+                >
+                  <ScratchCard3D
+                    hasScratchedToday={hasScratchedToday}
+                    lastScratchPrize={lastScratchPrize}
+                    onCompleteScratch={onCompleteScratch}
+                    onApplyCoupon={(code) => {
+                      onApplyCoupon(code);
+                      onClose();
+                    }}
+                  />
+                </Suspense>
+              )}
 
-        {tab === 'streak' && (
-          <DailyStreakWidget
-            streakCount={streakCount}
-            points={points}
-            hasCheckedInToday={hasCheckedInToday}
-            onClaimCheckIn={onClaimCheckIn}
-            onApplyCoupon={(code) => {
-              onApplyCoupon(code);
-              onClose();
-            }}
-          />
-        )}
+              {tab === 'streak' && (
+                <DailyStreakWidget
+                  streakCount={streakCount}
+                  points={points}
+                  hasCheckedInToday={hasCheckedInToday}
+                  onClaimCheckIn={onClaimCheckIn}
+                  onApplyCoupon={(code) => {
+                    onApplyCoupon(code);
+                    onClose();
+                  }}
+                />
+              )}
 
-        {tab === 'prizes' && (
-          <div className="space-y-3">
-            <div className="p-3.5 rounded-2xl bg-white border border-[#1C1917]/12 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#57534E]">
-                  Billetera unificada de beneficios
-                </p>
-                <p className="text-sm font-bold text-[#1A1816]">
-                  {unlockedCoupons.length} cupones desbloqueados ·{' '}
-                  <AnimatedCount value={points} suffix=" pts" />
-                </p>
-              </div>
-              <span className="font-mono text-[11px] text-[#2F5E4E] font-semibold">
-                {cartSubtotal > 0
-                  ? `Tu bolsa actual: ${formatCOP(cartSubtotal)}`
-                  : 'Aplica cualquier código en 1 clic'}
-              </span>
-            </div>
-
-            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-              {unlockedCoupons.map((code) => {
-                const def = COUPONS[code];
-                if (!def) return null;
-                const isActive = activeCouponCode === code;
-                const isCopied = copied === code;
-                const meetsMinimum =
-                  def.minOrder === 0 || cartSubtotal >= def.minOrder;
-                const missingCop = Math.max(0, def.minOrder - cartSubtotal);
-
-                return (
-                  <div
-                    key={code}
-                    className="p-3.5 bg-white rounded-2xl border border-[#1C1917]/12 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#C84B28] px-2 py-0.5 rounded bg-[#F5F1E8] border border-[#1C1917]/12">
-                          {code}
-                        </span>
-                        <span className="text-xs font-bold text-[#1A1816]">
-                          {def.freeShipping
-                            ? 'Envío nacional sin costo'
-                            : `-${def.discountPercent}% en tu pedido`}
-                        </span>
-                        <ActionButton
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleCopy(code)}
-                          className="px-2 min-h-[32px]"
-                        >
-                          {isCopied ? (
-                            <Check
-                              className="w-3.5 h-3.5 text-[#2F5E4E]"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                          )}
-                          <span>{isCopied ? 'Copiado' : 'Copiar'}</span>
-                        </ActionButton>
-                      </div>
-
-                      <p className="text-[11px] text-[#57534E]">
-                        {def.description}
+              {tab === 'prizes' && (
+                <div className="space-y-3">
+                  <div className="p-4 rounded-2xl bg-white border border-[#1A1816]/10 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                    <div>
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-[#57534E]">
+                        Billetera unificada de beneficios
                       </p>
-
-                      <p
-                        className={`font-mono text-[10px] font-semibold ${
-                          meetsMinimum ? 'text-[#2F5E4E]' : 'text-[#C84B28]'
-                        }`}
-                      >
-                        {def.minOrder === 0
-                          ? 'Sin monto mínimo · listo para usar'
-                          : meetsMinimum
-                            ? `Cumple el mínimo (${formatCOP(def.minOrder)}) con tu bolsa actual`
-                            : `Te faltan ${formatCOP(missingCop)} en tu bolsa para activarlo`}
+                      <p className="text-sm font-bold text-[#1A1816]">
+                        {unlockedCoupons.length} cupones desbloqueados ·{' '}
+                        <AnimatedCount value={points} suffix=" pts" />
                       </p>
                     </div>
-
-                    <KineticRewardButton
-                      variant={isActive || stampedCoupon === code ? 'forest' : 'ink'}
-                      readyPulse={!isActive && stampedCoupon !== code && meetsMinimum}
-                      onClick={() => {
-                        haptics.success();
-                        soundFx.playReward();
-                        setStampedCoupon(code);
-                        onApplyCoupon(code);
-                        try {
-                          void confetti({
-                            particleCount: 28,
-                            spread: 52,
-                            origin: { y: 0.72 },
-                            colors: ['#C84B28', '#C49A45', '#1A1816'],
-                          });
-                        } catch {
-                          // ignore in headless test environments
-                        }
-                        onClose();
-                      }}
-                      className="shrink-0"
-                    >
-                      {isActive || stampedCoupon === code
-                        ? 'Cupón Aplicado ✓'
-                        : 'Aplicar en mi bolsa ahora'}
-                    </KineticRewardButton>
+                    <span className="font-mono text-[11px] text-[#045743] font-semibold">
+                      {cartSubtotal > 0
+                        ? `Tu bolsa actual: ${formatCOP(cartSubtotal)}`
+                        : 'Aplica cualquier código en 1 clic'}
+                    </span>
                   </div>
-                );
-              })}
 
-              <p className="text-[11px] text-[#57534E] flex items-center gap-1.5 pt-1">
-                <Gift className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
-                <span>
-                  Juega Gira & Gana, Atrapa Cupones 3D, Raspa y Gana 3D o Racha 7 Días para sumar más premios.
-                </span>
-              </p>
-            </div>
-          </div>
-        )}
+                  <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1 custom-modal-scrollbar">
+                    {unlockedCoupons.map((code) => {
+                      const def = COUPONS[code];
+                      if (!def) return null;
+                      const isActive = activeCouponCode === code;
+                      const isCopied = copied === code;
+                      const meetsMinimum =
+                        def.minOrder === 0 || cartSubtotal >= def.minOrder;
+                      const missingCop = Math.max(0, def.minOrder - cartSubtotal);
+
+                      return (
+                        <div
+                          key={code}
+                          className="p-3.5 bg-white rounded-2xl border border-[#1A1816]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-[#C84B28] px-2 py-0.5 rounded bg-[#F5F1E8] border border-[#1A1816]/10">
+                                {code}
+                              </span>
+                              <span className="text-xs font-bold text-[#1A1816]">
+                                {def.freeShipping
+                                  ? 'Envío nacional sin costo'
+                                  : `-${def.discountPercent}% en tu pedido`}
+                              </span>
+                              <ActionButton
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleCopy(code)}
+                                className="px-2 min-h-[32px]"
+                              >
+                                {isCopied ? (
+                                  <Check
+                                    className="w-3.5 h-3.5 text-[#045743]"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                                )}
+                                <span>{isCopied ? 'Copiado' : 'Copiar'}</span>
+                              </ActionButton>
+                            </div>
+
+                            <p className="text-[11px] text-[#57534E]">
+                              {def.description}
+                            </p>
+
+                            <p
+                              className={`font-mono text-[10px] font-semibold ${
+                                meetsMinimum ? 'text-[#045743]' : 'text-[#C84B28]'
+                              }`}
+                            >
+                              {def.minOrder === 0
+                                ? 'Sin monto mínimo · listo para usar'
+                                : meetsMinimum
+                                  ? `Cumple el mínimo (${formatCOP(def.minOrder)}) con tu bolsa actual`
+                                  : `Te faltan ${formatCOP(missingCop)} en tu bolsa para activarlo`}
+                            </p>
+                          </div>
+
+                          <KineticRewardButton
+                            variant={isActive || stampedCoupon === code ? 'forest' : 'ink'}
+                            readyPulse={!isActive && stampedCoupon !== code && meetsMinimum}
+                            onClick={() => {
+                              haptics.success();
+                              soundFx.playReward();
+                              setStampedCoupon(code);
+                              onApplyCoupon(code);
+                              try {
+                                void confetti({
+                                  particleCount: 28,
+                                  spread: 52,
+                                  origin: { y: 0.72 },
+                                  colors: ['#C84B28', '#C49A45', '#1A1816'],
+                                });
+                              } catch {
+                                // ignore in headless test environments
+                              }
+                              onClose();
+                            }}
+                            className="shrink-0"
+                          >
+                            {isActive || stampedCoupon === code
+                              ? 'Cupón Aplicado ✓'
+                              : 'Aplicar en mi bolsa ahora'}
+                          </KineticRewardButton>
+                        </div>
+                      );
+                    })}
+
+                    <p className="text-[11px] text-[#57534E] flex items-center gap-1.5 pt-1">
+                      <Gift className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+                      <span>
+                        Juega Gira & Gana, Atrapa Cupones 3D, Raspa y Gana 3D o Racha 7 Días para sumar más premios.
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              )}
+            </m.div>
+        </div>
       </div>
     </div>
   );
