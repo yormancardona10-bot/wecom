@@ -11,7 +11,7 @@
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     color: #1c1917;
-    background-color: #f5f1e8;
+    background-color: #ffffff;
     overflow-x: clip;
   }
 
@@ -53,6 +53,27 @@
   html {
     scroll-behavior: auto;
   }
+
+  .wecom-marquee-track {
+    display: none;
+  }
+
+  .wecom-marquee-static {
+    display: flex;
+  }
+}
+
+@keyframes wecom-marquee-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.wecom-marquee-track {
+  animation: wecom-marquee-scroll 34s linear infinite;
 }
 
 .editorial-preview-card {

@@ -119,7 +119,7 @@ export function CompactHeader({
   return (
     <header className="sticky top-0 z-30 w-full">
       {/* NIVEL 1: Barra Principal Sticky (56px, <= 98px total con Nivel 2) */}
-      <div className="relative z-20 h-[56px] w-full min-w-0 bg-[#F5F1E8]/95 backdrop-blur-md border-b border-[#E2DBD0] px-2 sm:px-5 flex items-center justify-between gap-1.5 sm:gap-2.5 overflow-hidden">
+      <div className="relative z-20 h-[56px] w-full min-w-0 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E5E5E5] px-2 sm:px-5 flex items-center justify-between gap-1.5 sm:gap-2.5 overflow-hidden">
         {/* Izquierda: Botón hamburguesa arquitectónico + Isotipo WECOM */}
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -169,7 +169,7 @@ export function CompactHeader({
           type="button"
           onClick={onOpenSearchPalette}
           aria-label="Buscar piezas, marcas o categorías"
-          className="w-9 h-9 sm:w-auto sm:flex-1 sm:max-w-sm lg:max-w-md sm:min-h-[38px] px-0 sm:px-3.5 rounded-lg bg-[#ECE6DA] hover:bg-[#E4DDD0] border border-[#1A1816]/12 flex items-center justify-center sm:justify-between gap-2 text-left transition-colors duration-150 cursor-pointer min-w-0 shrink-0 sm:shrink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816]"
+          className="w-9 h-9 sm:w-auto sm:flex-1 sm:max-w-sm lg:max-w-md sm:min-h-[38px] px-0 sm:px-3.5 rounded-lg bg-[#F6F6F6] hover:bg-[#EFEFEF] border border-[#1A1816]/12 flex items-center justify-center sm:justify-between gap-2 text-left transition-colors duration-150 cursor-pointer min-w-0 shrink-0 sm:shrink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816]"
         >
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <Search
@@ -182,7 +182,7 @@ export function CompactHeader({
                 : 'Buscar piezas, marcas o categorías...'}
             </span>
           </div>
-          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-[#F5F1E8] border border-[#E2DBD0] text-[10px] font-mono font-semibold text-[#57534E] shrink-0">
+          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E5] text-[10px] font-mono font-semibold text-[#57534E] shrink-0">
             Ctrl+K
           </kbd>
         </button>
@@ -302,7 +302,7 @@ export function CompactHeader({
 
       {/* NIVEL 2: Barra de Categorías Extendida + Tiendas Oficiales (Smart Hide-on-Scroll) */}
       <div
-        className={`relative z-10 min-h-[54px] py-1.5 bg-[#F5F1E8]/94 backdrop-blur-md border-b border-[#E2DBD0] px-3 sm:px-6 lg:px-8 flex items-center transition-all duration-200 ease-out will-change-transform ${
+        className={`relative z-10 min-h-[54px] py-1.5 bg-[#FFFFFF]/96 backdrop-blur-md border-b border-[#E5E5E5] px-3 sm:px-6 lg:px-8 flex items-center transition-all duration-200 ease-out will-change-transform ${
           isHidden
             ? '-translate-y-full opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100'
@@ -330,8 +330,8 @@ export function CompactHeader({
                   onClick={() => onFilterChange(opt.id)}
                   className={`snap-start min-h-[44px] sm:min-h-[38px] px-4 sm:px-5 rounded-lg text-[13px] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
                     active
-                      ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816] font-semibold shadow-xs'
-                      : 'bg-transparent text-[#57534E] border-transparent font-medium hover:text-[#1A1816] hover:bg-[#E8E1D3]/75'
+                      ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816] font-semibold shadow-xs'
+                      : 'bg-transparent text-[#57534E] border-transparent font-medium hover:text-[#1A1816] hover:bg-[#F6F6F6]'
                   }`}
                 >
                   {opt.label}
@@ -352,8 +352,8 @@ export function CompactHeader({
               onClick={onOpenOfficialStores}
               className={`min-h-[44px] sm:min-h-[38px] px-3 sm:px-5 rounded-lg text-[13px] font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
                 activeStore
-                  ? 'bg-[#045743] text-[#F5F1E8] border-[#045743] shadow-xs'
-                  : 'bg-white/60 text-[#1A1816] border-[#1A1816]/12 hover:bg-[#ECE6DA] hover:border-[#045743]/35 hover:text-[#045743]'
+                  ? 'bg-[#045743] text-[#FFFFFF] border-[#045743] shadow-xs'
+                  : 'bg-[#FFFFFF] text-[#1A1816] border-[#1A1816]/12 hover:bg-[#F6F6F6] hover:border-[#045743]/35 hover:text-[#045743]'
               }`}
             >
               <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />

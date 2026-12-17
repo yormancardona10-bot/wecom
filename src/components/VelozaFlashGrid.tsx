@@ -213,7 +213,7 @@ export function VelozaFlashGrid({
             {totalPages > 1 && (
               <nav
                 aria-label="Paginación de catálogo"
-                className="inline-flex items-center gap-1.5 self-start sm:self-auto bg-[#F5F1E8]/95 border border-[#1A1816]/15 rounded-2xl p-1.5 shadow-[0_6px_18px_-8px_rgba(26,24,22,0.2)]"
+                className="inline-flex items-center gap-1.5 self-start sm:self-auto bg-[#FFFFFF] border border-[#1A1816]/15 rounded-2xl p-1.5 shadow-[0_6px_18px_-8px_rgba(26,24,22,0.12)]"
               >
                 <ActionButton
                   variant="ghost"
@@ -221,7 +221,7 @@ export function VelozaFlashGrid({
                   disabled={page <= 1}
                   onClick={() => changePage(page - 1)}
                   aria-label="Página anterior"
-                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#F5F1E8] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#FFFFFF] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </ActionButton>
@@ -256,7 +256,7 @@ export function VelozaFlashGrid({
                   disabled={page >= totalPages}
                   onClick={() => changePage(page + 1)}
                   aria-label="Página siguiente"
-                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#F5F1E8] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#FFFFFF] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </ActionButton>
@@ -307,7 +307,7 @@ export function VelozaFlashGrid({
                 <article
                   key={product.id}
                   onMouseEnter={() => prefetchProductImage(product.image)}
-                  className="bg-white border border-[#1C1917]/[0.08] rounded-2xl overflow-hidden flex flex-col justify-between group hover:-translate-y-0.5 transition-transform duration-150"
+                  className="bg-white border border-[#E5E5E5] hover:border-[#1A1816]/25 hover:shadow-md rounded-2xl overflow-hidden flex flex-col justify-between group hover:-translate-y-0.5 transition-all duration-150"
                 >
                   <m.div
                     layoutId={`product-card-${product.id}`}
@@ -316,7 +316,7 @@ export function VelozaFlashGrid({
                       haptics.tap();
                       onSelectProduct(product.categoryId, product.id);
                     }}
-                    className="aspect-square bg-[#EFECE4] relative overflow-hidden cursor-pointer"
+                    className="aspect-square bg-[#F7F7F7] relative overflow-hidden cursor-pointer"
                   >
                     <ResilientImage
                       src={product.image}
@@ -356,8 +356,8 @@ export function VelozaFlashGrid({
                             title={isCompared ? 'En tabla comparadora' : '± Comparar'}
                             className={`rounded-full backdrop-blur-sm border ${
                               isCompared
-                                ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816] hover:bg-[#1A1816]'
-                                : 'bg-[#F5F1E8]/85 text-[#1A1816] border-[#1A1816]/12 hover:bg-[#F5F1E8] hover:border-[#1A1816]/35'
+                                ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816] hover:bg-[#1A1816]'
+                                : 'bg-[#FFFFFF]/90 text-[#1A1816] border-[#1A1816]/12 hover:bg-[#FFFFFF] hover:border-[#1A1816]/35'
                             }`}
                           >
                             <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
@@ -379,7 +379,7 @@ export function VelozaFlashGrid({
                             className={`rounded-full backdrop-blur-sm border ${
                               isSaved
                                 ? 'bg-[#1A1816] text-[#FB7185] border-[#1A1816] hover:bg-[#1A1816]'
-                                : 'bg-[#F5F1E8]/85 text-[#1A1816] border-[#1A1816]/12 hover:bg-[#F5F1E8] hover:border-[#1A1816]/35'
+                                : 'bg-[#FFFFFF]/90 text-[#1A1816] border-[#1A1816]/12 hover:bg-[#FFFFFF] hover:border-[#1A1816]/35'
                             }`}
                           >
                             <Heart
@@ -434,7 +434,7 @@ export function VelozaFlashGrid({
                                 ? 'bg-[#FDECE8] text-[#C84B28] border-[#C84B28]/25'
                                 : statusBadge.tone === 'fast'
                                   ? 'bg-[#E8F3ED] text-[#045743] border-[#045743]/25'
-                                  : 'bg-[#F5F1E8] text-[#1C1917] border-[#1C1917]/15'
+                                  : 'bg-[#F6F6F6] text-[#1C1917] border-[#1C1917]/15'
                             }`}
                           >
                             {statusBadge.label}

@@ -100,7 +100,7 @@ export function CustomerOrdersView({
   }, [orders]);
 
   return (
-    <main className="min-h-screen bg-[#F5F1E8] text-[#1A1816]">
+    <main className="min-h-screen bg-[#FFFFFF] text-[#1A1816]">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
         <header className="border-b border-[#1C1917]/12 pb-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -140,12 +140,12 @@ export function CustomerOrdersView({
                   onClick={() => setActiveFilter(filter)}
                   className={`min-h-[44px] px-4 rounded-full border text-xs font-semibold tracking-wide transition-colors tabular-nums ${
                     active
-                      ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
-                      : 'bg-transparent text-[#1A1816] border-[#1C1917]/15 hover:border-[#1A1816]/40 hover:bg-[#ECE6DA]'
+                      ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
+                      : 'bg-transparent text-[#1A1816] border-[#1C1917]/15 hover:border-[#1A1816]/40 hover:bg-[#F6F6F6]'
                   }`}
                 >
                   {filter}
-                  <span className={`ml-2 tabular-nums ${active ? 'text-[#F5F1E8]/70' : 'text-[#57534E]'}`}>
+                  <span className={`ml-2 tabular-nums ${active ? 'text-[#FFFFFF]/70' : 'text-[#57534E]'}`}>
                     {counts[filter]}
                   </span>
                 </button>
@@ -157,7 +157,7 @@ export function CustomerOrdersView({
         <section className="mt-8 space-y-5" aria-label="Listado de pedidos">
           {filteredOrders.length === 0 ? (
             <div className="border border-[#1C1917]/12 bg-[#FBF8F2] rounded-xl p-8 sm:p-10 text-center">
-              <div className="mx-auto w-12 h-12 rounded-full border border-[#1C1917]/12 bg-[#F5F1E8] flex items-center justify-center">
+              <div className="mx-auto w-12 h-12 rounded-full border border-[#E5E5E5] bg-[#F7F7F7] flex items-center justify-center">
                 <Package className="w-5 h-5 text-[#57534E]" aria-hidden="true" />
               </div>
               <p className="mt-4 text-lg font-serif text-[#1A1816]">No hay pedidos en esta vista</p>
@@ -257,7 +257,7 @@ export function CustomerOrdersView({
                                     ? 'border-[#C84B28]/20 bg-white/70 text-[#57534E]'
                                     : completed
                                       ? 'border-[#045743]/25 bg-white text-[#1A1816]'
-                                      : 'border-[#1C1917]/10 bg-[#F5F1E8]/60 text-[#57534E]'
+                                      : 'border-[#E5E5E5] bg-[#F7F7F7] text-[#57534E]'
                                 }`}
                               >
                                 <div className="flex items-center justify-between gap-2">
@@ -296,7 +296,7 @@ export function CustomerOrdersView({
                               WECOM libera los fondos al taller.
                             </p>
                           </div>
-                          <div className="shrink-0 rounded-md border border-[#1C1917]/15 bg-[#F5F1E8] px-4 py-3">
+                          <div className="shrink-0 rounded-md border border-[#E5E5E5] bg-[#F7F7F7] px-4 py-3">
                             <p className="text-[10px] tracking-[0.18em] uppercase text-[#57534E] text-center">
                               PIN
                             </p>

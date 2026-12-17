@@ -207,7 +207,7 @@ export function StorefrontView({
   return (
     <section
       aria-label={`Vitrina de ${officialStore.name}`}
-      className="flex-1 bg-[#F5F1E8] text-[#1A1816] border-t border-[#1C1917]/12"
+      className="flex-1 bg-[#FFFFFF] text-[#1A1816] border-t border-[#E5E5E5]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         <header className="space-y-5 border-b border-[#1C1917]/12 pb-5">
@@ -484,7 +484,7 @@ export function StorefrontView({
               return (
                 <article
                   key={product.id}
-                  className="p-5 flex flex-col gap-4 hover:bg-[#FAF7F0] transition-colors"
+                  className="p-5 flex flex-col gap-4 hover:bg-[#F8F8F8] transition-colors"
                 >
                   <button
                     type="button"
@@ -493,7 +493,7 @@ export function StorefrontView({
                       onInspectProduct(product.categoryId, product.id);
                     }}
                     aria-label={`Inspeccionar ${product.name}`}
-                    className="relative aspect-square w-full overflow-hidden rounded border border-[#1C1917]/12 bg-[#F5F1E8] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#045743]"
+                    className="relative aspect-square w-full overflow-hidden rounded border border-[#E5E5E5] bg-[#F7F7F7] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#045743]"
                   >
                     <ResilientImage
                       src={product.image}
@@ -501,7 +501,7 @@ export function StorefrontView({
                       fallbackTitle={product.shortLabel}
                       className="w-full h-full object-cover"
                     />
-                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#1A1816] text-[#F5F1E8] font-mono text-[10px] font-semibold tabular-nums">
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#1A1816] text-[#FFFFFF] font-mono text-[10px] font-semibold tabular-nums">
                       -{product.discountPercent}%
                     </span>
                   </button>

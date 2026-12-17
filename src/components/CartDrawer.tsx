@@ -255,7 +255,7 @@ export function CartDrawer({
         animate={{ x: 0, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.8 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md h-full bg-[#F5F1E8] border-l border-[#1C1917]/15 flex flex-col justify-between text-[#1C1917] touch-pan-y"
+        className="w-full max-w-md h-full bg-[#FFFFFF] border-l border-[#E5E5E5] flex flex-col justify-between text-[#1C1917] touch-pan-y"
       >
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#1C1917]/10 flex items-center justify-between gap-4">
@@ -484,7 +484,7 @@ export function CartDrawer({
                       key={`${item.productId}-${item.variantId}`}
                       className="p-3.5 bg-white rounded-2xl border border-[#1C1917]/[0.08] flex gap-3.5"
                     >
-                      <div className="w-18 h-18 rounded-xl overflow-hidden bg-[#EFECE4] shrink-0">
+                      <div className="w-18 h-18 rounded-xl overflow-hidden bg-[#F7F7F7] shrink-0">
                         <ResilientImage
                           src={item.product.image}
                           alt={item.product.imageAlt}
@@ -690,7 +690,7 @@ export function CartDrawer({
                     )}
 
                     {activeCoupon && (
-                      <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/10 text-xs">
+                      <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-[#F7F7F7] border border-[#E5E5E5] text-xs">
                         <span>
                           <strong className="font-mono">{activeCoupon.code}</strong>{' '}
                           {couponEligible ? 'activo' : 'pendiente'}

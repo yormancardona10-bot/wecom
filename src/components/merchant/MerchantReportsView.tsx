@@ -12,6 +12,7 @@ import { getOfficialStoreById } from '../../data/officialStores';
 import { wecomDb, type DbOrderRecord } from '../../db/wecomDb';
 import type { OfficialStoreId } from '../../types/store';
 import { formatEscrowStatusLabel } from '../../utils/escrowLabels';
+import { escapeCsvCell } from '../../utils/securitySanitizer';
 import { ActionButton } from '../ui/ActionButton';
 
 export interface MerchantReportsViewProps {
@@ -35,14 +36,6 @@ export function reportRangeStart(range: ReportRange, now = Date.now()): number {
     return start.getTime();
   }
   return now - (range === '7d' ? 7 : 30) * DAY_MS;
-}
-
-function escapeCsvField(value: string | number): string {
-  const str = String(value);
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
 }
 
 export function exportOrdersCsv(orders: DbOrderRecord[]): string {
@@ -74,7 +67,7 @@ export function exportOrdersCsv(orders: DbOrderRecord[]): string {
         .map((item) => `${item.quantity}x ${item.productName}`)
         .join(' | '),
     ]
-      .map(escapeCsvField)
+      .map(escapeCsvCell)
       .join(',')
   );
 

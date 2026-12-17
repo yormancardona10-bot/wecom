@@ -23,6 +23,8 @@ import { haptics } from './utils/haptics';
 import { toggleFavoriteInDb } from './utils/watchlist';
 import { SlimRail } from './components/SlimRail';
 import { CompactHeader } from './components/CompactHeader';
+import { TopMarqueeBanner } from './components/TopMarqueeBanner';
+import { useTabRetention } from './hooks/useTabRetention';
 import { EditorialColumnsGrid } from './components/EditorialColumnsGrid';
 import { OfflineStatusBanner } from './components/PWAInstallButton';
 import { LiveSocialProofToast } from './components/LiveSocialProofToast';
@@ -145,7 +147,7 @@ function EditorialViewFallback() {
     <div
       aria-busy="true"
       aria-label="Cargando vista WECOM"
-      className="flex-1 min-h-[65vh] bg-[#F5F1E8] border-t border-[#1C1917]/[0.08] flex items-center justify-center px-6"
+      className="flex-1 min-h-[65vh] bg-[#FFFFFF] border-t border-[#1C1917]/[0.08] flex items-center justify-center px-6"
     >
       <div className="px-4 py-2 border border-[#1C1917]/15 rounded-md font-mono text-[11px] uppercase tracking-widest text-[#57534E]">
         Cargando vista editorial...
@@ -176,6 +178,11 @@ export default function App() {
   const store = useStore(catalogProducts);
   const gamify = useGamificationStore();
   const auth = useAuthSession();
+
+  useTabRetention({
+    cartCount: store.totalItems,
+    subtotal: store.subtotal,
+  });
 
   const [view, setView] = useState<ViewMode>({ kind: 'store' });
   const [editorialPage, setEditorialPage] = useState<1 | 2>(1);
@@ -381,7 +388,7 @@ export default function App() {
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
         <SmoothScrollProvider>
-          <div className="min-h-screen bg-[#F5F1E8] text-[#1A1816] md:pl-14 flex flex-col">
+          <div className="min-h-screen bg-[#FFFFFF] text-[#1A1816] md:pl-14 flex flex-col">
             {/* Barra Lateral Izquierda Fija 56px (Desktop) + Menú de Herramientas */}
             <SlimRail
               cartCount={store.totalItems}
@@ -420,6 +427,20 @@ export default function App() {
               onOpenHelp={() => {
                 setHelpInitialTab('faq');
                 setIsHelpOpen(true);
+              }}
+            />
+
+            {/* Franja móvil continua superior (~30px), oculta en Centro del Comerciante */}
+            <TopMarqueeBanner
+              hidden={view.kind === 'merchant'}
+              onOpenFlashDeals={() => {
+                haptics.tick();
+                runViewTransition(() => {
+                  setView({ kind: 'store' });
+                  setSelectedStoreId(null);
+                  setQuickFilter('flash');
+                  setSearchQuery('');
+                });
               }}
             />
 

@@ -36,8 +36,8 @@ export default defineConfig(() => {
           short_name: 'WECOM',
           description:
             'E-Commerce editorial WECOM con ofertas relámpago Veloza, visor 3D y prueba virtual.',
-          theme_color: '#F5F1E8',
-          background_color: '#F5F1E8',
+          theme_color: '#18181B',
+          background_color: '#FFFFFF',
           display: 'standalone',
           start_url: base,
           scope: base,
@@ -64,7 +64,15 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: [
-            '**/*.{js,css,html,ico,png,svg,woff,woff2}',
+            'index.html',
+            'manifest.webmanifest',
+            'icon.svg',
+            'pwa-192x192.png',
+            'apple-touch-icon.png',
+            'assets/index-*.{js,css}',
+            'assets/vendor-react-*.js',
+            'assets/vendor-db-*.js',
+            'assets/vendor-motion-*.js',
           ],
           globIgnores: [
             'src/assets/**',
@@ -74,9 +82,28 @@ export default defineConfig(() => {
             '**/vendor-physics*',
             '**/vendor-ai*',
             '**/vision_bundle*',
+            '**/DiagnosticsPanel*',
+            '**/SellerPublishModal*',
+            '**/MerchantWorkspaceView*',
+            '**/PromoStudioModal*',
+            '**/og-cover.jpg',
           ],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/.*\.(?:js|css|woff2?)$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'wecom-runtime-assets',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /\/(?:src\/assets\/images|assets)\/.*\.(?:jpg|jpeg|png|webp|svg)$/i,
               handler: 'StaleWhileRevalidate',

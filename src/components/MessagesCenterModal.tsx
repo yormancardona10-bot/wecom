@@ -14,6 +14,7 @@ import { getOfficialStoreById } from '../data/officialStores';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import type { ChatMessageRecord, ConversationRecord, OfficialStoreId } from '../types/store';
 import { haptics } from '../utils/haptics';
+import { sanitizeExternalUrl, sanitizePlainText } from '../utils/securitySanitizer';
 import { ActionButton } from './ui/ActionButton';
 
 export interface MessagesCenterModalProps {
@@ -36,11 +37,16 @@ const EXTERNAL_LINK_REGEX =
   /(?:https?:\/\/|www\.)[^\s]+|wa\.me\/[^\s]+/gi;
 const CENSOR_TOKEN = '[dato protegido por Escrow]';
 
+const DANGEROUS_SCHEME_REGEX = /(?:javascript|vbscript|data:text\/html):[^\s]*/gi;
+
 export function sanitizeDlpMessage(text: string): { sanitized: string; censored: boolean } {
-  let sanitized = text;
+  const clean = sanitizePlainText(text, 1000);
+  let sanitized = clean.replace(DANGEROUS_SCHEME_REGEX, (match) =>
+    sanitizeExternalUrl(match) === null ? CENSOR_TOKEN : match
+  );
   sanitized = sanitized.replace(EXTERNAL_LINK_REGEX, CENSOR_TOKEN);
   sanitized = sanitized.replace(COLOMBIAN_PHONE_REGEX, CENSOR_TOKEN);
-  return { sanitized, censored: sanitized !== text };
+  return { sanitized, censored: sanitized !== clean || clean !== text.trim() };
 }
 
 function formatMessageTime(timestamp: number): string {

@@ -109,7 +109,7 @@ export function EditorialColumnsGrid({
                 }
               }}
               style={{
-                backgroundColor: isHovered ? cat.bgColor : '#F5F1E8',
+                backgroundColor: isHovered ? cat.bgColor : '#FFFFFF',
               }}
               className="editorial-column relative flex flex-col justify-between p-6 sm:p-8 min-h-[380px] lg:min-h-[calc(100vh-156px)] transition-colors duration-300 ease-out motion-reduce:transition-none overflow-hidden group select-none"
             >
@@ -169,7 +169,7 @@ export function EditorialColumnsGrid({
                           isCompared
                             ? isHovered
                               ? 'bg-white text-[#1C1917]'
-                              : 'bg-[#1C1917] text-[#F5F1E8]'
+                              : 'bg-[#1C1917] text-[#FFFFFF]'
                             : ''
                         }
                       >
@@ -200,7 +200,7 @@ export function EditorialColumnsGrid({
                   />
                   <div
                     aria-hidden="true"
-                    className={`absolute inset-0 bg-[#F5F1E8]/35 transition-opacity duration-300 motion-reduce:transition-none ${
+                    className={`absolute inset-0 bg-[#FFFFFF]/35 transition-opacity duration-300 motion-reduce:transition-none ${
                       isHovered ? 'opacity-0' : 'opacity-100'
                     }`}
                   />
@@ -258,7 +258,7 @@ export function EditorialColumnsGrid({
                     aria-label={`Explorar ${cat.number} ${cat.name}: ${cat.subtitle}`}
                     className={`static after:content-[''] after:absolute after:inset-0 after:z-0 ${
                       isHovered
-                        ? 'bg-white text-[#1A1816] border-white hover:bg-[#F5F1E8] hover:border-[#F5F1E8]'
+                        ? 'bg-white text-[#1A1816] border-white hover:bg-[#F6F6F6] hover:border-[#F6F6F6]'
                         : ''
                     }`}
                   >
@@ -282,7 +282,7 @@ export function EditorialColumnsGrid({
         })}
 
         {/* Paginador minimalista 01 / 02 con área táctil 44x44px y gap-2 */}
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex flex-row items-center gap-1.5 sm:bottom-auto sm:left-auto sm:right-5 sm:top-1/2 sm:-translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:gap-2 bg-[#F5F1E8]/92 backdrop-blur-sm border border-[#1C1917]/12 rounded-full p-1.5 shadow-md">
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex flex-row items-center gap-1.5 sm:bottom-auto sm:left-auto sm:right-5 sm:top-1/2 sm:-translate-x-0 sm:-translate-y-1/2 sm:flex-col sm:gap-2 bg-[#FFFFFF]/95 backdrop-blur-sm border border-[#1C1917]/12 rounded-full p-1.5 shadow-md">
           <ActionButton
             variant={page === 1 ? 'primary' : 'ghost'}
             size="icon"
@@ -320,7 +320,7 @@ export function EditorialColumnsGrid({
       </div>
 
       {/* Pie editorial 1px para cambiar de colecciones de forma intencional (sin secuestrar scroll) */}
-      <div className="border-t border-[#1C1917]/[0.08] bg-[#F5F1E8] px-5 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="border-t border-[#1C1917]/[0.08] bg-[#FFFFFF] px-5 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <p className="font-mono text-[11px] text-[#57534E] tabular-nums">
           {page === 1
             ? 'Mostrando colecciones 01–04 de 08'

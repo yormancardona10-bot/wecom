@@ -167,7 +167,7 @@ export function SlimRail({
       {/* Desktop Fixed Slim Rail (56px) con tooltips, indicador activo 2px y gap >= 8px */}
       <aside
         aria-label="Barra lateral de navegación"
-        className="hidden md:flex fixed left-0 top-0 bottom-0 w-14 z-40 bg-[#F5F1E8] border-r border-[#1A1816]/[0.08] flex-col items-center justify-between py-3.5"
+        className="hidden md:flex fixed left-0 top-0 bottom-0 w-14 z-40 bg-[#FFFFFF] border-r border-[#1A1816]/[0.08] flex-col items-center justify-between py-3.5"
       >
         {/* Logo vertical WECOM */}
         <RailTooltipItem
@@ -373,7 +373,7 @@ export function SlimRail({
             data-lenis-prevent
             aria-label="Menú principal WECOM"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm h-full flex-1 min-h-0 bg-[#F5F1E8] border-r border-[#1A1816]/12 px-5 pt-5 pb-24 flex flex-col gap-5 overflow-y-auto overscroll-contain shadow-2xl"
+            className="w-full max-w-sm h-full flex-1 min-h-0 bg-[#FFFFFF] border-r border-[#1A1816]/12 px-5 pt-5 pb-24 flex flex-col gap-5 overflow-y-auto overscroll-contain shadow-2xl"
           >
             {/* Cabecera Limpia del Drawer */}
             <header className="pb-4 border-b border-[#1A1816]/10 space-y-2">
@@ -594,7 +594,7 @@ export function SlimRail({
                             src={featured.image}
                             alt=""
                             fallbackTitle={cat.name}
-                            className="w-6 h-6 rounded-full object-cover ring-2 ring-[#F5F1E8] bg-[#ECE6DA] shadow-xs"
+                            className="w-6 h-6 rounded-full object-cover ring-2 ring-[#FFFFFF] bg-[#F6F6F6] shadow-xs"
                           />
                         );
                       })}

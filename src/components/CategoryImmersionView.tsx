@@ -411,8 +411,7 @@ export function CategoryImmersionView({
   return (
     <section
       style={{
-        backgroundColor: '#F5F1E8',
-        backgroundImage: `radial-gradient(circle at 24% 20%, ${category.bgColor}14 0%, transparent 55%)`,
+        backgroundColor: '#FFFFFF',
       }}
       className="relative min-h-[calc(100vh-88px)] text-[#1A1816] border-t border-[#1C1917]/12 px-5 sm:px-10 lg:px-14 pt-5 pb-24 md:py-8 flex flex-col justify-between overflow-x-clip transition-colors duration-500"
     >
@@ -448,7 +447,7 @@ export function CategoryImmersionView({
           <span className="sm:hidden">Volver</span>
         </ActionButton>
 
-        <div className="hidden md:flex items-center gap-2.5 text-xs text-[#57534E] px-3 py-1 rounded-full border border-[#1C1917]/12 bg-[#FAF7F0]">
+        <div className="hidden md:flex items-center gap-2.5 text-xs text-[#57534E] px-3 py-1 rounded-full border border-[#E5E5E5] bg-[#F7F7F7]">
           <span
             className="w-2 h-2 rounded-full shrink-0"
             style={{ backgroundColor: category.bgColor }}
@@ -500,7 +499,7 @@ export function CategoryImmersionView({
                   : `Comparar ${activeProduct.shortLabel}`
               }
               title={isCompared ? 'En tabla comparadora' : '± Comparar'}
-              className={isCompared ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]' : ''}
+              className={isCompared ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]' : ''}
             >
               <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
             </ActionButton>
@@ -527,7 +526,7 @@ export function CategoryImmersionView({
             <span className="font-mono text-xs font-semibold text-[#57534E]">
               {activeProduct.code}
             </span>
-            <span className="font-mono text-[11px] font-bold text-[#FDBA74] inline-flex items-center gap-1">
+            <span className="font-mono text-[11px] font-bold text-[#C84B28] inline-flex items-center gap-1">
               <Flame className="w-3 h-3" aria-hidden="true" />
               {remaining > 0
                 ? `¡Solo quedan ${remaining} unidades!`
@@ -539,23 +538,30 @@ export function CategoryImmersionView({
             {cleanTitle}
           </h1>
 
-          <div className="flex flex-wrap items-baseline gap-3 tabular-nums">
-            <span className="text-3xl font-bold text-[#1A1816]">
-              {formatCOP(unitPrice)}
-            </span>
-            <span className="text-sm text-[#78716C] line-through">
-              {formatCOP(validLock ? listUnitPrice : unitOriginal)}
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#C84B28] text-white text-xs font-bold">
-              {validLock
-                ? `Precio protegido -${validLock.discountPct}%`
-                : `-${activeProduct.discountPercent}% HOY`}
-            </span>
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-baseline gap-3 tabular-nums">
+              <span className="text-3xl font-bold text-[#1A1816]">
+                {formatCOP(unitPrice)}
+              </span>
+              <span className="text-sm text-[#78716C] line-through">
+                {formatCOP(validLock ? listUnitPrice : unitOriginal)}
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#C84B28] text-white text-xs font-bold">
+                {validLock
+                  ? `Precio protegido -${validLock.discountPct}%`
+                  : `-${activeProduct.discountPercent}% HOY`}
+              </span>
+            </div>
+            {(validLock ? listUnitPrice : unitOriginal) > unitPrice && (
+              <p className="text-xs font-medium text-[#045743] tabular-nums">
+                Ahorras {formatCOP((validLock ? listUnitPrice : unitOriginal) - unitPrice)} · Envío gratis desde $99.000
+              </p>
+            )}
           </div>
 
           {/* Píldora compacta de confianza */}
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-[#1A1816] bg-[#FAF7F0] border border-[#1C1917]/12 rounded-xl px-3 py-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#86EFAC] shrink-0" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-[#1A1816] bg-[#F7F7F7] border border-[#E5E5E5] rounded-xl px-3 py-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#045743] shrink-0" aria-hidden="true" />
             <span>
               <strong>{officialStore.name}</strong> · Tienda Oficial ·{' '}
               <span className="inline-flex items-center gap-1">
@@ -585,7 +591,7 @@ export function CategoryImmersionView({
             <div
               role="tablist"
               aria-label="Detalles del producto"
-              className="grid grid-cols-3 border border-[#1C1917]/15 rounded-xl overflow-hidden bg-[#FAF7F0] divide-x divide-[#1C1917]/12"
+              className="grid grid-cols-3 border border-[#E5E5E5] rounded-xl overflow-hidden bg-[#F7F7F7] divide-x divide-[#E5E5E5]"
             >
               <button
                 type="button"
@@ -597,8 +603,8 @@ export function CategoryImmersionView({
                 }}
                 className={`min-h-[38px] px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer truncate ${
                   activeInfoTab === 'specs'
-                    ? 'bg-[#F5F1E8] text-[#1A1816]'
-                    : 'text-[#57534E] hover:bg-[#FAF7F0] hover:text-[#1A1816]'
+                    ? 'bg-[#FFFFFF] text-[#1A1816]'
+                    : 'text-[#57534E] hover:bg-[#F2F2F2] hover:text-[#1A1816]'
                 }`}
               >
                 Especificaciones
@@ -616,8 +622,8 @@ export function CategoryImmersionView({
                 }}
                 className={`min-h-[38px] px-2 py-1.5 text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer whitespace-normal text-center leading-tight ${
                   activeInfoTab === 'reviews'
-                    ? 'bg-[#F5F1E8] text-[#1A1816]'
-                    : 'text-[#57534E] hover:bg-[#FAF7F0] hover:text-[#1A1816]'
+                    ? 'bg-[#FFFFFF] text-[#1A1816]'
+                    : 'text-[#57534E] hover:bg-[#F2F2F2] hover:text-[#1A1816]'
                 }`}
               >
                 Reseñas y Preguntas
@@ -633,8 +639,8 @@ export function CategoryImmersionView({
                 }}
                 className={`min-h-[38px] px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer truncate ${
                   activeInfoTab === 'bundle'
-                    ? 'bg-[#F5F1E8] text-[#1A1816]'
-                    : 'text-[#57534E] hover:bg-[#FAF7F0] hover:text-[#1A1816]'
+                    ? 'bg-[#FFFFFF] text-[#1A1816]'
+                    : 'text-[#57534E] hover:bg-[#F2F2F2] hover:text-[#1A1816]'
                 }`}
               >
                 Armar Set (-12%)
@@ -675,7 +681,7 @@ export function CategoryImmersionView({
             {activeInfoTab === 'bundle' && (
               <div
                 role="tabpanel"
-                className="p-3.5 rounded-xl bg-[#FAF7F0] border border-[#1C1917]/12 space-y-2.5"
+                className="p-3.5 rounded-xl bg-[#F7F7F7] border border-[#E5E5E5] space-y-2.5"
               >
                 <p className="text-xs font-semibold text-[#1A1816]">
                   Combina 2 o 3 piezas de distintas colecciones y ahorra 12% extra
@@ -708,7 +714,7 @@ export function CategoryImmersionView({
             <Suspense
               fallback={
                 <div
-                  className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[376px] lg:h-[376px] rounded-3xl overflow-hidden bg-[#FAF7F0] border border-[#1C1917]/15 shadow-2xl ${sizeScaleClass}`}
+                  className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[376px] lg:h-[376px] rounded-3xl overflow-hidden bg-[#F8F8F8] border border-[#E5E5E5] shadow-xl ${sizeScaleClass}`}
                 >
                   <ResilientImage
                     src={activeProduct.image}
@@ -744,7 +750,7 @@ export function CategoryImmersionView({
             <m.div
               layoutId={`product-card-${activeProduct.id}`}
               transition={{ type: 'spring', stiffness: 320, damping: 30, mass: 0.8 }}
-              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[360px] lg:h-[360px] rounded-3xl overflow-hidden bg-[#FAF7F0] border border-[#1C1917]/15 shadow-2xl transition-transform duration-300 ${sizeScaleClass}`}
+              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[360px] lg:h-[360px] rounded-3xl overflow-hidden bg-[#F8F8F8] border border-[#E5E5E5] shadow-xl transition-transform duration-300 ${sizeScaleClass}`}
             >
               <OpticalLoupe
                 src={displayedImage}
@@ -768,7 +774,7 @@ export function CategoryImmersionView({
             <div
               role="group"
               aria-label="Modo de visualización"
-              className="inline-flex items-center rounded-md bg-[#FAF7F0] backdrop-blur-md p-1 gap-1"
+              className="inline-flex items-center rounded-md bg-[#F6F6F6] border border-[#E5E5E5] p-1 gap-1"
             >
               <ActionButton
                 variant="ghost"
@@ -781,7 +787,7 @@ export function CategoryImmersionView({
                 }}
                 className={`hover:no-underline ${
                   stageMode === 'photos'
-                    ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816]'
+                    ? 'bg-[#FFFFFF] text-[#1A1816] shadow-xs hover:bg-[#FFFFFF] hover:text-[#1A1816]'
                     : 'text-[#57534E] hover:text-[#1A1816]'
                 }`}
               >
@@ -801,7 +807,7 @@ export function CategoryImmersionView({
                 }}
                 className={`hover:no-underline ${
                   stageMode === '3d'
-                    ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816]'
+                    ? 'bg-[#FFFFFF] text-[#1A1816] shadow-xs hover:bg-[#FFFFFF] hover:text-[#1A1816]'
                     : 'text-[#57534E] hover:text-[#1A1816]'
                 }`}
               >
@@ -825,7 +831,7 @@ export function CategoryImmersionView({
                   }}
                   className={
                     loupeActive
-                      ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816] hover:no-underline'
+                      ? 'bg-[#1A1816] text-[#FFFFFF] hover:bg-[#1A1816] hover:text-[#FFFFFF] hover:no-underline'
                       : ''
                   }
                 >
@@ -845,7 +851,7 @@ export function CategoryImmersionView({
                   }}
                   className={
                     relief25D
-                      ? 'bg-[#F5F1E8] text-[#1A1816] hover:bg-[#F5F1E8] hover:text-[#1A1816] hover:no-underline'
+                      ? 'bg-[#1A1816] text-[#FFFFFF] hover:bg-[#1A1816] hover:text-[#FFFFFF] hover:no-underline'
                       : ''
                   }
                 >
@@ -900,7 +906,7 @@ export function CategoryImmersionView({
 
           {/* Video IA Promocional publicado desde el Estudio (bucle silencioso + botón de sonido) */}
           {promoVideoUrl && (
-            <div className="w-full max-w-[360px] rounded-2xl overflow-hidden bg-[#FAF7F0]/95 backdrop-blur-md border border-[#1C1917]/15 shadow-xl">
+            <div className="w-full max-w-[360px] rounded-2xl overflow-hidden bg-[#FFFFFF] border border-[#E5E5E5] shadow-xl">
               <div className="flex items-center justify-between gap-2 px-3 py-2 bg-black/30">
                 <span className="text-[10px] font-mono font-bold text-[#8A6518] inline-flex items-center gap-1.5">
                   <Megaphone className="w-3 h-3" aria-hidden="true" />
@@ -921,7 +927,7 @@ export function CategoryImmersionView({
                       : 'Silenciar video'
                   }
                   aria-pressed={!promoVideoMuted}
-                  className="min-h-[32px] min-w-[32px] px-2 rounded-lg bg-[#FAF7F0] border border-[#1C1917]/15 text-[#1A1816] hover:bg-[#ECE6DA] inline-flex items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer"
+                  className="min-h-[32px] min-w-[32px] px-2 rounded-lg bg-[#FFFFFF] border border-[#E5E5E5] text-[#1A1816] hover:bg-[#F6F6F6] inline-flex items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer"
                 >
                   {promoVideoMuted ? (
                     <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
@@ -977,7 +983,7 @@ export function CategoryImmersionView({
                       ? 'Fotografía trasera real verificada'
                       : PRODUCT_TRUTH_REAR_HINT
                   }
-                  className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-[#1C1917]/15 bg-[#FAF7F0] text-[#8A6518]"
+                  className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-[#E5E5E5] bg-[#F7F7F7] text-[#8A6518]"
                 >
                   {hasVerifiedRealRear(activeProduct)
                     ? 'Foto Real Verificada'
@@ -1003,7 +1009,7 @@ export function CategoryImmersionView({
                       aria-pressed={isActive}
                       aria-label={frame.label}
                       title={frame.label}
-                      className={`w-12 rounded-xl overflow-hidden border-2 transition-all cursor-pointer bg-[#FAF7F0] ${
+                      className={`w-12 rounded-xl overflow-hidden border-2 transition-all cursor-pointer bg-[#F7F7F7] ${
                         isActive
                           ? 'border-[#1A1816] scale-105 shadow-lg'
                           : 'border-[#1C1917]/15 opacity-75 hover:opacity-100'
@@ -1030,7 +1036,7 @@ export function CategoryImmersionView({
           {/* Selector numérico de cantidad (targets >= 44x44px) */}
           <div className="flex items-center gap-3 w-full lg:w-auto lg:justify-end">
             <span className="text-xs text-[#57534E]">Cantidad:</span>
-            <div className="inline-flex items-center rounded-full bg-[#FAF7F0] border border-[#1C1917]/15 p-0.5 gap-1">
+            <div className="inline-flex items-center rounded-full bg-[#F6F6F6] border border-[#E5E5E5] p-0.5 gap-1">
               <ActionButton
                 variant="ghost"
                 surface="light"
@@ -1086,8 +1092,8 @@ export function CategoryImmersionView({
                   onClick={() => setQuantity(kit.qty)}
                   className={`relative min-w-0 text-left px-2.5 py-2 rounded-lg border transition-colors ${
                     active
-                      ? 'border-[#C49A45] bg-[#ECE6DA] text-[#1A1816]'
-                      : 'border-[#1C1917]/12 bg-[#FAF7F0]/60 text-[#57534E] hover:border-[#1C1917]/30'
+                      ? 'border-[#C49A45] bg-[#FFFBEB] text-[#1A1816]'
+                      : 'border-[#E5E5E5] bg-[#FFFFFF] text-[#57534E] hover:border-[#1C1917]/30'
                   } ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
                 >
                   {kit.badge && (
@@ -1168,7 +1174,7 @@ export function CategoryImmersionView({
                   onOpenPromoStudio(activeProduct);
                 }}
               >
-                <Megaphone className="w-3.5 h-3.5 text-[#FDBA74]" aria-hidden="true" />
+                <Megaphone className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
                 <span>Crear Publicidad (Reel + Flyer QR)</span>
               </ActionButton>
             )}
@@ -1203,7 +1209,7 @@ export function CategoryImmersionView({
                     onOpenPromoStudio(activeProduct);
                   }}
                 >
-                  <Megaphone className="w-3.5 h-3.5 text-[#FDBA74]" aria-hidden="true" />
+                  <Megaphone className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
                   <span>Crear Publicidad (Reel + Flyer QR)</span>
                 </ActionButton>
               )}
@@ -1214,7 +1220,7 @@ export function CategoryImmersionView({
 
       {/* Controles Inferiores: Selector Paginado de Productos + Variantes */}
       <div className="relative z-10 flex flex-col items-center gap-3 pt-2">
-        <div className="flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-full bg-[#FAF7F0] backdrop-blur-md border border-[#1C1917]/12">
+        <div className="flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-full bg-[#F6F6F6] border border-[#E5E5E5]">
           {selectorTotalPages > 1 && (
             <ActionButton
               variant="ghost"
@@ -1241,7 +1247,7 @@ export function CategoryImmersionView({
                   haptics.tick();
                   setSelectedProductId(prod.id);
                 }}
-                className={!active ? 'bg-transparent hover:bg-[#ECE6DA]' : ''}
+                className={!active ? 'bg-transparent hover:bg-[#FFFFFF]' : ''}
               >
                 {prod.shortLabel}
               </ActionButton>
@@ -1266,7 +1272,7 @@ export function CategoryImmersionView({
         </div>
 
         {/* Selector de variantes */}
-        <div className="flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-full bg-[#FAF7F0] backdrop-blur-md border border-[#1C1917]/10">
+        <div className="flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-full bg-[#F6F6F6] border border-[#E5E5E5]">
           {activeProduct.variants.map((variant) => {
             const active = variant.id === activeVariant?.id;
             const vStock = getRemainingStock(activeProduct.id, variant.id);
@@ -1281,7 +1287,7 @@ export function CategoryImmersionView({
                   setSelectedVariantId(variant.id);
                   setQuantity(1);
                 }}
-                className={!active ? 'bg-transparent hover:bg-[#ECE6DA]' : ''}
+                className={!active ? 'bg-transparent hover:bg-[#FFFFFF]' : ''}
               >
                 <span
                   className="w-2.5 h-2.5 rounded-full border border-white/40"
@@ -1297,7 +1303,7 @@ export function CategoryImmersionView({
       </div>
 
       {/* ZONA 3 MÓVIL: Barra Sticky en Zona del Pulgar con aire/padding cómodo */}
-      <div className="md:hidden sticky bottom-0 z-30 -mx-5 mt-5 px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] bg-[#F5F1E8]/95 backdrop-blur-sm border-t border-[#1A1816]/12 text-[#1A1816] shadow-[0_-8px_24px_rgba(28,25,23,0.12)]">
+      <div className="md:hidden sticky bottom-0 z-30 -mx-5 mt-5 px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] bg-[#FFFFFF]/95 backdrop-blur-sm border-t border-[#E5E5E5] text-[#1A1816] shadow-[0_-8px_24px_rgba(28,25,23,0.08)]">
         <div className="flex items-center gap-2.5">
           <div className="pr-1 shrink-0 tabular-nums">
             <p className="text-[10px] font-mono text-[#57534E]">Total</p>

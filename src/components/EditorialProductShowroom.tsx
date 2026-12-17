@@ -238,9 +238,9 @@ export function EditorialProductShowroom({
   return (
     <div className="w-full" data-testid="editorial-product-showroom">
       {/* Desktop layout */}
-      <div className={`hidden lg:grid gap-0 border border-[#1A1816]/10 bg-[#F5F1E8] ${compact ? 'grid-cols-[64px_minmax(0,1fr)]' : 'grid-cols-[72px_minmax(0,1fr)]'}`}>
+      <div className={`hidden lg:grid gap-0 border border-[#E5E5E5] bg-[#FFFFFF] ${compact ? 'grid-cols-[64px_minmax(0,1fr)]' : 'grid-cols-[72px_minmax(0,1fr)]'}`}>
         {/* Riel vertical izquierdo */}
-        <div className="flex flex-col gap-2 p-2 border-r border-[#1A1816]/10 bg-[#F5F1E8]">
+        <div className="flex flex-col gap-2 p-2 border-r border-[#E5E5E5] bg-[#FFFFFF]">
           {safeViews.slice(0, 5).map((view, index) => {
             const isActive = view.id === activeViewId;
             return (
@@ -250,7 +250,7 @@ export function EditorialProductShowroom({
                 onClick={() => selectView(view.id)}
                 aria-label={`Ver ${toEditorial(view.label)}`}
                 aria-pressed={isActive}
-                className={`relative aspect-square w-full overflow-hidden bg-[#F5F1E8] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28] focus-visible:ring-offset-1 ${
+                className={`relative aspect-square w-full overflow-hidden bg-[#F7F7F7] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28] focus-visible:ring-offset-1 ${
                   isActive
                     ? 'border border-[#1A1816] opacity-100'
                     : 'border border-[#1A1816]/15 opacity-70 hover:opacity-100 hover:border-[#1A1816]/40'
@@ -263,7 +263,7 @@ export function EditorialProductShowroom({
                   className="w-full h-full object-cover"
                   loading={index === 0 ? 'eager' : 'lazy'}
                 />
-                <span className="absolute bottom-0 left-0 right-0 bg-[#F5F1E8]/90 text-[8px] leading-none font-mono uppercase tracking-[0.08em] text-[#1A1816]/80 py-1 text-center truncate whitespace-nowrap px-0.5">
+                <span className="absolute bottom-0 left-0 right-0 bg-[#FFFFFF]/92 text-[8px] leading-none font-mono uppercase tracking-[0.08em] text-[#1A1816]/80 py-1 text-center truncate whitespace-nowrap px-0.5">
                   {toEditorial(view.label)}
                 </span>
               </button>
@@ -274,7 +274,7 @@ export function EditorialProductShowroom({
         {/* Escenario + barras */}
         <div className="flex flex-col min-w-0">
           {/* Barra superior 1px */}
-          <div className="flex items-center justify-between gap-3 px-3 sm:px-4 min-h-[44px] border-b border-[#1A1816]/10 bg-[#F5F1E8]">
+          <div className="flex items-center justify-between gap-3 px-3 sm:px-4 min-h-[44px] border-b border-[#E5E5E5] bg-[#FFFFFF]">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#57534E] whitespace-nowrap">
                 {toEditorial(activeView?.label) || 'Previo de imagen'}
@@ -294,7 +294,7 @@ export function EditorialProductShowroom({
                 aria-label="Comparar macro"
                 className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 text-[10px] font-mono uppercase tracking-[0.08em] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28] disabled:opacity-40 disabled:cursor-not-allowed ${
                   compareActive
-                    ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
+                    ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
                     : 'bg-transparent text-[#1A1816] border-[#1A1816]/15 hover:border-[#1A1816]/40'
                 }`}
                 title={canCompare ? 'Comparar macro con vista frontal' : 'Disponible en vista Macro'}
@@ -310,7 +310,7 @@ export function EditorialProductShowroom({
                 aria-label="Activar lupa 2.2 aumentos"
                 className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 text-[10px] font-mono uppercase tracking-[0.08em] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28] ${
                   loupeEnabled && !compareActive
-                    ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
+                    ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
                     : 'bg-transparent text-[#1A1816] border-[#1A1816]/15 hover:border-[#1A1816]/40'
                 }`}
               >
@@ -323,7 +323,7 @@ export function EditorialProductShowroom({
           {/* Escenario principal */}
           <div
             ref={stageRef}
-            className={`relative ${stageAspectClass} ${stageMinHeightClass} bg-[#F5F1E8] overflow-hidden touch-none select-none`}
+            className={`relative ${stageAspectClass} ${stageMinHeightClass} bg-[#F8F8F8] overflow-hidden touch-none select-none`}
             onPointerEnter={() => setIsHoveringStage(true)}
             onPointerLeave={handleStagePointerLeave}
             onPointerMove={handleStagePointerMove}
@@ -361,17 +361,17 @@ export function EditorialProductShowroom({
                     style={{ left: `${comparePos}%` }}
                     aria-hidden="true"
                   >
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full border border-[#1A1816]/60 bg-[#F5F1E8]/95 shadow-sm flex items-center justify-center">
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full border border-[#1A1816]/60 bg-[#FFFFFF]/95 shadow-sm flex items-center justify-center">
                       <div className="flex gap-0.5">
                         <span className="w-px h-3 bg-[#1A1816]/60" />
                         <span className="w-px h-3 bg-[#1A1816]/60" />
                       </div>
                     </div>
                   </div>
-                  <div className="absolute top-3 left-3 px-2 py-1 bg-[#F5F1E8]/90 border border-[#1A1816]/10 text-[9px] font-mono uppercase tracking-[0.1em] text-[#1A1816]">
+                  <div className="absolute top-3 left-3 px-2 py-1 bg-[#FFFFFF]/92 border border-[#1A1816]/10 text-[9px] font-mono uppercase tracking-[0.1em] text-[#1A1816]">
                     Macro
                   </div>
-                  <div className="absolute top-3 right-3 px-2 py-1 bg-[#F5F1E8]/90 border border-[#1A1816]/10 text-[9px] font-mono uppercase tracking-[0.1em] text-[#1A1816]">
+                  <div className="absolute top-3 right-3 px-2 py-1 bg-[#FFFFFF]/92 border border-[#1A1816]/10 text-[9px] font-mono uppercase tracking-[0.1em] text-[#1A1816]">
                     Base
                   </div>
                 </>
@@ -394,7 +394,7 @@ export function EditorialProductShowroom({
                   height: compact ? 140 : 180,
                   left: `calc(${loupePos.x}% - ${(compact ? 140 : 180) / 2}px)`,
                   top: `calc(${loupePos.y}% - ${(compact ? 140 : 180) / 2}px)`,
-                  backgroundColor: '#F5F1E8',
+                  backgroundColor: '#FFFFFF',
                   backgroundImage: `url(${resolvedImage})`,
                   backgroundRepeat: 'no-repeat',
                   backgroundSize: '220% 220%',
@@ -402,21 +402,21 @@ export function EditorialProductShowroom({
                 }}
                 aria-hidden="true"
               >
-                <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[9px] font-mono uppercase tracking-[0.08em] text-[#57534E] bg-[#F5F1E8]/90 px-1.5 py-0.5 border border-[#1A1816]/10">
+                <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[9px] font-mono uppercase tracking-[0.08em] text-[#57534E] bg-[#FFFFFF]/95 px-1.5 py-0.5 border border-[#1A1816]/10">
                   2.2×
                 </span>
               </div>
             )}
 
             {/* Indicador de índice (desktop sutil) */}
-            <div className="absolute bottom-3 right-3 px-2 py-1 bg-[#F5F1E8]/90 border border-[#1A1816]/10 text-[10px] font-mono tracking-[0.08em] text-[#1A1816]">
+            <div className="absolute bottom-3 right-3 px-2 py-1 bg-[#FFFFFF]/92 border border-[#1A1816]/10 text-[10px] font-mono tracking-[0.08em] text-[#1A1816]">
               {pad2(activeIndex + 1)} / {pad2(safeViews.length || 1)}
             </div>
           </div>
 
           {/* Barra inferior de swatches */}
           {showSwatches && (
-            <div className="flex items-center gap-2 px-3 sm:px-4 min-h-[52px] border-t border-[#1A1816]/10 bg-[#F5F1E8]">
+            <div className="flex items-center gap-2 px-3 sm:px-4 min-h-[52px] border-t border-[#E5E5E5] bg-[#FFFFFF]">
               <span className="text-[9px] font-mono uppercase tracking-[0.14em] text-[#57534E] mr-1">
                 Color
               </span>
@@ -440,7 +440,7 @@ export function EditorialProductShowroom({
                       <span
                         className={`block w-7 h-7 rounded-full border transition-transform duration-150 ${
                           active
-                            ? 'border-[#1A1816] scale-100 ring-2 ring-[#1A1816] ring-offset-2 ring-offset-[#F5F1E8]'
+                            ? 'border-[#1A1816] scale-100 ring-2 ring-[#1A1816] ring-offset-2 ring-offset-[#FFFFFF]'
                             : 'border-[#1A1816]/25 hover:scale-105'
                         }`}
                         style={{ backgroundColor: swatch.colorHex }}
@@ -461,9 +461,9 @@ export function EditorialProductShowroom({
       </div>
 
       {/* Mobile layout */}
-      <div className="lg:hidden border border-[#1A1816]/10 bg-[#F5F1E8]">
+      <div className="lg:hidden border border-[#E5E5E5] bg-[#FFFFFF]">
         {/* Barra superior móvil */}
-        <div className="flex items-center justify-between gap-2 px-3 min-h-[44px] border-b border-[#1A1816]/10 bg-[#F5F1E8]">
+        <div className="flex items-center justify-between gap-2 px-3 min-h-[44px] border-b border-[#E5E5E5] bg-[#FFFFFF]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#57534E] whitespace-nowrap">
               {toEditorial(activeView?.label) || 'Previo de imagen'}
@@ -477,7 +477,7 @@ export function EditorialProductShowroom({
               aria-pressed={compareActive}
               aria-label="Comparar macro"
               className={`inline-flex items-center justify-center min-w-[44px] min-h-[44px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28] disabled:opacity-40 ${
-                compareActive ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]' : 'bg-transparent text-[#1A1816] border-[#1A1816]/15'
+                compareActive ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]' : 'bg-transparent text-[#1A1816] border-[#1A1816]/15'
               }`}
               title="Comparar macro"
             >
@@ -489,7 +489,7 @@ export function EditorialProductShowroom({
               aria-pressed={loupeEnabled && !compareActive}
               aria-label="Activar lupa 2.2 aumentos"
               className={`inline-flex items-center justify-center min-w-[44px] min-h-[44px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28] ${
-                loupeEnabled && !compareActive ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]' : 'bg-transparent text-[#1A1816] border-[#1A1816]/15'
+                loupeEnabled && !compareActive ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]' : 'bg-transparent text-[#1A1816] border-[#1A1816]/15'
               }`}
               title="Lupa 2.2×"
             >
@@ -499,7 +499,7 @@ export function EditorialProductShowroom({
         </div>
 
         {/* Carrusel táctil */}
-        <div className="relative bg-[#F5F1E8]">
+        <div className="relative bg-[#F8F8F8]">
           <div
             ref={carouselRef}
             onScroll={handleCarouselScroll}
@@ -518,7 +518,7 @@ export function EditorialProductShowroom({
                   aria-label={`${index + 1} de ${safeViews.length}`}
                 >
                   <div
-                    className={`relative ${stageAspectClass} ${stageMinHeightClass} bg-[#F5F1E8] overflow-hidden select-none`}
+                    className={`relative ${stageAspectClass} ${stageMinHeightClass} bg-[#F8F8F8] overflow-hidden select-none`}
                     onPointerMove={isActive ? handleStagePointerMove : undefined}
                     onPointerLeave={isActive ? handleStagePointerLeave : undefined}
                     onPointerDown={isActive ? handleStagePointerDown : undefined}
@@ -552,7 +552,7 @@ export function EditorialProductShowroom({
                             style={{ left: `${comparePos}%` }}
                             aria-hidden="true"
                           >
-                            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full border border-[#1A1816]/60 bg-[#F5F1E8]/95 shadow-sm flex items-center justify-center">
+                            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full border border-[#1A1816]/60 bg-[#FFFFFF]/95 shadow-sm flex items-center justify-center">
                               <div className="flex gap-0.5">
                                 <span className="w-px h-3 bg-[#1A1816]/60" />
                                 <span className="w-px h-3 bg-[#1A1816]/60" />
@@ -585,7 +585,7 @@ export function EditorialProductShowroom({
                           height: 140,
                           left: `calc(${loupePos.x}% - 70px)`,
                           top: `calc(${loupePos.y}% - 70px)`,
-                          backgroundColor: '#F5F1E8',
+                          backgroundColor: '#FFFFFF',
                           backgroundImage: `url(${view.image})`,
                           backgroundRepeat: 'no-repeat',
                           backgroundSize: '220% 220%',
@@ -593,7 +593,7 @@ export function EditorialProductShowroom({
                         }}
                         aria-hidden="true"
                       >
-                        <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[9px] font-mono uppercase tracking-[0.08em] text-[#57534E] bg-[#F5F1E8]/90 px-1.5 py-0.5 border border-[#1A1816]/10">
+                        <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[9px] font-mono uppercase tracking-[0.08em] text-[#57534E] bg-[#FFFFFF]/95 px-1.5 py-0.5 border border-[#1A1816]/10">
                           2.2×
                         </span>
                       </div>
@@ -611,7 +611,7 @@ export function EditorialProductShowroom({
                 type="button"
                 onClick={() => moveBy(-1)}
                 aria-label="Vista anterior"
-                className="absolute left-2 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center bg-[#F5F1E8]/90 border border-[#1A1816]/15 text-[#1A1816] backdrop-blur-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28]"
+                className="absolute left-2 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center bg-[#FFFFFF]/92 border border-[#1A1816]/15 text-[#1A1816] backdrop-blur-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28]"
               >
                 <ChevronLeft className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -619,7 +619,7 @@ export function EditorialProductShowroom({
                 type="button"
                 onClick={() => moveBy(1)}
                 aria-label="Vista siguiente"
-                className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center bg-[#F5F1E8]/90 border border-[#1A1816]/15 text-[#1A1816] backdrop-blur-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center bg-[#FFFFFF]/92 border border-[#1A1816]/15 text-[#1A1816] backdrop-blur-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B28]"
               >
                 <ChevronRight className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -628,7 +628,7 @@ export function EditorialProductShowroom({
         </div>
 
         {/* Indicador 01 / 05 + puntos */}
-        <div className="flex items-center justify-between gap-3 px-3 min-h-[52px] border-t border-[#1A1816]/10 bg-[#F5F1E8]">
+        <div className="flex items-center justify-between gap-3 px-3 min-h-[52px] border-t border-[#E5E5E5] bg-[#FFFFFF]">
           <span className="text-[11px] font-mono tracking-[0.08em] text-[#1A1816]">
             {pad2(activeIndex + 1)} / {pad2(safeViews.length || 1)}
           </span>
@@ -660,7 +660,7 @@ export function EditorialProductShowroom({
 
         {/* Swatches móvil */}
         {showSwatches && (
-          <div className="flex items-center gap-2 px-3 min-h-[52px] border-t border-[#1A1816]/10 bg-[#F5F1E8] overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-2 px-3 min-h-[52px] border-t border-[#E5E5E5] bg-[#FFFFFF] overflow-x-auto no-scrollbar">
             <span className="text-[9px] font-mono uppercase tracking-[0.14em] text-[#57534E] mr-1 shrink-0">
               Color
             </span>
@@ -683,7 +683,7 @@ export function EditorialProductShowroom({
                   <span
                     className={`block w-7 h-7 rounded-full border transition-transform duration-150 ${
                       active
-                        ? 'border-[#1A1816] ring-2 ring-[#1A1816] ring-offset-2 ring-offset-[#F5F1E8]'
+                        ? 'border-[#1A1816] ring-2 ring-[#1A1816] ring-offset-2 ring-offset-[#FFFFFF]'
                         : 'border-[#1A1816]/25'
                     }`}
                     style={{ backgroundColor: swatch.colorHex }}
