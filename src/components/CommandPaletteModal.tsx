@@ -287,13 +287,13 @@ export function CommandPaletteModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-[#F5F1E8] border border-[#E2DBD0] rounded-2xl shadow-2xl overflow-hidden text-[#1A1816]"
+        className="w-full max-w-2xl bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl shadow-2xl overflow-hidden text-[#111827]"
       >
         <h2 id="command-palette-title" className="sr-only">
           Buscador rápido y búsqueda visual WECOM
         </h2>
         {/* Barra de entrada */}
-        <div className="px-4 py-3 bg-white border-b border-[#E2DBD0] flex items-center gap-2">
+        <div className="px-4 py-3 bg-[#FFFFFF] border-b border-[#E5E7EB] flex items-center gap-2">
           <Search className="w-4 h-4 text-[#E84A27] shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
@@ -354,7 +354,7 @@ export function CommandPaletteModal({
           onDragLeave={() => setIsDragOver(false)}
           onDrop={handleDrop}
           className={`max-h-[70vh] overflow-y-auto p-4 sm:p-5 space-y-5 transition-colors ${
-            isDragOver ? 'bg-[#ECE6DA]' : ''
+            isDragOver ? 'bg-[#F3F4F6]' : 'bg-[#FFFFFF]'
           }`}
         >
           {/* Acceso rápido destacado a Tiendas Oficiales Verificadas */}
@@ -394,16 +394,16 @@ export function CommandPaletteModal({
                       className="w-10 h-10 rounded-lg object-cover border border-[#E2DBD0] shrink-0"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-lg bg-[#ECE6DA] flex items-center justify-center shrink-0">
-                      <ImagePlus className="w-4 h-4 text-[#E84A27]" aria-hidden="true" />
+                    <div className="w-10 h-10 rounded-lg bg-[#F7F7F7] flex items-center justify-center shrink-0">
+                      <ImagePlus className="w-4 h-4 text-[#C84B28]" aria-hidden="true" />
                     </div>
                   )}
                   <div className="min-w-0">
                     <p className="text-xs font-bold flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#E84A27]" aria-hidden="true" />
+                      <Sparkles className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
                       <span>Búsqueda Visual Local</span>
                       {visualBackend && (
-                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F5F1E8] border border-[#E2DBD0] uppercase">
+                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F7F7F7] border border-[#E5E7EB] uppercase">
                           {visualBackend}
                         </span>
                       )}
@@ -456,7 +456,7 @@ export function CommandPaletteModal({
                           onSelectProduct(prod.categoryId, prod.id);
                           onClose();
                         }}
-                        className="p-2 min-h-[52px] rounded-xl border border-[#E2DBD0] bg-[#F5F1E8]/60 hover:bg-[#F5F1E8] flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors"
+                        className="p-2 min-h-[52px] rounded-xl border border-[#E5E7EB] bg-[#F7F7F7] hover:bg-[#F3F4F6] flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-10 h-10 rounded-lg overflow-hidden bg-white shrink-0">

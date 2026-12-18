@@ -21,12 +21,14 @@ import {
 import { COUPONS, formatCOP } from '../data/catalog';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { haptics } from '../utils/haptics';
+import { sanitizePlainText } from '../utils/securitySanitizer';
 import {
   isSfxEnabled,
   soundFx,
   subscribeSfx,
   toggleSfxEnabled,
 } from '../utils/soundFx';
+import { tabSyncBus } from '../utils/tabSyncBus';
 import { DailyStreakWidget } from './DailyStreakWidget';
 import { ActionButton } from './ui/ActionButton';
 import { AnimatedCount } from './ui/AnimatedNumber';
@@ -303,21 +305,32 @@ export function GamificationHubModal({
     (hasCheckedInToday ? 0 : 1) +
     1; // Atrapa Cupones siempre rejugable
 
-  const handleCopy = async (code: string) => {
+  const handleCopy = async (rawCode: string) => {
+    const cleanCode = sanitizePlainText(rawCode, 24).toUpperCase();
+    if (!cleanCode) return;
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(cleanCode);
     } catch {
       // Ignore clipboard permission errors
     }
-    setCopied(code);
+    setCopied(cleanCode);
     window.setTimeout(() => setCopied(null), 1400);
+  };
+
+  const applySanitizedCoupon = (rawCode: string) => {
+    const cleanCode = sanitizePlainText(rawCode, 24).toUpperCase();
+    if (!cleanCode) return;
+    tabSyncBus.emit('CACHE_UPDATED', {
+      meta: { domain: 'gamification', action: 'apply', coupon: cleanCode },
+    });
+    onApplyCoupon(cleanCode);
   };
 
   const currentRules = tab !== 'prizes' ? GAME_RULES_COPY[tab] : null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gamification-hub-title"
@@ -326,15 +339,15 @@ export function GamificationHubModal({
       <div
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-[#FFFFFF] border border-[#1A1816]/12 rounded-3xl p-5 sm:p-7 space-y-4 sm:space-y-5 text-[#1A1816] shadow-[0_24px_80px_rgba(26,24,22,0.18)] max-h-[92vh] flex flex-col overflow-hidden overflow-y-auto custom-modal-scrollbar"
+        className="w-full max-w-4xl bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl p-4 sm:p-6 space-y-4 sm:space-y-5 text-[#111827] shadow-[0_24px_80px_rgba(17,24,39,0.18)] max-h-[92vh] flex flex-col overflow-hidden overflow-y-auto custom-modal-scrollbar"
       >
         {/* 1. Cabecera Editorial Bento: Identidad, Saldo y Utilidades */}
-        <div className="space-y-4 border-b border-[#1A1816]/10 pb-4 shrink-0">
+        <div className="space-y-4 border-b border-[#E5E7EB] pb-4 shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             {/* Columna Izquierda: Rango, Título y Medallón de Saldo */}
             <div className="space-y-2 min-w-0">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#045743] animate-pulse" />
+                <span className="w-2 h-2 rounded-full bg-[#045743]" />
                 <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#C84B28]">
                   Club WECOM · Nivel {rank.title.toUpperCase()}
                 </span>
@@ -442,8 +455,8 @@ export function GamificationHubModal({
                       <div
                         className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${
                           isUnlocked
-                            ? 'bg-[#1A1816] text-[#E5C158] border-2 border-[#C49A45] shadow-xs'
-                            : 'bg-[#ECE6DA] text-[#78716C] border border-[#1A1816]/20'
+                            ? 'bg-[#111827] text-[#E5C158] border-2 border-[#C49A45] shadow-xs'
+                            : 'bg-[#F3F4F6] text-[#525252] border border-[#E5E7EB]'
                         } ${isCurrent ? 'ring-3 ring-[#C49A45]/30 scale-105' : ''}`}
                       >
                         {isUnlocked ? (
@@ -457,15 +470,15 @@ export function GamificationHubModal({
                         <span
                           className={`text-[11px] font-bold ${
                             isCurrent
-                              ? 'text-[#1A1816]'
+                              ? 'text-[#111827]'
                               : isUnlocked
-                                ? 'text-[#57534E]'
-                                : 'text-[#A8A29E]'
+                                ? 'text-[#525252]'
+                                : 'text-[#9CA3AF]'
                           }`}
                         >
                           {tier.title}
                         </span>
-                        <span className="font-mono text-[9px] text-[#78716C]">
+                        <span className="font-mono text-[9px] text-[#525252]">
                           {tier.threshold === 0 ? '0 pts' : `${tier.threshold} pts`}
                         </span>
                       </div>
@@ -480,7 +493,7 @@ export function GamificationHubModal({
         </div>
 
         {/* 3. Navegación por Pestañas Segmentada */}
-        <div className="relative p-1.5 rounded-2xl bg-[#EAE4D7]/80 border border-[#1A1816]/10 shrink-0">
+        <div className="relative p-1.5 rounded-2xl bg-[#F3F4F6] border border-[#E5E7EB] shrink-0">
           <div
             role="tablist"
             aria-label="Juegos y premios disponibles"
@@ -624,7 +637,7 @@ export function GamificationHubModal({
               {tab === 'wheel' && (
                 <Suspense
                   fallback={
-                    <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+                    <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#E5E7EB] bg-[#F7F7F7] flex items-center justify-center text-xs text-[#525252]">
                       Cargando ruleta 3D...
                     </div>
                   }
@@ -636,9 +649,10 @@ export function GamificationHubModal({
                       onCompleteWheelSpin?.(bonusPoints, prizeCode, prizeLabel);
                     }}
                     onApplyCoupon={(code) => {
-                      onApplyCoupon(code);
+                      applySanitizedCoupon(code);
                       onClose();
                     }}
+                    onOpenMyPrizes={() => setTab('prizes')}
                   />
                 </Suspense>
               )}
@@ -646,7 +660,7 @@ export function GamificationHubModal({
               {tab === 'flash' && (
                 <Suspense
                   fallback={
-                    <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+                    <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#E5E7EB] bg-[#F7F7F7] flex items-center justify-center text-xs text-[#525252]">
                       Cargando física 3D...
                     </div>
                   }
@@ -656,9 +670,10 @@ export function GamificationHubModal({
                     bestScore={catchBestScore}
                     onFinish={onFinishFlashGame}
                     onApplyCoupon={(code) => {
-                      onApplyCoupon(code);
+                      applySanitizedCoupon(code);
                       onClose();
                     }}
+                    onOpenPrizes={() => setTab('prizes')}
                   />
                 </Suspense>
               )}
@@ -666,7 +681,7 @@ export function GamificationHubModal({
               {tab === 'scratch' && (
                 <Suspense
                   fallback={
-                    <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
+                    <div className="h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#E5E7EB] bg-[#F7F7F7] flex items-center justify-center text-xs text-[#525252]">
                       Cargando tarjeta 3D...
                     </div>
                   }
@@ -676,9 +691,10 @@ export function GamificationHubModal({
                     lastScratchPrize={lastScratchPrize}
                     onCompleteScratch={onCompleteScratch}
                     onApplyCoupon={(code) => {
-                      onApplyCoupon(code);
+                      applySanitizedCoupon(code);
                       onClose();
                     }}
+                    onOpenMyPrizes={() => setTab('prizes')}
                   />
                 </Suspense>
               )}
@@ -690,7 +706,7 @@ export function GamificationHubModal({
                   hasCheckedInToday={hasCheckedInToday}
                   onClaimCheckIn={onClaimCheckIn}
                   onApplyCoupon={(code) => {
-                    onApplyCoupon(code);
+                    applySanitizedCoupon(code);
                     onClose();
                   }}
                 />
@@ -746,8 +762,8 @@ export function GamificationHubModal({
                     </div>
 
                     {/* Sub-pestañas + Estado de bolsa */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[#1A1816]/10">
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E5E7EB]">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {(
                           [
                             {
@@ -773,10 +789,10 @@ export function GamificationHubModal({
                                 haptics.tap();
                                 setPrizesSubTab(sub.id);
                               }}
-                              className={`min-h-[36px] px-3 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                              className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                                 selected
-                                  ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
-                                  : 'bg-white text-[#57534E] border-[#1A1816]/12 hover:text-[#1A1816]'
+                                  ? 'bg-[#111827] text-[#FFFFFF] border-[#111827]'
+                                  : 'bg-[#FFFFFF] text-[#525252] border-[#E5E7EB] hover:text-[#111827]'
                               }`}
                             >
                               {sub.label}
@@ -889,40 +905,40 @@ export function GamificationHubModal({
                                         <span>{isCopied ? 'Copiado' : 'Copiar'}</span>
                                       </ActionButton>
 
-                                      <KineticRewardButton
-                                        variant={isActive ? 'forest' : 'ink'}
-                                        readyPulse={!isActive && meetsMinimum}
-                                        onClick={() => {
-                                          haptics.success();
-                                          soundFx.playReward();
-                                          setStampedCoupon(code);
-                                          onApplyCoupon(code);
-                                          try {
-                                            void confetti({
-                                              particleCount: 28,
-                                              spread: 52,
-                                              origin: { y: 0.72 },
-                                              colors: ['#C84B28', '#C49A45', '#1A1816'],
-                                            });
-                                          } catch {
-                                            // ignore in headless test environments
-                                          }
-                                          onClose();
-                                        }}
-                                        className="shrink-0"
-                                      >
-                                        {isActive
-                                          ? 'Cupón Aplicado ✓'
-                                          : 'Aplicar en mi bolsa ahora'}
-                                      </KineticRewardButton>
+                                        <KineticRewardButton
+                                          variant={isActive ? 'forest' : 'ink'}
+                                          readyPulse={!isActive && meetsMinimum}
+                                          onClick={() => {
+                                            haptics.success();
+                                            soundFx.playReward();
+                                            setStampedCoupon(code);
+                                            applySanitizedCoupon(code);
+                                            try {
+                                              void confetti({
+                                                particleCount: 28,
+                                                spread: 52,
+                                                origin: { y: 0.72 },
+                                                colors: ['#C84B28', '#C49A45', '#1A1816'],
+                                              });
+                                            } catch {
+                                              // ignore in headless test environments
+                                            }
+                                            onClose();
+                                          }}
+                                          className="shrink-0"
+                                        >
+                                          {isActive
+                                            ? 'Cupón Aplicado ✓'
+                                            : 'Aplicar en mi bolsa ahora'}
+                                        </KineticRewardButton>
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
-                              );
-                            })
-                          )}
-                        </>
-                      )}
+                                );
+                              })
+                            )}
+                          </>
+                        )}
 
                       {prizesSubTab === 'locked' && (
                         <div className="space-y-2">
@@ -931,7 +947,7 @@ export function GamificationHubModal({
                             return (
                               <div
                                 key={def.code}
-                                className="p-3.5 rounded-2xl bg-[#EFE9DC]/65 border border-[#1A1816]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                                className="p-3.5 rounded-2xl bg-[#F7F7F7] border border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                               >
                                 <div className="space-y-1 min-w-0">
                                   <div className="flex flex-wrap items-center gap-2">
@@ -1021,13 +1037,13 @@ export function GamificationHubModal({
                     </div>
 
                     {/* Vitrina de accesorios 3D desbloqueados por Racha */}
-                    <div className="p-3 rounded-2xl bg-[#EFE9DC]/75 border border-[#1A1816]/10 flex flex-wrap items-center justify-between gap-2">
+                    <div className="p-3 rounded-2xl bg-[#F7F7F7] border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <Crown
                           className="w-4 h-4 text-[#C49A45] shrink-0"
                           aria-hidden="true"
                         />
-                        <span className="text-[11px] font-semibold text-[#1A1816]">
+                        <span className="text-[11px] font-semibold text-[#111827]">
                           Accesorios de tu Compañero 3D (Racha {streakCount}d):
                         </span>
                       </div>

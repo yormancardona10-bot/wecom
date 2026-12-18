@@ -128,10 +128,10 @@ export function BundleBuilderModal({
       <div
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[92vh] bg-[#F5F1E8] text-[#1C1917] border border-[#1C1917]/15 rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-4xl max-h-[92vh] bg-[#FFFFFF] text-[#111827] border border-[#E5E7EB] rounded-3xl shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Cabecera 1px */}
-        <div className="px-5 sm:px-6 py-4 border-b border-[#1C1917]/10 flex items-center justify-between gap-4 bg-white/75">
+        <div className="px-5 sm:px-6 py-4 border-b border-[#E5E7EB] flex items-center justify-between gap-4 bg-[#FFFFFF]">
           <div>
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#C84B28] inline-flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5" aria-hidden="true" />
@@ -156,7 +156,7 @@ export function BundleBuilderModal({
         </div>
 
         {/* Filtro rápido de categorías */}
-        <div className="px-5 sm:px-6 py-2.5 border-b border-[#1C1917]/10 flex items-center gap-2 overflow-x-auto no-scrollbar bg-[#F5F1E8]">
+        <div className="px-5 sm:px-6 py-2.5 border-b border-[#E5E7EB] flex items-center gap-2 overflow-x-auto no-scrollbar bg-[#F7F7F7]">
           <ActionButton
             variant="pill-filter"
             active={activeCategoryFilter === 'all'}
@@ -218,7 +218,7 @@ export function BundleBuilderModal({
                   }`}
                 >
                   <div className="space-y-2">
-                    <div className="relative aspect-square rounded-xl overflow-hidden bg-[#EFECE4]">
+                    <div className="relative aspect-square rounded-xl overflow-hidden bg-[#F7F7F7]">
                       <ResilientImage
                         src={prod.image}
                         alt={prod.name}
@@ -271,9 +271,9 @@ export function BundleBuilderModal({
               </div>
 
               {selectedProducts.length === 0 ? (
-                <div className="p-4 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/10 text-xs text-[#57534E] leading-relaxed">
+                <div className="p-4 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-xs text-[#525252] leading-relaxed">
                   Elige 2 o 3 piezas de colecciones distintas para activar el{' '}
-                  <strong className="text-[#1C1917]">12% de descuento Set</strong>.
+                  <strong className="text-[#111827]">12% de descuento Set</strong>.
                 </div>
               ) : (
                 <ul className="space-y-2">
@@ -282,7 +282,7 @@ export function BundleBuilderModal({
                     return (
                       <li
                         key={prod.id}
-                        className="p-2.5 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/10 flex items-center justify-between gap-2 text-xs"
+                        className="p-2.5 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
                           <p className="font-semibold truncate">{prod.shortLabel}</p>

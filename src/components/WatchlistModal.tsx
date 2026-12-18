@@ -52,9 +52,9 @@ export function WatchlistModal({
       <aside
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md h-full bg-[#F5F1E8] text-[#1C1917] border-l border-[#1C1917]/15 flex flex-col justify-between"
+        className="w-full max-w-md h-full bg-[#FFFFFF] text-[#111827] border-l border-[#E5E7EB] flex flex-col justify-between"
       >
-        <div className="px-5 py-4 border-b border-[#1C1917]/10 flex items-center justify-between gap-3 bg-white/75">
+        <div className="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between gap-3 bg-[#FFFFFF]">
           <div>
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#C84B28] inline-flex items-center gap-1.5">
               <Heart className="w-3.5 h-3.5 fill-[#C84B28]" aria-hidden="true" />
@@ -109,7 +109,7 @@ export function WatchlistModal({
                   className="p-3.5 rounded-2xl bg-white border border-[#1C1917]/12 space-y-3"
                 >
                   <div className="flex gap-3">
-                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-[#EFECE4] shrink-0">
+                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-[#F7F7F7] shrink-0">
                       <ResilientImage
                         src={prod.image}
                         alt={prod.imageAlt}

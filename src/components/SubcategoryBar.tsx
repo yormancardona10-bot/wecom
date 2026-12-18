@@ -210,8 +210,8 @@ export function SubcategoryBar({
           : 'translate-y-0 opacity-100'
       }`}
     >
-      {/* Fila única respirable (44px) */}
-      <div className="min-h-[44px] bg-[#FFFFFF]/96 backdrop-blur-md border-b border-[#1C1917]/10 flex items-center justify-between gap-3 py-1 min-w-0">
+      {/* Fila única respirable (h-11 / 44px) */}
+      <div className="min-h-[44px] h-11 bg-[#FFFFFF]/96 backdrop-blur-md border-b border-[#E5E7EB] flex items-center justify-between gap-3 py-1 min-w-0">
         <div
           role="tablist"
           aria-label="Accesos rápidos de colección"
@@ -229,15 +229,15 @@ export function SubcategoryBar({
                   haptics.tick();
                   onSelectSubfilter(facet.id);
                 }}
-                className={`h-8 px-3 rounded-full text-xs whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+                className={`h-8 px-3 rounded-full text-xs whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827] ${
                   isActive
-                    ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816] font-semibold'
-                    : 'bg-transparent text-[#57534E] border-transparent font-medium hover:bg-[#F7F7F7] hover:text-[#1A1816]'
+                    ? 'bg-[#111827] text-[#FFFFFF] border-[#111827] font-semibold'
+                    : 'bg-transparent text-[#525252] border-transparent font-medium hover:bg-[#F3F4F6] hover:text-[#111827]'
                 }`}
               >
                 <span>{facet.label}</span>
                 {facet.id === 'all' && (
-                  <span className="font-mono text-[11px] tabular-nums opacity-65">
+                  <span className="font-mono text-[11px] tabular-nums opacity-75">
                     ({facet.count})
                   </span>
                 )}
@@ -247,7 +247,7 @@ export function SubcategoryBar({
         </div>
 
         {/* Botón único protagonista: Filtros */}
-        <div className="shrink-0 flex items-center pl-3 border-l border-[#1C1917]/12">
+        <div className="shrink-0 flex items-center pl-3 border-l border-[#E5E7EB]">
           <button
             type="button"
             aria-expanded={isPanelOpen}
@@ -257,10 +257,10 @@ export function SubcategoryBar({
               setIsPanelOpen((prev) => !prev);
               onOpenFilters?.();
             }}
-            className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-full border bg-[#FFFFFF] text-[#1A1816] text-xs font-medium hover:border-[#1A1816] transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+            className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-full border bg-[#FFFFFF] text-[#111827] text-xs font-medium hover:border-[#111827] transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827] ${
               badgeCount > 0 || isPanelOpen
-                ? 'border-[#1A1816]'
-                : 'border-[#1C1917]/18'
+                ? 'border-[#111827]'
+                : 'border-[#E5E7EB]'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -313,14 +313,14 @@ export function SubcategoryBar({
             aria-modal="true"
             aria-label="Panel de filtros editoriales"
             data-lenis-prevent
-            className="fixed inset-x-0 bottom-0 z-50 md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-full md:mt-2 w-full md:w-[440px] max-h-[82vh] md:max-h-[75vh] bg-[#FFFFFF] border border-[#1C1917]/14 rounded-t-2xl md:rounded-2xl shadow-xl flex flex-col overflow-hidden"
+            className="fixed inset-x-0 bottom-0 z-50 md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-full md:mt-2 w-full md:w-[440px] max-h-[82vh] md:max-h-[75vh] bg-[#FFFFFF] border border-[#E5E7EB] rounded-t-2xl md:rounded-2xl shadow-xl flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[#1C1917]/10">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#E5E7EB]">
               <div>
-                <h2 className="text-sm font-semibold text-[#1A1816]">
+                <h2 className="text-sm font-semibold text-[#111827]">
                   Filtros del catálogo
                 </h2>
-                <p className="text-[11px] text-[#57534E]">
+                <p className="text-[11px] text-[#525252]">
                   Refina por colección, orden y rango en COP
                 </p>
               </div>
@@ -329,7 +329,7 @@ export function SubcategoryBar({
                 type="button"
                 onClick={closePanel}
                 aria-label="Cerrar panel de filtros"
-                className="w-8 h-8 rounded-full border border-[#1C1917]/12 bg-[#F7F7F7] text-[#1A1816] hover:border-[#1A1816] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816]"
+                className="w-8 h-8 rounded-full border border-[#E5E7EB] bg-[#F7F7F7] text-[#111827] hover:border-[#111827] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827]"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>

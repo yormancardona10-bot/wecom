@@ -66,7 +66,7 @@ export function PWAInstallButton({
           <div
             data-lenis-prevent
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-[#F5F1E8] border border-[#1C1917]/15 p-6 space-y-4 text-[#1C1917] shadow-2xl"
+            className="w-full max-w-sm rounded-3xl bg-[#FFFFFF] border border-[#E5E7EB] p-6 space-y-4 text-[#111827] shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#C84B28]">

@@ -182,7 +182,7 @@ export function AuthPortalModal({
       <div
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#F5F1E8] border border-[#1C1917]/15 rounded-3xl shadow-2xl p-6 sm:p-8 space-y-6 text-[#1A1816]"
+        className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl shadow-2xl p-6 sm:p-8 space-y-6 text-[#111827]"
       >
         {/* Cabecera con isotipo facetado M */}
         <div className="flex items-start justify-between gap-4 border-b border-[#1C1917]/12 pb-4">
@@ -213,7 +213,7 @@ export function AuthPortalModal({
 
         {/* Estado si ya hay sesión activa */}
         {auth.isAuthenticated && auth.session && (
-          <div className="p-4 rounded-xl bg-[#FAF7F0] border border-[#1C1917]/12 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-4 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
               <p className="text-sm font-semibold text-[#1A1816]">
                 {auth.session.name}
@@ -241,7 +241,7 @@ export function AuthPortalModal({
         )}
 
         {/* Selector de rol */}
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#ECE6DA] border border-[#1C1917]/10">
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F3F4F6] border border-[#E5E7EB]">
           <button
             type="button"
             onClick={() => {
@@ -250,8 +250,8 @@ export function AuthPortalModal({
             }}
             className={`py-2.5 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               role === 'customer'
-                ? 'bg-[#1A1816] text-[#F5F1E8]'
-                : 'text-[#1A1816] hover:bg-white/60'
+                ? 'bg-[#111827] text-[#FFFFFF]'
+                : 'text-[#111827] hover:bg-white'
             }`}
           >
             <User className="w-3.5 h-3.5" aria-hidden="true" />
@@ -265,8 +265,8 @@ export function AuthPortalModal({
             }}
             className={`py-2.5 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               role === 'merchant'
-                ? 'bg-[#045743] text-[#F5F1E8]'
-                : 'text-[#1A1816] hover:bg-white/60'
+                ? 'bg-[#045743] text-[#FFFFFF]'
+                : 'text-[#111827] hover:bg-white'
             }`}
           >
             <Store className="w-3.5 h-3.5" aria-hidden="true" />
@@ -320,13 +320,13 @@ export function AuthPortalModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ej. Laura Gómez"
-                  className="w-full px-3 py-2 rounded-lg border border-[#1C1917]/15 bg-[#FAF7F0] text-sm text-[#1A1816] focus:outline-none focus:border-[#045743]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F7F7F7] text-sm text-[#111827] focus:outline-none focus:border-[#045743]"
                 />
               </label>
 
               {role === 'customer' && (
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-[#57534E]">
+                  <span className="text-xs font-medium text-[#525252]">
                     Ciudad
                   </span>
                   <input
@@ -334,7 +334,7 @@ export function AuthPortalModal({
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="Medellín"
-                    className="w-full px-3 py-2 rounded-lg border border-[#1C1917]/15 bg-[#FAF7F0] text-sm text-[#1A1816] focus:outline-none focus:border-[#045743]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F7F7F7] text-sm text-[#111827] focus:outline-none focus:border-[#045743]"
                   />
                 </label>
               )}
@@ -343,7 +343,7 @@ export function AuthPortalModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-[#57534E]">
+              <span className="text-xs font-medium text-[#525252]">
                 Correo electrónico
               </span>
               <input
@@ -352,12 +352,12 @@ export function AuthPortalModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="correo@ejemplo.co"
-                className="w-full px-3 py-2 rounded-lg border border-[#1C1917]/15 bg-[#FAF7F0] text-sm text-[#1A1816] focus:outline-none focus:border-[#045743]"
+                className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F7F7F7] text-sm text-[#111827] focus:outline-none focus:border-[#045743]"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-[#57534E]">
+              <span className="text-xs font-medium text-[#525252]">
                 Contraseña
               </span>
               <input
@@ -365,14 +365,14 @@ export function AuthPortalModal({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-3 py-2 rounded-lg border border-[#1C1917]/15 bg-[#FAF7F0] text-sm text-[#1A1816] focus:outline-none focus:border-[#045743]"
+                className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F7F7F7] text-sm text-[#111827] focus:outline-none focus:border-[#045743]"
               />
             </label>
           </div>
 
           {/* Campos extra Registro Comerciante (14) */}
           {mode === 'register' && role === 'merchant' && (
-            <div className="p-4 rounded-xl border border-[#1C1917]/12 bg-[#FAF7F0] space-y-3">
+            <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F7F7F7] space-y-3">
               <p className="font-mono text-[10px] uppercase tracking-wider text-[#045743] font-bold">
                 Datos del Comercio · Valle de Aburrá
               </p>

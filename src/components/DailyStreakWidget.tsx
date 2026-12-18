@@ -15,7 +15,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { haptics } from '../utils/haptics';
+import { sanitizePlainText } from '../utils/securitySanitizer';
 import { soundFx } from '../utils/soundFx';
+import { ModuleErrorBoundary } from './ModuleErrorBoundary';
 import { ActionButton } from './ui/ActionButton';
 import { KineticRewardButton } from './ui/KineticRewardButton';
 import type { PetActionCommand, PetActionType, PetSpecies } from './games3d/StreakPet3D';
@@ -114,7 +116,9 @@ export function DailyStreakWidget({
   });
   const [petName, setPetName] = useState<string>(() => {
     try {
-      return window.localStorage.getItem('wecom_pet_name') || 'Max';
+      const saved = window.localStorage.getItem('wecom_pet_name');
+      const cleaned = sanitizePlainText(saved ?? '', 16);
+      return cleaned || 'Max';
     } catch {
       return 'Max';
     }
@@ -137,7 +141,8 @@ export function DailyStreakWidget({
   useEffect(() => {
     try {
       window.localStorage.setItem('wecom_pet_species', species);
-      window.localStorage.setItem('wecom_pet_name', petName);
+      const cleanName = sanitizePlainText(petName, 16) || 'Max';
+      window.localStorage.setItem('wecom_pet_name', cleanName);
     } catch {
       // ignore
     }
@@ -233,29 +238,29 @@ export function DailyStreakWidget({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3 p-4 bg-white rounded-2xl border border-[#1C1917]/15">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-4 bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB]">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-full bg-[#FDECE8] text-[#C84B28] flex items-center justify-center shrink-0">
             <Flame className="w-5 h-5 fill-[#C84B28]" aria-hidden="true" />
           </div>
-          <div>
-            <p className="text-sm font-bold text-[#1A1816] tabular-nums">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-[#111827] tabular-nums">
               Tu racha actual: {streakCount} de 7 días
             </p>
-            <p className="text-xs text-[#57534E]">
+            <p className="text-xs text-[#525252]">
               Día 3: RACHA15 (15%) · Día 5: Envío Gratis · Día 7: RACHA30 (30%) + 100 pts
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECE6DA] text-xs font-bold text-[#1A1816] tabular-nums shrink-0">
+        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3F4F6] border border-[#E5E7EB] text-xs font-bold text-[#111827] tabular-nums shrink-0">
           <Coins className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
           <span>{points} pts</span>
         </div>
       </div>
 
       {/* Mascota Virtual 3D WECOM */}
-      <div className="p-4 bg-white rounded-2xl border border-[#1C1917]/15 space-y-3">
+      <div className="p-4 bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Elegir mascota">
             {PET_OPTIONS.map((opt) => (
@@ -268,10 +273,10 @@ export function DailyStreakWidget({
                   setSpecies(opt.id);
                   setPetName(opt.defaultName);
                 }}
-                className={`min-h-[36px] px-3 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[40px] sm:min-h-[36px] px-3 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   species === opt.id
-                    ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
-                    : 'bg-[#F5F1E8] text-[#57534E] border-[#1A1816]/15 hover:text-[#1A1816]'
+                    ? 'bg-[#111827] text-[#FFFFFF] border-[#111827]'
+                    : 'bg-[#F7F7F7] text-[#525252] border-[#E5E7EB] hover:text-[#111827]'
                 }`}
               >
                 {opt.label}
@@ -279,45 +284,57 @@ export function DailyStreakWidget({
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#F5F1E8] border border-[#1A1816]/12 text-[10px] font-medium text-[#57534E]">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#F7F7F7] border border-[#E5E7EB] text-[10px] font-medium text-[#525252]">
               <Crown className="w-3 h-3 text-[#C49A45]" aria-hidden="true" />
               {accessoryLabel}
             </span>
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#F5F1E8] border border-[#1A1816]/15 rounded-lg focus-within:border-[#C84B28]">
-              <Pencil className="w-3 h-3 text-[#57534E] shrink-0" aria-hidden="true" />
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#F7F7F7] border border-[#E5E7EB] rounded-lg focus-within:border-[#C84B28]">
+              <Pencil className="w-3 h-3 text-[#525252] shrink-0" aria-hidden="true" />
               <input
                 type="text"
                 value={petName}
                 maxLength={16}
-                onChange={(e) => setPetName(e.target.value)}
+                onChange={(e) =>
+                  setPetName(
+                    e.target.value.replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 16)
+                  )
+                }
+                onBlur={() => {
+                  const clean = sanitizePlainText(petName, 16);
+                  const fallback =
+                    PET_OPTIONS.find((o) => o.id === species)?.defaultName ?? 'Max';
+                  setPetName(clean || fallback);
+                }}
                 aria-label="Nombre de tu mascota"
-                className="w-20 bg-transparent text-xs font-bold text-[#1A1816] text-center focus:outline-none"
+                className="w-20 bg-transparent text-xs font-bold text-[#111827] text-center focus:outline-none"
               />
             </label>
           </div>
         </div>
 
-        <Suspense
-          fallback={
-            <div className="h-[245px] sm:h-[280px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
-              Cargando mascota 3D...
-            </div>
-          }
-        >
-          <StreakPet3D
-            species={species}
-            fedToday={fedToday}
-            pettedToday={pettedToday}
-            hasCheckedInToday={hasCheckedInToday}
-            feedTrigger={feedTrigger}
-            petTrigger={petTrigger}
-            actionCommand={actionCommand}
-            resting={resting}
-            streakCount={streakCount}
-            onTapPet={() => dispatchAction('pet')}
-          />
-        </Suspense>
+        <ModuleErrorBoundary moduleName="Mascota 3D WECOM">
+          <Suspense
+            fallback={
+              <div className="h-[245px] sm:h-[280px] w-full rounded-2xl border border-[#E5E7EB] bg-[#F7F7F7] flex items-center justify-center text-xs text-[#525252]">
+                Cargando mascota 3D...
+              </div>
+            }
+          >
+            <StreakPet3D
+              species={species}
+              fedToday={fedToday}
+              pettedToday={pettedToday}
+              hasCheckedInToday={hasCheckedInToday}
+              feedTrigger={feedTrigger}
+              petTrigger={petTrigger}
+              actionCommand={actionCommand}
+              resting={resting}
+              streakCount={streakCount}
+              onTapPet={() => dispatchAction('pet')}
+            />
+          </Suspense>
+        </ModuleErrorBoundary>
 
         {/* Indicadores Hambre, Ánimo, Energía & Racha */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 px-1">

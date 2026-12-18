@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
-import { Eye, Sparkles, Tag } from 'lucide-react';
+import { Check, Copy, Eye, Gift, Sparkles, Tag } from 'lucide-react';
 import { fireEditorialConfetti } from '../../hooks/useGamificationStore';
 import { trackEvent } from '../../utils/analytics';
 import { haptics } from '../../utils/haptics';
+import { sanitizePlainText } from '../../utils/securitySanitizer';
 import { soundFx } from '../../utils/soundFx';
+import { ModuleErrorBoundary } from '../ModuleErrorBoundary';
+import { ActionButton } from '../ui/ActionButton';
 import { KineticRewardButton } from '../ui/KineticRewardButton';
 import { createProceduralPBR, StudioLighting } from './pbrKit';
 import { Scene3DContainer } from './Scene3DContainer';
@@ -635,6 +638,7 @@ interface ScratchCard3DProps {
   lastScratchPrize: string | null;
   onCompleteScratch: (code: string, bonusPoints: number) => void;
   onApplyCoupon: (code: string) => void;
+  onOpenMyPrizes?: () => void;
 }
 
 export function ScratchCard3D({
@@ -642,15 +646,18 @@ export function ScratchCard3D({
   lastScratchPrize,
   onCompleteScratch,
   onApplyCoupon,
+  onOpenMyPrizes,
 }: ScratchCard3DProps) {
   const [revealed, setRevealed] = useState(hasScratchedToday);
   const [scratchPct, setScratchPct] = useState(hasScratchedToday ? 100 : 0);
   const [practiceKey, setPracticeKey] = useState(0);
+  const [copied, setCopied] = useState(false);
   const rewardedOnceRef = useRef(hasScratchedToday);
+  const safeLast = sanitizePlainText(lastScratchPrize ?? '', 24).toUpperCase();
   const prizeCode =
-    lastScratchPrize && lastScratchPrize.toUpperCase().includes('VELOZA')
+    safeLast && safeLast.includes('VELOZA')
       ? 'WECOM25'
-      : lastScratchPrize || 'WECOM25';
+      : safeLast || 'WECOM25';
 
   const handleProgress = (pct: number) => {
     setScratchPct((prev) => (prev === pct ? prev : pct));
@@ -684,60 +691,102 @@ export function ScratchCard3D({
     setPracticeKey((k) => k + 1);
   };
 
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(prizeCode);
+    } catch {
+      // ignore clipboard errors
+    }
+    haptics.tick();
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+
   const progressRatio = Math.min(100, Math.round((scratchPct / 55) * 100));
 
   return (
     <div className="space-y-4">
-      <Scene3DContainer
-        key={practiceKey}
-        customLighting
-        cameraPosition={[0, 0.1, 4.2]}
-        fov={38}
-        className="touch-none select-none"
-        overlay={
-          !revealed ? (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-full bg-white border border-[#1A1816]/15 shadow-xs pointer-events-none flex items-center gap-2.5">
-              <span className="text-[11px] font-mono font-semibold text-[#1A1816] tabular-nums whitespace-nowrap">
-                Raspado: {scratchPct}% / 55%
-              </span>
-              <span className="w-16 h-1.5 rounded-full bg-[#EFE9DC] overflow-hidden shrink-0">
-                <span
-                  className="block h-full bg-[#C49A45] transition-all duration-150"
-                  style={{ width: `${progressRatio}%` }}
-                />
-              </span>
-            </div>
-          ) : null
-        }
-      >
-        <ScratchScene
-          revealed={revealed}
-          prizeCode={prizeCode}
-          onProgress={handleProgress}
-          onReveal={handleReveal}
-        />
-      </Scene3DContainer>
+      <ModuleErrorBoundary moduleName="Raspa y Gana 3D">
+        <Scene3DContainer
+          key={practiceKey}
+          customLighting
+          cameraPosition={[0, 0.1, 4.2]}
+          fov={38}
+          className="touch-none select-none"
+          overlay={
+            !revealed ? (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E5E7EB] shadow-xs pointer-events-none flex items-center gap-2.5">
+                <span className="text-[11px] font-mono font-semibold text-[#111827] tabular-nums whitespace-nowrap">
+                  Raspado: {scratchPct}% / 55%
+                </span>
+                <span className="w-16 h-1.5 rounded-full bg-[#F3F4F6] overflow-hidden shrink-0">
+                  <span
+                    className="block h-full bg-[#C49A45] transition-all duration-150"
+                    style={{ width: `${progressRatio}%` }}
+                  />
+                </span>
+              </div>
+            ) : null
+          }
+        >
+          <ScratchScene
+            revealed={revealed}
+            prizeCode={prizeCode}
+            onProgress={handleProgress}
+            onReveal={handleReveal}
+          />
+        </Scene3DContainer>
+      </ModuleErrorBoundary>
 
       {revealed ? (
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-[#FFFDF7] to-[#F9F2DF] border border-[#C49A45]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-[#045743]/10 text-[#045743] flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" aria-hidden="true" />
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#C49A45] shadow-xs flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-[#045743]/10 text-[#045743] flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-[#111827]">
+                  ¡Premio revelado: {prizeCode}!
+                </p>
+                <p className="text-xs text-[#525252]">
+                  +40 Puntos WECOM sumados a tu cuenta · 25% OFF desde $60.000 COP.
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-bold text-[#1A1816]">
-                ¡Premio revelado: {prizeCode}!
-              </p>
-              <p className="text-xs text-[#57534E]">
-                +40 Puntos WECOM sumados a tu cuenta.
-              </p>
-            </div>
+            <span className="font-mono text-xs font-bold text-[#C84B28] px-2.5 py-1 rounded-lg bg-[#F7F7F7] border border-dashed border-[#C84B28]/40 shrink-0">
+              {prizeCode}
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-dashed border-[#E5E7EB]">
+            <ActionButton
+              variant="ghost"
+              size="sm"
+              onClick={handleCopy}
+              className="min-h-[44px] border border-[#E5E7EB]"
+            >
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              {copied ? 'Copiado' : 'Copiar código'}
+            </ActionButton>
+            {onOpenMyPrizes && (
+              <ActionButton
+                variant="secondary"
+                size="sm"
+                onClick={onOpenMyPrizes}
+                className="min-h-[44px]"
+              >
+                <Gift className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
+                Ver en Mis Premios
+              </ActionButton>
+            )}
             <button
               type="button"
               onClick={handlePracticeAgain}
-              className="min-h-[44px] px-3 rounded-full border border-[#1A1816]/15 bg-white hover:bg-[#EFE9DC] text-xs font-medium text-[#1A1816] transition-colors cursor-pointer"
+              className="min-h-[44px] px-3 rounded-full border border-[#E5E7EB] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-xs font-medium text-[#111827] transition-colors cursor-pointer"
             >
               Raspar de nuevo
             </button>

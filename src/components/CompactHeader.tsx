@@ -127,7 +127,8 @@ export function CompactHeader({
   onOpenCart,
   onFilterChange,
 }: CompactHeaderProps) {
-  const { isHidden } = useScrollDirection(8);
+  const { isHidden, scrollY } = useScrollDirection(8);
+  const isScrolled = scrollY > 8;
   const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
   const [isPrefsOpen, setIsPrefsOpen] = useState(false);
   const [prefsSearchDraft, setPrefsSearchDraft] = useState(query);
@@ -204,9 +205,14 @@ export function CompactHeader({
   );
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-30 w-full">
-      {/* NIVEL 1: Barra Principal Sticky (56px, Blanco Galería) */}
-      <div className="relative z-20 h-[56px] w-full min-w-0 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E5E5E5] px-2 sm:px-5 flex items-center justify-between gap-1.5 sm:gap-2.5">
+    <header
+      ref={headerRef}
+      className={`sticky top-0 z-30 w-full transition-shadow duration-200 ${
+        isScrolled ? 'shadow-[0_4px_20px_rgba(17,24,39,0.06)]' : ''
+      }`}
+    >
+      {/* NIVEL 1: Barra Principal Sticky (h-14 / 56px, Blanco Galería) */}
+      <div className="relative z-20 h-[56px] w-full min-w-0 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E5E7EB] px-2 sm:px-5 flex items-center justify-between gap-1.5 sm:gap-2.5">
         {/* Izquierda: Isotipo WECOM + Botón textual Menú (Mega-Menú Editorial 4 columnas) */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <button
@@ -216,10 +222,10 @@ export function CompactHeader({
               setIsPrefsOpen(false);
               onGoHome();
             }}
-            className="min-h-[44px] px-1 flex items-center gap-2 shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816]"
+            className="min-h-[44px] px-1 flex items-center gap-2 shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827]"
           >
             <GeometricBrandMark variant="W" size={26} />
-            <span className="font-extrabold text-sm tracking-[0.2em] text-[#1A1816] uppercase">
+            <span className="font-extrabold text-sm tracking-[0.2em] text-[#111827] uppercase">
               WECOM
             </span>
           </button>
@@ -233,10 +239,10 @@ export function CompactHeader({
             aria-label="Abrir Menú Editorial WECOM"
             aria-expanded={isMegaMenuOpen}
             aria-controls="wecom-editorial-megamenu"
-            className={`h-9 px-2.5 sm:px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+            className={`h-9 px-2.5 sm:px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827] ${
               isMegaMenuOpen
-                ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
-                : 'bg-[#FFFFFF] text-[#1A1816] border-[#1C1917]/15 hover:border-[#1A1816]'
+                ? 'bg-[#111827] text-[#FFFFFF] border-[#111827]'
+                : 'bg-[#FFFFFF] text-[#111827] border-[#E5E7EB] hover:border-[#111827]'
             }`}
           >
             <span>Menú</span>
@@ -249,25 +255,25 @@ export function CompactHeader({
           </button>
         </div>
 
-        {/* Centro: Buscador integrado (Ctrl+K / Cmd+K) */}
+        {/* Centro: Buscador redondeado integrado (Ctrl+K / Cmd+K) sobre #F3F4F6 */}
         <button
           type="button"
           onClick={onOpenSearchPalette}
           aria-label="Buscar piezas, marcas o categorías"
-          className="w-9 h-9 sm:w-auto sm:flex-1 sm:max-w-sm lg:max-w-md sm:min-h-[38px] px-0 sm:px-3.5 rounded-lg bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#1A1816]/12 flex items-center justify-center sm:justify-between gap-2 text-left transition-colors duration-150 cursor-pointer min-w-0 shrink-0 sm:shrink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816]"
+          className="w-9 h-9 sm:w-auto sm:flex-1 sm:max-w-sm lg:max-w-md px-0 sm:px-3.5 rounded-full bg-[#F3F4F6] hover:bg-[#E5E7EB]/70 border border-[#E5E7EB] flex items-center justify-center sm:justify-between gap-2 text-left transition-colors duration-150 cursor-pointer min-w-0 shrink-0 sm:shrink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827]"
         >
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <Search
-              className="w-3.5 h-3.5 text-[#57534E] shrink-0"
+              className="w-3.5 h-3.5 text-[#525252] shrink-0"
               aria-hidden="true"
             />
-            <span className="hidden sm:inline text-xs text-[#57534E] truncate">
+            <span className="hidden sm:inline text-xs text-[#525252] truncate">
               {query.trim()
                 ? query
                 : 'Buscar piezas, marcas o categorías...'}
             </span>
           </div>
-          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E5E5] text-[10px] font-mono font-semibold text-[#57534E] shrink-0">
+          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E5E7EB] text-[10px] font-mono font-semibold text-[#525252] shrink-0">
             Ctrl+K
           </kbd>
         </button>
@@ -279,7 +285,7 @@ export function CompactHeader({
               type="button"
               onClick={onOpenSellerPublish}
               aria-label="Vender o publicar producto"
-              className="h-9 px-2 sm:px-2.5 rounded-lg border border-[#1C1917]/18 bg-[#FFFFFF] hover:border-[#C84B28] text-[#1A1816] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816]"
+              className="h-9 px-2 sm:px-2.5 rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] hover:border-[#C84B28] text-[#111827] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827]"
             >
               <Plus className="w-3.5 h-3.5 text-[#C84B28] shrink-0" aria-hidden="true" />
               <span className="hidden md:inline">Vender</span>
@@ -583,7 +589,7 @@ export function CompactHeader({
 
       {/* NIVEL 2: Barra Despejada de 4 Filtros Rápidos + Preferencias + Tiendas Oficiales */}
       <div
-        className={`relative z-10 min-h-[54px] py-1.5 bg-[#FFFFFF]/96 backdrop-blur-md border-b border-[#E5E5E5] px-3 sm:px-6 lg:px-8 flex items-center transition-all duration-200 ease-out will-change-transform ${
+        className={`relative z-10 min-h-[54px] py-1.5 bg-[#FFFFFF]/96 backdrop-blur-md border-b border-[#E5E7EB] px-3 sm:px-6 lg:px-8 flex items-center transition-all duration-200 ease-out will-change-transform ${
           isHidden
             ? '-translate-y-full opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100'
@@ -609,10 +615,10 @@ export function CompactHeader({
                   whileTap={{ scale: 0.97 }}
                   aria-pressed={active}
                   onClick={() => onFilterChange(opt.id)}
-                  className={`snap-start min-h-[40px] sm:min-h-[36px] px-3.5 sm:px-4 rounded-lg text-[13px] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+                  className={`snap-start min-h-[40px] sm:min-h-[36px] px-3.5 sm:px-4 rounded-lg text-[13px] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827] ${
                     active
-                      ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816] font-semibold shadow-xs'
-                      : 'bg-transparent text-[#57534E] border-transparent font-medium hover:text-[#1A1816] hover:bg-[#F7F7F7]'
+                      ? 'bg-[#111827] text-[#FFFFFF] border-[#111827] font-semibold shadow-xs'
+                      : 'bg-transparent text-[#525252] border-transparent font-medium hover:text-[#111827] hover:bg-[#F7F7F7]'
                   }`}
                 >
                   {opt.label}
@@ -631,10 +637,10 @@ export function CompactHeader({
               aria-label="Filtros de búsqueda y preferencias"
               aria-expanded={isPrefsOpen}
               aria-controls="header-search-prefs-popover"
-              className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+              className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827] ${
                 isPrefsOpen || hasExtraFilterActive
-                  ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
-                  : 'bg-[#FFFFFF] text-[#1A1816] border-[#1A1816]/12 hover:bg-[#F7F7F7]'
+                  ? 'bg-[#111827] text-[#FFFFFF] border-[#111827]'
+                  : 'bg-[#FFFFFF] text-[#111827] border-[#E5E7EB] hover:bg-[#F7F7F7]'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -643,7 +649,7 @@ export function CompactHeader({
 
             <span
               aria-hidden="true"
-              className="hidden sm:block h-5 w-px bg-[#1A1816]/12 shrink-0"
+              className="hidden sm:block h-5 w-px bg-[#E5E7EB] shrink-0"
             />
 
             <m.button
@@ -651,10 +657,10 @@ export function CompactHeader({
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.97 }}
               onClick={onOpenOfficialStores}
-              className={`min-h-[40px] sm:min-h-[36px] px-3 sm:px-4 rounded-lg text-[13px] font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
+              className={`min-h-[40px] sm:min-h-[36px] px-3 sm:px-4 rounded-lg text-[13px] font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827] ${
                 activeStore
                   ? 'bg-[#045743] text-[#FFFFFF] border-[#045743] shadow-xs'
-                  : 'bg-[#FFFFFF] text-[#1A1816] border-[#1A1816]/12 hover:bg-[#F7F7F7] hover:border-[#045743]/35 hover:text-[#045743]'
+                  : 'bg-[#FFFFFF] text-[#111827] border-[#E5E7EB] hover:bg-[#F7F7F7] hover:border-[#045743]/35 hover:text-[#045743]'
               }`}
             >
               <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -669,7 +675,7 @@ export function CompactHeader({
                 id="header-search-prefs-popover"
                 role="dialog"
                 aria-label="Preferencias y filtros del catálogo"
-                className="absolute right-0 top-full mt-2 w-[300px] sm:w-[340px] rounded-2xl bg-[#FFFFFF] border border-[#1C1917]/15 shadow-xl p-4 space-y-4 z-50 text-[#1A1816]"
+                className="absolute right-0 top-full mt-2 w-[300px] sm:w-[340px] rounded-2xl bg-[#FFFFFF] border border-[#E5E7EB] shadow-xl p-4 space-y-4 z-50 text-[#111827]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-bold text-[#1A1816]">

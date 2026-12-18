@@ -114,7 +114,7 @@ export function OrderEscrowTracker({
   const statusLabel = formatEscrowStatusLabel(status);
 
   return (
-    <div className="mt-3 p-4 rounded-xl bg-[#F5F1E8] border border-[#1C1917]/12 space-y-4 text-[#1C1917]">
+    <div className="mt-3 p-4 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] space-y-4 text-[#111827]">
       {/* Estado Actual */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -214,7 +214,7 @@ export function OrderEscrowTracker({
                 onChange={(e) => setPinInput(e.target.value)}
                 placeholder={`PIN (${pin})`}
                 aria-label="PIN de entrega de 6 dígitos"
-                className="w-36 min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 text-xs font-mono bg-[#F5F1E8] border border-[#1A1816]/20 rounded-md focus:outline-none focus:border-[#1A1816]"
+                className="w-36 min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 text-xs font-mono bg-[#F3F4F6] border border-[#E5E7EB] rounded-md text-[#111827] focus:outline-none focus:border-[#045743]"
               />
               <ActionButton
                 variant="primary"

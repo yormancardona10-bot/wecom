@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { trackEvent } from '../utils/analytics';
+import { sanitizePlainText } from '../utils/securitySanitizer';
+import { tabSyncBus } from '../utils/tabSyncBus';
+
+export function normalizeCouponCode(raw: string): string {
+  return sanitizePlainText(raw, 24).toUpperCase().replace(/\s+/g, '');
+}
 
 export interface GamificationState {
   points: number;
@@ -132,6 +138,28 @@ export function useGamificationStore() {
     }
   }, [state]);
 
+  // Sincronización entre pestañas con prevención de eco de tabSyncBus y storage events
+  useEffect(() => {
+    const unsubscribe = tabSyncBus.subscribe((event) => {
+      if (
+        event.type === 'CACHE_UPDATED' &&
+        event.meta?.domain === 'gamification'
+      ) {
+        setState(loadGamificationState());
+      }
+    });
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) {
+        setState(loadGamificationState());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
   const today = getTodayISO();
   const hasCheckedInToday = state.lastCheckInDate === today;
   const hasScratchedToday = state.lastScratchDate === today;
@@ -187,38 +215,53 @@ export function useGamificationStore() {
           : prev.unlockedCoupons,
     }));
 
+    tabSyncBus.emit('CACHE_UPDATED', {
+      meta: {
+        domain: 'gamification',
+        action: 'checkin',
+        coupon: unlockedCoupon ?? '',
+      },
+    });
     fireEditorialConfetti();
     trackEvent({ type: 'game_played', meta: `streak-day-${nextStreak}` });
     return { ok: true, earnedPoints, unlockedCoupon, newStreak: nextStreak };
   };
 
   const completeScratch = (prizeCode: string, bonusPoints = 40) => {
+    const cleanCode = normalizeCouponCode(prizeCode) || 'WECOM25';
     setState((prev) => ({
       ...prev,
       points: prev.points + bonusPoints,
       lastScratchDate: today,
-      lastScratchPrize: prizeCode,
-      unlockedCoupons: prev.unlockedCoupons.includes(prizeCode)
+      lastScratchPrize: cleanCode,
+      unlockedCoupons: prev.unlockedCoupons.includes(cleanCode)
         ? prev.unlockedCoupons
-        : [prizeCode, ...prev.unlockedCoupons],
+        : [cleanCode, ...prev.unlockedCoupons],
     }));
+    tabSyncBus.emit('CACHE_UPDATED', {
+      meta: { domain: 'gamification', action: 'scratch', coupon: cleanCode },
+    });
     fireEditorialConfetti();
-    trackEvent({ type: 'game_played', meta: `scratch-${prizeCode}` });
+    trackEvent({ type: 'game_played', meta: `scratch-${cleanCode}` });
   };
 
   const completeFlashGame = (score: number, prizeCode: string | null) => {
     const earnedPoints = Math.max(15, score);
+    const cleanCode = prizeCode ? normalizeCouponCode(prizeCode) : null;
     setState((prev) => ({
       ...prev,
       points: prev.points + earnedPoints,
       catchBestScore: Math.max(prev.catchBestScore, score),
       lastFlashGameDate: today,
       unlockedCoupons:
-        prizeCode && !prev.unlockedCoupons.includes(prizeCode)
-          ? [prizeCode, ...prev.unlockedCoupons]
+        cleanCode && !prev.unlockedCoupons.includes(cleanCode)
+          ? [cleanCode, ...prev.unlockedCoupons]
           : prev.unlockedCoupons,
     }));
-    if (prizeCode) fireEditorialConfetti();
+    tabSyncBus.emit('CACHE_UPDATED', {
+      meta: { domain: 'gamification', action: 'catch', coupon: cleanCode ?? '' },
+    });
+    if (cleanCode) fireEditorialConfetti();
     trackEvent({ type: 'game_played', meta: `flash-${score}` });
   };
 
@@ -227,35 +270,45 @@ export function useGamificationStore() {
     prizeCode: string | null,
     prizeLabel: string
   ) => {
+    const cleanCode = prizeCode ? normalizeCouponCode(prizeCode) : null;
+    const cleanLabel = sanitizePlainText(prizeLabel, 80);
     setState((prev) => ({
       ...prev,
       points: prev.points + bonusPoints,
       lastWheelDate: today,
-      lastWheelPrize: prizeCode ?? prizeLabel,
+      lastWheelPrize: cleanCode ?? cleanLabel,
       unlockedCoupons:
-        prizeCode && !prev.unlockedCoupons.includes(prizeCode)
-          ? [prizeCode, ...prev.unlockedCoupons]
+        cleanCode && !prev.unlockedCoupons.includes(cleanCode)
+          ? [cleanCode, ...prev.unlockedCoupons]
           : prev.unlockedCoupons,
     }));
+    tabSyncBus.emit('CACHE_UPDATED', {
+      meta: { domain: 'gamification', action: 'wheel', coupon: cleanCode ?? '' },
+    });
     fireEditorialConfetti();
     trackEvent({
       type: 'game_played',
-      meta: `wheel-${prizeCode ?? prizeLabel}`,
+      meta: `wheel-${cleanCode ?? cleanLabel}`,
     });
   };
 
   const claimMysteryBox = (giftName: string, bonusCoupon: string) => {
+    const cleanGift = sanitizePlainText(giftName, 80);
+    const cleanCode = normalizeCouponCode(bonusCoupon) || 'MYSTERY35';
     setState((prev) => ({
       ...prev,
       points: prev.points + 60,
       mysteryBoxClaimed: true,
-      mysteryGiftName: giftName,
-      unlockedCoupons: prev.unlockedCoupons.includes(bonusCoupon)
+      mysteryGiftName: cleanGift,
+      unlockedCoupons: prev.unlockedCoupons.includes(cleanCode)
         ? prev.unlockedCoupons
-        : [bonusCoupon, ...prev.unlockedCoupons],
+        : [cleanCode, ...prev.unlockedCoupons],
     }));
+    tabSyncBus.emit('CACHE_UPDATED', {
+      meta: { domain: 'gamification', action: 'mystery', coupon: cleanCode },
+    });
     fireEditorialConfetti();
-    trackEvent({ type: 'game_played', meta: `mystery-${bonusCoupon}` });
+    trackEvent({ type: 'game_played', meta: `mystery-${cleanCode}` });
   };
 
   const addRecentSearch = (term: string) => {

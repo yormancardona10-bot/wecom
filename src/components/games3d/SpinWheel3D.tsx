@@ -1,16 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Clock, Disc, Sparkles, Tag, Volume2, VolumeX } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Copy,
+  Disc,
+  Gift,
+  Sparkles,
+  Tag,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { fireEditorialConfetti } from '../../hooks/useGamificationStore';
 import { trackEvent } from '../../utils/analytics';
 import { haptics } from '../../utils/haptics';
+import { sanitizePlainText } from '../../utils/securitySanitizer';
 import {
   isSfxEnabled,
   soundFx,
   subscribeSfx,
   toggleSfxEnabled,
 } from '../../utils/soundFx';
+import { ModuleErrorBoundary } from '../ModuleErrorBoundary';
 import { ActionButton } from '../ui/ActionButton';
 import { KineticRewardButton } from '../ui/KineticRewardButton';
 import {
@@ -19,209 +33,186 @@ import {
 } from './pbrKit';
 import { ContactShadows } from '@react-three/drei';
 import { Scene3DContainer, usePrefersReducedMotion } from './Scene3DContainer';
-import { createLabelTexture } from './textTexture';
+import {
+  clampAnisotropy,
+  createLabelTexture,
+  createWheelSliceTexture,
+  resolveWheelTextureResolution,
+  type WheelSliceIcon,
+} from './textTexture';
 
 export interface WheelSegment {
   id: string;
   topText: string;
   bottomText: string;
-  icon: 'points' | 'tag' | 'shipping' | 'crown';
+  subtitleText: string;
+  icon: WheelSliceIcon;
   points: number;
   couponCode: string | null;
+  minOrderCop: number;
+  probabilityPct: number;
   color: string;
   textColor: string;
+  badgeBgColor?: string;
   title: string;
   description: string;
+  liveSummary: string;
 }
 
-const SEGMENTS: WheelSegment[] = [
+export const WHEEL_SEGMENTS: WheelSegment[] = [
   {
     id: 'pts50',
-    topText: '+50',
-    bottomText: 'PUNTOS',
+    topText: '+50 PTS',
+    bottomText: 'SALDO CLUB',
+    subtitleText: 'SALDO CLUB',
     icon: 'points',
     points: 50,
     couponCode: null,
-    color: '#F5F1E8',
-    textColor: '#1A1816',
+    minOrderCop: 0,
+    probabilityPct: 12.5,
+    color: '#F8F6F1',
+    textColor: '#111827',
+    badgeBgColor: 'rgba(17, 24, 39, 0.08)',
     title: '+50 Puntos WECOM',
-    description: 'Sumados al instante a tu rango editorial.',
+    description: 'Sumados al instante a tu rango editorial (sin mínimo).',
+    liveSummary: '+50 PTS directos a tu cuenta',
   },
   {
     id: 'wecom25',
-    topText: '25%',
-    bottomText: 'OFF',
+    topText: '25% OFF',
+    bottomText: 'MÍN. $60.000',
+    subtitleText: 'MÍN. $60.000',
     icon: 'tag',
     points: 20,
     couponCode: 'WECOM25',
-    color: '#C84B28',
-    textColor: '#F5F1E8',
+    minOrderCop: 60000,
+    probabilityPct: 12.5,
+    color: '#B93F1E',
+    textColor: '#FFFFFF',
+    badgeBgColor: 'rgba(0, 0, 0, 0.24)',
     title: '25% OFF · WECOM25',
-    description: 'Descuento extra desde $60.000 COP + 20 pts.',
+    description: 'Descuento del 25% desde $60.000 COP + 20 pts.',
+    liveSummary: '25% OFF en compras desde $60.000 COP',
   },
   {
     id: 'pts60',
-    topText: '+60',
-    bottomText: 'PUNTOS',
+    topText: '+60 PTS',
+    bottomText: 'IMPULSO VIP',
+    subtitleText: 'IMPULSO VIP',
     icon: 'points',
     points: 60,
     couponCode: null,
-    color: '#1A1816',
-    textColor: '#F5F1E8',
+    minOrderCop: 0,
+    probabilityPct: 12.5,
+    color: '#111827',
+    textColor: '#FFFFFF',
+    badgeBgColor: 'rgba(255, 255, 255, 0.14)',
     title: '+60 Puntos Club WECOM',
     description: 'Acelera hacia tu rango Coleccionista WECOM.',
+    liveSummary: '+60 PTS para subir de rango Club',
   },
   {
     id: 'envio',
-    topText: 'ENVÍO',
-    bottomText: 'GRATIS',
+    topText: 'ENVÍO $0',
+    bottomText: 'SIN MÍNIMO',
+    subtitleText: 'SIN MÍNIMO',
     icon: 'shipping',
     points: 25,
     couponCode: 'ENVIOGRATIS',
+    minOrderCop: 0,
+    probabilityPct: 12.5,
     color: '#045743',
-    textColor: '#F5F1E8',
+    textColor: '#FFFFFF',
+    badgeBgColor: 'rgba(0, 0, 0, 0.24)',
     title: 'Envío Gratis · ENVIOGRATIS',
-    description: 'Despacho nacional $0 COP + 25 pts.',
+    description: 'Despacho nacional $0 COP sin monto mínimo + 25 pts.',
+    liveSummary: 'Envío nacional $0 COP sin mínimo',
   },
   {
     id: 'wecom30',
-    topText: '30%',
-    bottomText: 'OFF',
+    topText: '30% OFF',
+    bottomText: 'MÍN. $60.000',
+    subtitleText: 'MÍN. $60.000',
     icon: 'tag',
     points: 30,
     couponCode: 'WECOM30',
+    minOrderCop: 60000,
+    probabilityPct: 12.5,
     color: '#C49A45',
-    textColor: '#1A1816',
+    textColor: '#111827',
+    badgeBgColor: 'rgba(255, 255, 255, 0.34)',
     title: '30% OFF · WECOM30',
-    description: 'Cupón editorial de 30% extra + 30 pts.',
+    description: 'Cupón editorial de 30% extra desde $60.000 COP + 30 pts.',
+    liveSummary: '30% OFF en compras desde $60.000 COP',
   },
   {
     id: 'pts100',
-    topText: '+100',
-    bottomText: 'PUNTOS',
+    topText: '+100 PTS',
+    bottomText: 'BONO DIRECTO',
+    subtitleText: 'BONO DIRECTO',
     icon: 'points',
     points: 100,
     couponCode: null,
-    color: '#F5F1E8',
-    textColor: '#1A1816',
+    minOrderCop: 0,
+    probabilityPct: 12.5,
+    color: '#EFECE5',
+    textColor: '#111827',
+    badgeBgColor: 'rgba(17, 24, 39, 0.08)',
     title: '+100 Puntos WECOM',
     description: 'Gran impulso directo a tu billetera de puntos.',
+    liveSummary: '+100 PTS directos a tu billetera',
   },
   {
     id: 'wecom35',
-    topText: '35%',
-    bottomText: 'OFF',
+    topText: '35% OFF',
+    bottomText: 'MÍN. $50.000',
+    subtitleText: 'MÍN. $50.000',
     icon: 'crown',
     points: 40,
     couponCode: 'WECOM35',
-    color: '#C84B28',
-    textColor: '#F5F1E8',
+    minOrderCop: 50000,
+    probabilityPct: 12.5,
+    color: '#993014',
+    textColor: '#FFFFFF',
+    badgeBgColor: 'rgba(0, 0, 0, 0.24)',
     title: '35% OFF · WECOM35',
     description: '35% adicional desde $50.000 COP + 40 pts.',
+    liveSummary: '35% OFF en compras desde $50.000 COP',
   },
   {
     id: 'wecom40',
-    topText: '40%',
-    bottomText: 'OFF',
+    topText: '40% OFF',
+    bottomText: 'MÍN. $80.000',
+    subtitleText: 'MÍN. $80.000',
     icon: 'crown',
     points: 50,
     couponCode: 'WECOM40',
+    minOrderCop: 80000,
+    probabilityPct: 12.5,
     color: '#1A1816',
-    textColor: '#E5C675',
+    textColor: '#F3D27A',
+    badgeBgColor: 'rgba(243, 210, 122, 0.14)',
     title: '40% OFF · WECOM40',
-    description: 'Premio mayor de la ruleta + 50 pts.',
+    description: 'Premio mayor VIP desde $80.000 COP + 50 pts.',
+    liveSummary: '40% OFF VIP desde $80.000 COP',
   },
 ];
 
-const SEGMENT_COUNT = SEGMENTS.length;
+const SEGMENT_COUNT = WHEEL_SEGMENTS.length;
 const SEGMENT_ANGLE = (Math.PI * 2) / SEGMENT_COUNT;
 
-function drawSegmentIcon(
-  ctx: CanvasRenderingContext2D,
-  kind: WheelSegment['icon'],
-  color: string
-) {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = 14;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  if (kind === 'points') {
-    ctx.beginPath();
-    ctx.moveTo(512, 650);
-    ctx.lineTo(558, 706);
-    ctx.lineTo(512, 762);
-    ctx.lineTo(466, 706);
-    ctx.closePath();
-    ctx.fill();
-  } else if (kind === 'tag') {
-    ctx.beginPath();
-    ctx.roundRect(452, 662, 120, 82, 16);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(482, 703, 9, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (kind === 'shipping') {
-    ctx.beginPath();
-    ctx.roundRect(458, 664, 108, 82, 12);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(458, 694);
-    ctx.lineTo(566, 694);
-    ctx.moveTo(512, 664);
-    ctx.lineTo(512, 746);
-    ctx.stroke();
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(452, 744);
-    ctx.lineTo(462, 672);
-    ctx.lineTo(494, 706);
-    ctx.lineTo(512, 656);
-    ctx.lineTo(530, 706);
-    ctx.lineTo(562, 672);
-    ctx.lineTo(572, 744);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function createRadialSegmentTexture(seg: WheelSegment): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 1024;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, 1024, 1024);
-
-    const rad = ctx.createRadialGradient(512, 490, 40, 512, 490, 460);
-    rad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-    rad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = rad;
-    ctx.fillRect(0, 0, 1024, 1024);
-
-    ctx.fillStyle = seg.textColor;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
-    ctx.shadowBlur = 12;
-    ctx.shadowOffsetY = 4;
-
-    ctx.font = '900 185px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(seg.topText, 512, 325);
-
-    ctx.font = '800 96px system-ui, -apple-system, sans-serif';
-    ctx.fillText(seg.bottomText, 512, 510);
-
-    drawSegmentIcon(ctx, seg.icon, seg.textColor);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
+/**
+ * Resuelve de forma determinista el índice del gajo situado exactamente
+ * bajo el puntero de las 12 en punto dado el ángulo Z del tambor.
+ */
+export function resolveSegmentIndexFromWheelAngle(
+  wheelAngleRad: number,
+  segmentCount: number = SEGMENT_COUNT
+): number {
+  const twoPi = Math.PI * 2;
+  const step = twoPi / segmentCount;
+  const normAngle = (((-wheelAngleRad) % twoPi) + twoPi) % twoPi;
+  return Math.round(normAngle / step) % segmentCount;
 }
 
 function createDeptSignTexture(
@@ -229,7 +220,8 @@ function createDeptSignTexture(
   subtitle: string,
   bgColor: string,
   textColor: string,
-  borderColor: string
+  borderColor: string,
+  maxAnisotropy: number = 8
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -250,12 +242,15 @@ function createDeptSignTexture(
     ctx.fillText(label, 256, 68);
 
     ctx.font = '600 22px system-ui, -apple-system, sans-serif';
-    ctx.globalAlpha = 0.8;
+    ctx.globalAlpha = 0.84;
     ctx.fillText(subtitle, 256, 120);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = clampAnisotropy(maxAnisotropy);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -797,7 +792,9 @@ interface WheelSceneProps {
   spinning: boolean;
   winnerIndex: number | null;
   hasSpunToday: boolean;
+  textureSize: 1024 | 2048;
   onSpinTick: (remainingSec: number, progress: number) => void;
+  onActiveSliceChange: (idx: number) => void;
   onSwipeStart: (omega: number, dir: 1 | -1) => void;
   onSpinFinish: (winIdx: number) => void;
 }
@@ -807,12 +804,15 @@ function WheelScene({
   spinning,
   winnerIndex,
   hasSpunToday,
+  textureSize,
   onSpinTick,
+  onActiveSliceChange,
   onSwipeStart,
   onSpinFinish,
 }: WheelSceneProps) {
   const reducedMotion = usePrefersReducedMotion();
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
+  const maxAnisotropy = clampAnisotropy(gl.capabilities.getMaxAnisotropy());
   const wheelGroupRef = useRef<THREE.Group>(null);
   const pointerGroupRef = useRef<THREE.Group>(null);
   const winLightRef = useRef<THREE.PointLight>(null);
@@ -824,6 +824,7 @@ function WheelScene({
   const spinDirRef = useRef<1 | -1>(-1);
   const isSpinningRef = useRef(false);
   const lastPinIndexRef = useRef<number>(0);
+  const lastReportedSliceRef = useRef<number>(0);
   const pointerAngleRef = useRef<number>(0);
   const pointerVelRef = useRef<number>(0);
   const lastHudEmitRef = useRef<number>(0);
@@ -919,8 +920,20 @@ function WheelScene({
   }, []);
 
   const segmentTextures = useMemo(
-    () => SEGMENTS.map((seg) => createRadialSegmentTexture(seg)),
-    []
+    () =>
+      WHEEL_SEGMENTS.map((seg) =>
+        createWheelSliceTexture(
+          {
+            topText: seg.topText,
+            subtitleText: seg.subtitleText,
+            icon: seg.icon,
+            textColor: seg.textColor,
+            badgeBgColor: seg.badgeBgColor,
+          },
+          { size: textureSize, maxAnisotropy }
+        )
+      ),
+    [textureSize, maxAnisotropy]
   );
   const centerTexture = useMemo(
     () =>
@@ -929,8 +942,9 @@ function WheelScene({
         fontSize: 132,
         width: 512,
         height: 256,
+        maxAnisotropy,
       }),
-    []
+    [maxAnisotropy]
   );
 
   useEffect(() => {
@@ -967,8 +981,8 @@ function WheelScene({
         (((wheelAngleRef.current + SEGMENT_ANGLE * 0.5) % SEGMENT_ANGLE) +
           SEGMENT_ANGLE) %
         SEGMENT_ANGLE;
-      if (omega < 0.45 && Math.min(modPin, SEGMENT_ANGLE - modPin) < 0.08) {
-        wheelAngleRef.current += spinDirRef.current * dt * 0.7;
+      if (omega < 0.55 && Math.min(modPin, SEGMENT_ANGLE - modPin) < 0.12) {
+        wheelAngleRef.current += spinDirRef.current * dt * 0.85;
       }
 
       const currentPinIndex = Math.floor(
@@ -983,6 +997,12 @@ function WheelScene({
 
       omegaRef.current = omega;
       wheel.rotation.z = wheelAngleRef.current;
+
+      const liveIdx = resolveSegmentIndexFromWheelAngle(wheelAngleRef.current);
+      if (liveIdx !== lastReportedSliceRef.current) {
+        lastReportedSliceRef.current = liveIdx;
+        onActiveSliceChange(liveIdx);
+      }
 
       const now = performance.now();
       if (now - lastHudEmitRef.current > 80) {
@@ -1000,14 +1020,19 @@ function WheelScene({
       if (omega <= 0.065) {
         omegaRef.current = 0;
         isSpinningRef.current = false;
-        const twoPi = Math.PI * 2;
-        const normAngle = (((-wheelAngleRef.current) % twoPi) + twoPi) % twoPi;
-        const winIdx = Math.round(normAngle / SEGMENT_ANGLE) % SEGMENT_COUNT;
+        const winIdx = resolveSegmentIndexFromWheelAngle(wheelAngleRef.current);
+        lastReportedSliceRef.current = winIdx;
+        onActiveSliceChange(winIdx);
         onSpinFinish(winIdx);
       }
     } else if (winnerIndex === null && !reducedMotion && !dragRef.current) {
       wheelAngleRef.current += dt * 0.14;
       wheel.rotation.z = wheelAngleRef.current;
+      const liveIdx = resolveSegmentIndexFromWheelAngle(wheelAngleRef.current);
+      if (liveIdx !== lastReportedSliceRef.current) {
+        lastReportedSliceRef.current = liveIdx;
+        onActiveSliceChange(liveIdx);
+      }
     } else {
       wheel.rotation.z = wheelAngleRef.current;
     }
@@ -1117,6 +1142,11 @@ function WheelScene({
     const deltaRad = -dx * 0.008;
     wheelAngleRef.current += deltaRad;
     dragRef.current.velocity = (deltaRad / dtMs) * 1000;
+    const liveIdx = resolveSegmentIndexFromWheelAngle(wheelAngleRef.current);
+    if (liveIdx !== lastReportedSliceRef.current) {
+      lastReportedSliceRef.current = liveIdx;
+      onActiveSliceChange(liveIdx);
+    }
   };
 
   const handlePointerUp = () => {
@@ -1328,8 +1358,8 @@ function WheelScene({
             );
           })}
 
-          {/* 8 gajos satinados PBR + tipografía radial + separadores + pines */}
-          {SEGMENTS.map((seg, idx) => {
+          {/* 8 gajos satinados PBR + tipografía radial HD + separadores metálicos + pines especulares */}
+          {WHEEL_SEGMENTS.map((seg, idx) => {
             const angle = idx * SEGMENT_ANGLE + Math.PI / 2;
             const isWinner = winnerIndex === idx && !spinning;
             const zOffset = isWinner ? 0.11 : 0.02;
@@ -1350,31 +1380,53 @@ function WheelScene({
                       emissiveIntensity={isWinner ? 0.28 : 0}
                     />
                   </mesh>
-                  <mesh position={[0.8, 0, 0.095]} rotation={[0, 0, -Math.PI / 2]}>
-                    <planeGeometry args={[0.5, 0.5]} />
-                    <meshBasicMaterial map={segmentTextures[idx]} transparent />
+                  <mesh position={[0.81, 0, 0.097]} rotation={[0, 0, -Math.PI / 2]}>
+                    <planeGeometry args={[0.7, 0.7]} />
+                    <meshBasicMaterial
+                      map={segmentTextures[idx]}
+                      transparent
+                      alphaTest={0.02}
+                      polygonOffset
+                      polygonOffsetFactor={-1}
+                      polygonOffsetUnits={-1}
+                    />
                   </mesh>
                 </group>
 
+                {/* Separador metálico oscuro #1A1816 + núcleo latón #C49A45 */}
                 <mesh
                   position={[
                     Math.cos(pinAngle) * 0.8,
                     Math.sin(pinAngle) * 0.8,
-                    0.095,
+                    0.092,
                   ]}
                   rotation={[0, 0, pinAngle + Math.PI / 2]}
                   castShadow
                 >
-                  <cylinderGeometry args={[0.011, 0.011, 0.9, 10]} />
+                  <boxGeometry args={[0.028, 0.92, 0.018]} />
+                  <meshStandardMaterial color="#1A1816" metalness={0.68} roughness={0.28} />
+                </mesh>
+                <mesh
+                  position={[
+                    Math.cos(pinAngle) * 0.8,
+                    Math.sin(pinAngle) * 0.8,
+                    0.104,
+                  ]}
+                  rotation={[0, 0, pinAngle + Math.PI / 2]}
+                  castShadow
+                >
+                  <cylinderGeometry args={[0.011, 0.011, 0.92, 10]} />
                   <meshStandardMaterial
                     map={pbr.brass.map}
                     normalMap={pbr.brass.normalMap}
                     roughnessMap={pbr.brass.roughnessMap}
-                    metalness={0.88}
-                    roughness={1}
+                    color="#E5C675"
+                    metalness={0.92}
+                    roughness={0.2}
                   />
                 </mesh>
 
+                {/* Pin perimetral con brillo especular */}
                 <mesh
                   position={[
                     Math.cos(pinAngle) * 1.24,
@@ -1384,8 +1436,8 @@ function WheelScene({
                   rotation={[Math.PI / 2, 0, 0]}
                   castShadow
                 >
-                  <cylinderGeometry args={[0.025, 0.025, 0.12, 14]} />
-                  <meshStandardMaterial color="#F1EDE4" metalness={0.95} roughness={0.08} />
+                  <cylinderGeometry args={[0.027, 0.027, 0.125, 16]} />
+                  <meshStandardMaterial color="#F3D27A" metalness={0.95} roughness={0.1} />
                 </mesh>
               </group>
             );
@@ -1453,6 +1505,7 @@ interface SpinWheel3DProps {
     prizeLabel: string
   ) => void;
   onApplyCoupon: (code: string) => void;
+  onOpenMyPrizes?: () => void;
 }
 
 export function SpinWheel3D({
@@ -1460,20 +1513,36 @@ export function SpinWheel3D({
   lastWheelPrize,
   onCompleteSpin,
   onApplyCoupon,
+  onOpenMyPrizes,
 }: SpinWheel3DProps) {
   const [spinning, setSpinning] = useState(false);
   const [spinCommand, setSpinCommand] = useState<SpinImpulseCommand | null>(null);
+  const [activeSliceIdx, setActiveSliceIdx] = useState<number>(0);
   const [winnerIndex, setWinnerIndex] = useState<number | null>(null);
   const [wonSegment, setWonSegment] = useState<WheelSegment | null>(null);
   const [remainingSec, setRemainingSec] = useState(0);
   const [progress, setProgress] = useState(0);
   const [countdown, setCountdown] = useState(getTimeUntilMidnight);
   const [sfxEnabled, setSfxEnabledState] = useState<boolean>(() => isSfxEnabled());
+  const [showMobilePrizes, setShowMobilePrizes] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [textureSize, setTextureSize] = useState<1024 | 2048>(() =>
+    resolveWheelTextureResolution()
+  );
   const commandIdRef = useRef(1);
   const spinLockRef = useRef(false);
 
   useEffect(() => {
     return subscribeSfx(setSfxEnabledState);
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => {
+      const next = resolveWheelTextureResolution();
+      setTextureSize((prev) => (prev === next ? prev : next));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
 
   useEffect(() => {
@@ -1492,6 +1561,7 @@ export function SpinWheel3D({
       spinLockRef.current = true;
       setWinnerIndex(null);
       setWonSegment(null);
+      setCopiedCode(false);
       setRemainingSec(4.2);
       setProgress(0);
       setSpinning(true);
@@ -1511,8 +1581,9 @@ export function SpinWheel3D({
       setSpinning(false);
       setRemainingSec(0);
       setProgress(1);
+      setActiveSliceIdx(winIdx);
       setWinnerIndex(winIdx);
-      const seg = SEGMENTS[winIdx] ?? SEGMENTS[0];
+      const seg = WHEEL_SEGMENTS[winIdx] ?? WHEEL_SEGMENTS[0];
       setWonSegment(seg);
       haptics.reward();
       soundFx.playReward();
@@ -1530,124 +1601,332 @@ export function SpinWheel3D({
     [onCompleteSpin]
   );
 
+  const handleCopyWonCode = async (rawCode: string) => {
+    const cleanCode = sanitizePlainText(rawCode, 32);
+    if (!cleanCode) return;
+    try {
+      await navigator.clipboard.writeText(cleanCode);
+    } catch {
+      // Ignore clipboard errors in restricted contexts
+    }
+    haptics.tick();
+    setCopiedCode(true);
+    window.setTimeout(() => setCopiedCode(false), 1600);
+  };
+
+  const liveSeg = WHEEL_SEGMENTS[activeSliceIdx] ?? WHEEL_SEGMENTS[0];
+
+  const prizeListItems = (
+    <ul className="divide-y divide-[#E5E7EB]">
+      {WHEEL_SEGMENTS.map((seg, idx) => {
+        const isPointed = activeSliceIdx === idx;
+        const isWon = winnerIndex === idx && !spinning;
+        return (
+          <li
+            key={seg.id}
+            className={`px-3 py-2 flex items-center justify-between gap-2.5 transition-colors ${
+              isWon
+                ? 'bg-[#FFFDF7]'
+                : isPointed
+                  ? 'bg-[#F7F7F7]'
+                  : 'bg-[#FFFFFF]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                aria-hidden="true"
+                className="w-3 h-3 rounded-full border border-[#E5E7EB] shrink-0"
+                style={{ backgroundColor: seg.color }}
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-extrabold text-[#111827]">
+                    {seg.topText}
+                  </span>
+                  {seg.couponCode && (
+                    <span className="font-mono text-[10px] font-semibold text-[#C84B28]">
+                      {seg.couponCode}
+                    </span>
+                  )}
+                  {isPointed && !isWon && (
+                    <span className="font-mono text-[9px] uppercase tracking-wider text-[#045743] font-bold">
+                      ● Aguja
+                    </span>
+                  )}
+                  {isWon && (
+                    <span className="font-mono text-[9px] uppercase tracking-wider text-[#C49A45] font-bold">
+                      ★ Ganado
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#525252] truncate">
+                  {seg.minOrderCop > 0
+                    ? `Desde $${seg.minOrderCop.toLocaleString('es-CO')} COP · +${seg.points} pts`
+                    : `Sin monto mínimo · +${seg.points} pts`}
+                </p>
+              </div>
+            </div>
+            <span className="font-mono text-[11px] font-semibold text-[#525252] tabular-nums shrink-0">
+              {seg.probabilityPct.toFixed(1)}%
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   return (
-    <div className="space-y-4">
-      <Scene3DContainer
-        customLighting
-        cameraPosition={[0, 0.95, 5.5]}
-        fov={36}
-        overlay={
-          <>
-            <button
-              type="button"
-              onClick={() => toggleSfxEnabled()}
-              aria-label={
-                sfxEnabled
-                  ? 'Silenciar sonido mecánico de ruleta'
-                  : 'Activar sonido mecánico de ruleta'
-              }
-              title={sfxEnabled ? 'Sonido activo' : 'Sonido silenciado'}
-              className="absolute top-3 right-3 z-10 w-10 h-10 rounded-full bg-white/95 border border-[#1A1816]/15 text-[#1A1816] flex items-center justify-center shadow-sm hover:border-[#C49A45] transition-colors cursor-pointer"
-            >
-              {sfxEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#045743]" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-[#57534E]" aria-hidden="true" />
-              )}
-            </button>
-
-            {spinning && (
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 w-[236px] bg-[#F5F1E8]/95 text-[#1A1816] px-3.5 py-2 rounded-full border border-[#1A1816]/12 shadow-sm">
-                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
-                  <span>
-                    {remainingSec > 0.15
-                      ? `Deteniendo en ~${remainingSec.toFixed(1)}s`
-                      : '¡Frenando!'}
-                  </span>
-                  <span className="text-[#C84B28] font-bold">
-                    {Math.round(progress * 100)}%
-                  </span>
-                </div>
-                <div className="mt-1.5 h-px w-full bg-[#1A1816]/12 overflow-hidden">
-                  <div
-                    className="h-full bg-[#C84B28] transition-[width] duration-75"
-                    style={{ width: `${Math.round(progress * 100)}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {!spinning && !hasSpunToday && !wonSegment && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-white/92 border border-[#1A1816]/15 text-[11px] text-[#57534E] pointer-events-none whitespace-nowrap">
-                Arrastra y lanza la ruleta o pulsa Girar
-              </div>
-            )}
-          </>
-        }
-      >
-        <WheelScene
-          spinCommand={spinCommand}
-          spinning={spinning}
-          winnerIndex={winnerIndex}
-          hasSpunToday={hasSpunToday}
-          onSpinTick={(rem, prog) => {
-            setRemainingSec(rem);
-            setProgress(prog);
-          }}
-          onSwipeStart={(omega, dir) => launchSpin(omega, dir)}
-          onSpinFinish={handleSpinFinish}
-        />
-      </Scene3DContainer>
-
-      {wonSegment ? (
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-[#FFFDF7] to-[#F9F2DF] border border-[#C49A45]/50 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-full bg-[#C49A45]/20 text-[#9A7422] flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-[#1A1816]">{wonSegment.title}</p>
-              <p className="text-xs text-[#57534E]">{wonSegment.description}</p>
-            </div>
-          </div>
-          {wonSegment.couponCode && (
-            <ActionButton
-              variant="primary"
-              size="sm"
-              onClick={() => onApplyCoupon(wonSegment.couponCode!)}
-            >
-              <Tag className="w-3.5 h-3.5" aria-hidden="true" />
-              Aplicar en mi bolsa ahora
-            </ActionButton>
-          )}
-        </div>
-      ) : hasSpunToday ? (
-        <div className="p-4 rounded-2xl bg-white border border-[#1A1816]/15 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold text-[#1A1816]">
-              Ya usaste tu giro gratuito de hoy
-            </p>
-            <p className="text-[11px] text-[#57534E]">
-              Último premio: {lastWheelPrize ?? 'Registrado en Mis Premios'}
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECE6DA] font-mono text-xs font-bold text-[#1A1816] tabular-nums">
-            <Clock className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
-            <span>{countdown}</span>
-          </div>
-        </div>
-      ) : (
-        <KineticRewardButton
-          variant="terracotta"
-          fullWidth
-          readyPulse={!spinning}
-          disabled={spinning}
-          onClick={() => launchSpin(17.5 + Math.random() * 5.5, -1)}
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_272px] gap-4 items-start">
+      <div className="space-y-3 min-w-0">
+        {/* Indicador en vivo bajo la aguja */}
+        <div
+          aria-live="polite"
+          className="px-3.5 py-2.5 rounded-2xl bg-[#FFFFFF] border border-[#E5E7EB] flex items-center justify-between gap-2 shadow-2xs"
         >
-          <Disc className="w-4 h-4" aria-hidden="true" />
-          {spinning ? 'Girando ruleta...' : 'Girar Ruleta'}
-        </KineticRewardButton>
-      )}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              aria-hidden="true"
+              className="w-3 h-3 rounded-full border border-[#111827]/15 shrink-0"
+              style={{ backgroundColor: liveSeg.color }}
+            />
+            <p className="text-xs text-[#111827] truncate">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#525252] mr-1.5">
+                Bajo la aguja:
+              </span>
+              <span className="font-extrabold">{liveSeg.liveSummary}</span>
+            </p>
+          </div>
+          <span className="font-mono text-[10px] font-bold text-[#045743] tabular-nums shrink-0">
+            {liveSeg.probabilityPct.toFixed(1)}%
+          </span>
+        </div>
+
+        <ModuleErrorBoundary moduleName="Ruleta 3D WECOM">
+          <Scene3DContainer
+            customLighting
+            cameraPosition={[0, 0.95, 5.5]}
+            fov={36}
+            overlay={
+              <>
+                <button
+                  type="button"
+                  onClick={() => toggleSfxEnabled()}
+                  aria-label={
+                    sfxEnabled
+                      ? 'Silenciar sonido mecánico de ruleta'
+                      : 'Activar sonido mecánico de ruleta'
+                  }
+                  title={sfxEnabled ? 'Sonido activo' : 'Sonido silenciado'}
+                  className="absolute top-3 right-3 z-10 w-11 h-11 rounded-full bg-[#FFFFFF]/95 border border-[#E5E7EB] text-[#111827] flex items-center justify-center shadow-sm hover:border-[#C49A45] transition-colors cursor-pointer"
+                >
+                  {sfxEnabled ? (
+                    <Volume2 className="w-4 h-4 text-[#045743]" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="w-4 h-4 text-[#525252]" aria-hidden="true" />
+                  )}
+                </button>
+
+                {spinning && (
+                  <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 w-[228px] bg-[#FFFFFF]/95 text-[#111827] px-3.5 py-2 rounded-2xl border border-[#E5E7EB] shadow-sm">
+                    <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                      <span>
+                        {remainingSec > 0.15
+                          ? `Deteniendo en ~${remainingSec.toFixed(1)}s`
+                          : '¡Frenando!'}
+                      </span>
+                      <span className="text-[#C84B28] font-bold">
+                        {Math.round(progress * 100)}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1 w-full bg-[#F3F4F6] rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#C84B28] transition-[width] duration-75"
+                        style={{ width: `${Math.round(progress * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {!spinning && !hasSpunToday && !wonSegment && (
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-[#FFFFFF]/95 border border-[#E5E7EB] text-[11px] text-[#525252] pointer-events-none whitespace-nowrap shadow-2xs">
+                    Desliza sobre la ruleta o pulsa Girar
+                  </div>
+                )}
+              </>
+            }
+          >
+            <WheelScene
+              spinCommand={spinCommand}
+              spinning={spinning}
+              winnerIndex={winnerIndex}
+              hasSpunToday={hasSpunToday}
+              textureSize={textureSize}
+              onSpinTick={(rem, prog) => {
+                setRemainingSec(rem);
+                setProgress(prog);
+              }}
+              onActiveSliceChange={setActiveSliceIdx}
+              onSwipeStart={(omega, dir) => launchSpin(omega, dir)}
+              onSpinFinish={handleSpinFinish}
+            />
+          </Scene3DContainer>
+        </ModuleErrorBoundary>
+
+        {/* Tarjeta estilo boleto al ganar o estado diario / botón Girar */}
+        {wonSegment ? (
+          <div className="rounded-2xl bg-[#FFFFFF] border border-[#C49A45] overflow-hidden shadow-xs">
+            <div className="px-4 py-2 bg-[#F7F7F7] border-b border-dashed border-[#E5E7EB] flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#C49A45] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                Boleto Premiado · Ruleta WECOM
+              </span>
+              <span className="font-mono text-[11px] font-bold text-[#045743] tabular-nums">
+                +{wonSegment.points} pts
+              </span>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <p className="text-base font-extrabold text-[#111827]">
+                    {wonSegment.title}
+                  </p>
+                  <p className="text-xs text-[#525252] mt-0.5 tabular-nums">
+                    {wonSegment.description}
+                  </p>
+                </div>
+                {wonSegment.couponCode && (
+                  <span className="self-start sm:self-center font-mono text-xs font-bold text-[#C84B28] px-3 py-1 rounded-lg bg-[#F7F7F7] border border-dashed border-[#C84B28]/45">
+                    {wonSegment.couponCode}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-dashed border-[#E5E7EB]">
+                {wonSegment.couponCode && (
+                  <ActionButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleCopyWonCode(wonSegment.couponCode!)}
+                    className="min-h-[44px] border border-[#E5E7EB]"
+                  >
+                    {copiedCode ? (
+                      <Check className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    {copiedCode ? 'Código copiado' : 'Copiar código'}
+                  </ActionButton>
+                )}
+
+                {onOpenMyPrizes && (
+                  <ActionButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={onOpenMyPrizes}
+                    className="min-h-[44px]"
+                  >
+                    <Gift className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
+                    Ver en Mis Premios
+                  </ActionButton>
+                )}
+
+                {wonSegment.couponCode && (
+                  <ActionButton
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onApplyCoupon(wonSegment.couponCode!)}
+                    className="min-h-[44px]"
+                  >
+                    <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                    Aplicar en mi bolsa ahora
+                  </ActionButton>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : hasSpunToday ? (
+          <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-[#111827]">
+                Ya usaste tu giro gratuito de hoy
+              </p>
+              <p className="text-[11px] text-[#525252]">
+                Último premio: {lastWheelPrize ?? 'Registrado en Mis Premios'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              {onOpenMyPrizes && (
+                <ActionButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={onOpenMyPrizes}
+                  className="min-h-[40px]"
+                >
+                  <Gift className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
+                  Ver en Mis Premios
+                </ActionButton>
+              )}
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3F4F6] border border-[#E5E7EB] font-mono text-xs font-bold text-[#111827] tabular-nums">
+                <Clock className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+                <span>{countdown}</span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <KineticRewardButton
+            variant="terracotta"
+            fullWidth
+            readyPulse={!spinning}
+            disabled={spinning}
+            onClick={() => launchSpin(17.5 + Math.random() * 5.5, -1)}
+          >
+            <Disc className="w-4 h-4" aria-hidden="true" />
+            {spinning ? 'Girando ruleta...' : 'Girar Ruleta'}
+          </KineticRewardButton>
+        )}
+
+        {/* Panel de Premios Posibles colapsable en móvil (< 1024px) */}
+        <div className="lg:hidden rounded-2xl bg-[#FFFFFF] border border-[#E5E7EB] overflow-hidden">
+          <button
+            type="button"
+            aria-expanded={showMobilePrizes}
+            onClick={() => {
+              haptics.tick();
+              setShowMobilePrizes((prev) => !prev);
+            }}
+            className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between text-xs font-bold text-[#111827] bg-[#F7F7F7] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <Gift className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
+              Premios posibles ({WHEEL_SEGMENTS.length})
+            </span>
+            {showMobilePrizes ? (
+              <ChevronUp className="w-4 h-4 text-[#525252]" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[#525252]" aria-hidden="true" />
+            )}
+          </button>
+          {showMobilePrizes && prizeListItems}
+        </div>
+      </div>
+
+      {/* Panel de Premios Posibles visible lateralmente en desktop (>= 1024px) */}
+      <aside
+        aria-label="Premios posibles de la ruleta"
+        className="hidden lg:block rounded-2xl bg-[#FFFFFF] border border-[#E5E7EB] overflow-hidden"
+      >
+        <div className="px-3.5 py-2.5 bg-[#F7F7F7] border-b border-[#E5E7EB] flex items-center justify-between">
+          <span className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+            <Gift className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
+            Premios posibles
+          </span>
+          <span className="font-mono text-[10px] text-[#525252] tabular-nums">
+            8 gajos · 100%
+          </span>
+        </div>
+        {prizeListItems}
+      </aside>
     </div>
   );
 }

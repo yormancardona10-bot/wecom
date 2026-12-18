@@ -9,10 +9,15 @@
 :root {
   --bg-canvas: #FFFFFF;
   --bg-surface: #F7F7F7;
+  --bg-surface-alt: #F3F4F6;
   --bg-surface-hover: #EFEFEF;
-  --border-hairline: rgba(26, 24, 22, 0.12);
-  --ink-primary: #1A1816;
-  --ink-secondary: #57534E;
+  --border-retail: #E5E7EB;
+  --border-hairline: #E5E7EB;
+  --ink-primary: #111827;
+  --ink-secondary: #525252;
+  --accent-escrow: #045743;
+  --accent-urgency: #C84B28;
+  --accent-gold: #C49A45;
 }
 
 [data-theme="arena"] {
@@ -40,12 +45,13 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    color: #1c1917;
+    color: var(--ink-primary);
     background-color: var(--bg-canvas);
     overflow-x: clip;
   }
 
   body {
+    color: var(--ink-primary);
     background-color: var(--bg-canvas);
     overflow-x: clip;
   }
@@ -88,15 +94,15 @@
   background: transparent;
 }
 .custom-modal-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(26, 24, 22, 0.16);
+  background: rgba(17, 24, 39, 0.16);
   border-radius: 9999px;
 }
 .custom-modal-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(26, 24, 22, 0.32);
+  background: rgba(17, 24, 39, 0.32);
 }
 .custom-modal-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(26, 24, 22, 0.16) transparent;
+  scrollbar-color: rgba(17, 24, 39, 0.16) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -113,6 +119,15 @@
   }
 }
 
+@keyframes wecom-marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
 @keyframes wecom-marquee-scroll {
   from {
     transform: translate3d(0, 0, 0);
@@ -123,7 +138,7 @@
 }
 
 .wecom-marquee-track {
-  animation: wecom-marquee-scroll 34s linear infinite;
+  animation: wecom-marquee 32s linear infinite;
 }
 
 .editorial-preview-card {

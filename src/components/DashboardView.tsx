@@ -476,7 +476,7 @@ export function DashboardView({
                 Actualización automática desde IndexedDB al completar compras
               </p>
             </div>
-            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#F5F1E8] text-[#1C1917] tabular-nums shrink-0">
+            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#F3F4F6] text-[#111827] tabular-nums shrink-0">
               {formatCOP(metrics.totalSalesCop)}
             </span>
           </div>
@@ -494,10 +494,10 @@ export function DashboardView({
                   key={bar.key}
                   className="flex flex-col items-center justify-end h-full gap-2 group"
                 >
-                  <span className="text-[10px] font-mono text-[#57534E] opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
+                  <span className="text-[10px] font-mono text-[#525252] opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
                     {bar.orders} ord
                   </span>
-                  <div className="w-full max-w-[44px] h-40 bg-[#F5F1E8] rounded-xl flex items-end overflow-hidden p-1">
+                  <div className="w-full max-w-[44px] h-40 bg-[#F3F4F6] rounded-xl flex items-end overflow-hidden p-1">
                     <div
                       style={{ height: `${heightPct}%` }}
                       className={`w-full rounded-lg transition-all duration-300 ${
@@ -534,10 +534,10 @@ export function DashboardView({
                   <button
                     type="button"
                     onClick={() => onInspectProduct(prod.categoryId, prod.id)}
-                    className="flex-1 min-w-0 min-h-[52px] py-1 flex items-center justify-between gap-3 text-left hover:bg-[#F5F1E8]/60 px-2 rounded-xl transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                    className="flex-1 min-w-0 min-h-[52px] py-1 flex items-center justify-between gap-3 text-left hover:bg-[#F7F7F7] px-2 rounded-xl transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#EFECE4] shrink-0">
+                      <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#F7F7F7] shrink-0">
                         <ResilientImage
                           src={prod.image}
                           alt={prod.name}
@@ -546,10 +546,10 @@ export function DashboardView({
                         />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#1C1917] truncate">
+                        <p className="text-xs font-bold text-[#111827] truncate">
                           {prod.name}
                         </p>
-                        <p className="text-[11px] text-[#57534E] tabular-nums">
+                        <p className="text-[11px] text-[#525252] tabular-nums">
                           {cat?.name} ·{' '}
                           {views > 0 || adds > 0
                             ? `${views} vistas · ${adds} bolsas`
@@ -559,11 +559,11 @@ export function DashboardView({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs font-bold tabular-nums text-[#1C1917]">
+                      <span className="text-xs font-bold tabular-nums text-[#111827]">
                         {formatCOP(prod.price)}
                       </span>
                       <ArrowUpRight
-                        className="w-3.5 h-3.5 text-[#78716C] group-hover:text-[#C84B28]"
+                        className="w-3.5 h-3.5 text-[#525252] group-hover:text-[#C84B28]"
                         aria-hidden="true"
                       />
                     </div>
@@ -578,7 +578,7 @@ export function DashboardView({
                       }}
                       title={`Crear publicidad para ${prod.shortLabel}`}
                       aria-label={`Crear publicidad para ${prod.shortLabel}`}
-                      className="shrink-0 min-h-[36px] px-2.5 rounded-lg border border-[#1C1917]/15 bg-[#F5F1E8] hover:bg-[#ECE6DA] text-[11px] font-semibold text-[#1C1917] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      className="shrink-0 min-h-[36px] px-2.5 rounded-lg border border-[#E5E7EB] bg-[#F7F7F7] hover:bg-[#F3F4F6] text-[11px] font-semibold text-[#111827] inline-flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       <Megaphone className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
                       <span className="hidden sm:inline">Publicidad</span>
@@ -606,8 +606,8 @@ export function DashboardView({
         </div>
 
         {dbOrders.length === 0 ? (
-          <div className="py-8 px-4 rounded-xl bg-[#F5F1E8]/70 border border-[#1C1917]/10 text-center space-y-3">
-            <p className="text-xs text-[#57534E]">
+          <div className="py-8 px-4 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-center space-y-3">
+            <p className="text-xs text-[#525252]">
               Aún no hay compras guardadas en IndexedDB. Completa una orden en el carrito o siembra datos de demostración.
             </p>
             <ActionButton
@@ -622,7 +622,7 @@ export function DashboardView({
         ) : (
           <div
             data-lenis-prevent
-            className="max-h-[540px] overflow-y-auto divide-y divide-[#1C1917]/[0.08]"
+            className="max-h-[540px] overflow-y-auto divide-y divide-[#E5E7EB]"
           >
             {dbOrders.map((ord, idx) => {
               const isExpanded =
@@ -634,10 +634,10 @@ export function DashboardView({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-bold text-[#1C1917]">
+                        <span className="font-mono font-bold text-[#111827]">
                           {ord.id}
                         </span>
-                        <span className="px-2 py-0.5 rounded-full bg-[#ECE6DA] text-[10px] font-semibold uppercase">
+                        <span className="px-2 py-0.5 rounded-full bg-[#F3F4F6] text-[10px] font-semibold uppercase">
                           {formatPaymentMethodLabel(ord.paymentMethod)}
                         </span>
                         <span
@@ -733,7 +733,7 @@ export function DashboardView({
               <span>Exportar Snapshot .json</span>
             </ActionButton>
 
-            <label className="min-h-[44px] sm:min-h-[36px] px-4 py-2 rounded-md border border-[#1A1816]/20 bg-transparent hover:border-[#1A1816]/50 hover:bg-[#ECE6DA] text-[#1A1816] text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer focus-within:outline-2 focus-within:outline-[#1A1816]">
+            <label className="min-h-[44px] sm:min-h-[36px] px-4 py-2 rounded-md border border-[#E5E7EB] bg-white hover:border-[#111827]/35 hover:bg-[#F3F4F6] text-[#111827] text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer focus-within:outline-2 focus-within:outline-[#111827]">
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Importar Snapshot</span>
               <input

@@ -171,9 +171,9 @@ export function MessagesCenterModal({
       <div
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-6xl h-[88vh] max-h-[88vh] bg-[#F5F1E8] border border-[#1C1917]/12 rounded-3xl shadow-2xl text-[#1A1816] flex flex-col overflow-hidden"
+        className="w-full max-w-6xl h-[88vh] max-h-[88vh] bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl shadow-2xl text-[#111827] flex flex-col overflow-hidden"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[#1C1917]/10 px-5 sm:px-6 py-4 bg-[#F5F1E8]">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E5E7EB] px-5 sm:px-6 py-4 bg-[#FFFFFF]">
           <div className="space-y-1 min-w-0">
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#045743] inline-flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -199,7 +199,7 @@ export function MessagesCenterModal({
 
         <div className="flex-1 min-h-0 flex flex-col md:flex-row">
           <aside
-            className={`w-full md:w-[340px] md:shrink-0 border-b md:border-b-0 md:border-r border-[#1C1917]/10 bg-[#FBF8F2] flex flex-col min-h-0 ${
+            className={`w-full md:w-[340px] md:shrink-0 border-b md:border-b-0 md:border-r border-[#E5E7EB] bg-[#F7F7F7] flex flex-col min-h-0 ${
               mobileDetailOpen ? 'hidden md:flex' : 'flex'
             }`}
             aria-label="Lista de conversaciones"
@@ -271,14 +271,14 @@ export function MessagesCenterModal({
           </aside>
 
           <section
-            className={`flex-1 min-w-0 min-h-0 flex flex-col bg-[#F5F1E8] ${
+            className={`flex-1 min-w-0 min-h-0 flex flex-col bg-[#F7F7F7] ${
               mobileDetailOpen ? 'flex' : 'hidden md:flex'
             }`}
             aria-label="Detalle de conversación"
           >
             {selectedConversation ? (
               <>
-                <div className="px-4 sm:px-5 py-4 border-b border-[#1C1917]/10 bg-white/60">
+                <div className="px-4 sm:px-5 py-4 border-b border-[#E5E7EB] bg-[#FFFFFF]">
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
@@ -303,7 +303,7 @@ export function MessagesCenterModal({
                       </p>
                       <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
                         {selectedConversation.productName && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5F1E8] border border-[#1C1917]/10 text-[#1A1816]">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F3F4F6] border border-[#E5E7EB] text-[#111827]">
                             <Package className="w-3 h-3 text-[#C84B28]" aria-hidden="true" />
                             <span className="truncate max-w-[220px] sm:max-w-[340px]">
                               {selectedConversation.productName}
@@ -311,7 +311,7 @@ export function MessagesCenterModal({
                           </span>
                         )}
                         {selectedConversation.orderId && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5F1E8] border border-[#1C1917]/10 font-mono text-[#045743]">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F3F4F6] border border-[#E5E7EB] font-mono text-[#045743]">
                             Pedido {selectedConversation.orderId}
                           </span>
                         )}
@@ -341,15 +341,15 @@ export function MessagesCenterModal({
                           <div
                             className={`max-w-[88%] sm:max-w-[75%] rounded-2xl px-4 py-3 border ${
                               isMerchant
-                                ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816] rounded-br-md'
-                                : 'bg-white text-[#1A1816] border-[#1C1917]/10 rounded-bl-md'
+                                ? 'bg-[#111827] text-[#FFFFFF] border-[#111827] rounded-br-md'
+                                : 'bg-white text-[#111827] border-[#E5E7EB] rounded-bl-md'
                             }`}
                           >
                             <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
                               {message.body}
                             </p>
                             <div className={`mt-2 flex items-center gap-2 text-[10px] font-mono ${
-                              isMerchant ? 'text-[#F5F1E8]/70' : 'text-[#78716C]'
+                              isMerchant ? 'text-white/75' : 'text-[#525252]'
                             }`}>
                               <span>{formatMessageTime(message.createdAt)}</span>
                               {message.censored && <span>· Dato protegido</span>}

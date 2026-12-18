@@ -25,11 +25,105 @@ import {
   subscribeSfx,
   toggleSfxEnabled,
 } from '../../utils/soundFx';
+import { ModuleErrorBoundary } from '../ModuleErrorBoundary';
 import { ActionButton } from '../ui/ActionButton';
 import { KineticRewardButton } from '../ui/KineticRewardButton';
 import { createProceduralPBR, StudioLighting } from './pbrKit';
 import { Scene3DContainer, usePrefersReducedMotion } from './Scene3DContainer';
-import { createLabelTexture } from './textTexture';
+import { clampAnisotropy, createLabelTexture } from './textTexture';
+
+/**
+ * Balance explícito y táctico del poder de Imán en Atrapa Cupones 3D.
+ */
+export const MAGNET_CONFIG = {
+  durationSec: 4.2,            // antes excesivo; ahora breve y táctico
+  cooldownSec: 12.0,           // tiempo mínimo antes de poder reaparecer otro imán
+  maxPerRound: 2,              // límite máximo de imanes por partida
+  radiusFractionOfWidth: 0.19, // ~19% del ancho jugable (no barre toda la pantalla)
+  minPullAccel: 1.8,           // fuerza suave en el borde exterior
+  maxPullAccel: 5.2,           // fuerza moderada cerca de la cesta (requiere moverse)
+  maxPullSpeed: 4.4,           // tope para que los cupones veloces sí puedan escaparse
+  stackExtendMaxSec: 1.5,      // si hubiera extensión, no reinicia eternamente
+  verticalAllowanceBelow: 0.1, // no rescata cupones que ya pasaron debajo de la boca
+} as const;
+
+export const PLAYABLE_HALF_WIDTH = 2.4;
+export const PLAYABLE_WIDTH = PLAYABLE_HALF_WIDTH * 2;
+export const BASKET_MOUTH_Y = -1.35;
+export const MAGNET_RADIUS = PLAYABLE_WIDTH * MAGNET_CONFIG.radiusFractionOfWidth;
+
+export function computeMagnetPullVelocity(params: {
+  itemX: number;
+  itemY: number;
+  bagX: number;
+  bagY?: number;
+  curVx: number;
+  curVy: number;
+  dt: number;
+}): { attracted: boolean; vx: number; vy: number } {
+  const bagY = params.bagY ?? BASKET_MOUTH_Y;
+  const minRescueY = bagY - MAGNET_CONFIG.verticalAllowanceBelow;
+  if (params.itemY < minRescueY) {
+    return { attracted: false, vx: params.curVx, vy: params.curVy };
+  }
+
+  const dx = params.bagX - params.itemX;
+  const dy = bagY - params.itemY;
+  const dist = Math.hypot(dx, dy);
+  if (dist >= MAGNET_RADIUS || dist <= 0.05) {
+    return { attracted: false, vx: params.curVx, vy: params.curVy };
+  }
+
+  const proximity = Math.max(0, Math.min(1, 1 - dist / MAGNET_RADIUS));
+  const accel =
+    MAGNET_CONFIG.minPullAccel +
+    (MAGNET_CONFIG.maxPullAccel - MAGNET_CONFIG.minPullAccel) * proximity;
+  const dirX = dx / dist;
+  const dirY = dy / dist;
+
+  let nextVx = params.curVx + dirX * accel * params.dt;
+  let nextVy = params.curVy + dirY * accel * params.dt;
+
+  // Tope estricto sobre la componente hacia la canasta para que cupones veloces puedan escapar
+  const pullSpeedAlongDir = nextVx * dirX + nextVy * dirY;
+  if (pullSpeedAlongDir > MAGNET_CONFIG.maxPullSpeed) {
+    const excess = pullSpeedAlongDir - MAGNET_CONFIG.maxPullSpeed;
+    nextVx -= dirX * excess;
+    nextVy -= dirY * excess;
+  }
+
+  nextVx = Math.max(
+    -MAGNET_CONFIG.maxPullSpeed,
+    Math.min(MAGNET_CONFIG.maxPullSpeed, nextVx)
+  );
+
+  return { attracted: true, vx: nextVx, vy: nextVy };
+}
+
+export function computeNextMagnetState(params: {
+  nowMs: number;
+  currentUntilMs: number;
+  extendedSoFarMs: number;
+}): { nextUntilMs: number; nextExtendedMs: number; addedMs: number; wasExtension: boolean } {
+  const { nowMs, currentUntilMs, extendedSoFarMs } = params;
+  if (currentUntilMs <= nowMs) {
+    const baseMs = Math.round(MAGNET_CONFIG.durationSec * 1000);
+    return {
+      nextUntilMs: nowMs + baseMs,
+      nextExtendedMs: 0,
+      addedMs: baseMs,
+      wasExtension: false,
+    };
+  }
+  const maxExtMs = Math.round(MAGNET_CONFIG.stackExtendMaxSec * 1000);
+  const budgetMs = Math.max(0, maxExtMs - extendedSoFarMs);
+  return {
+    nextUntilMs: currentUntilMs + budgetMs,
+    nextExtendedMs: extendedSoFarMs + budgetMs,
+    addedMs: budgetMs,
+    wasExtension: true,
+  };
+}
 
 type ItemKind = 'ticket' | 'escrow' | 'gold' | 'prism' | 'magnet' | 'damaged';
 
@@ -64,6 +158,7 @@ function createDieCutCouponTexture(options: {
   subtitle: string;
   textColor: string;
   badgeText: string;
+  maxAnisotropy?: number;
 }): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -97,7 +192,10 @@ function createDieCutCouponTexture(options: {
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = clampAnisotropy(options.maxAnisotropy);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -371,10 +469,13 @@ function CatchCollector({
   brassPBR: ReturnType<typeof createProceduralPBR>;
   handleGeom: THREE.TubeGeometry;
 }) {
+  const { gl } = useThree();
+  const maxAnisotropy = clampAnisotropy(gl.capabilities.getMaxAnisotropy());
   const bodyRef = useRef<RapierRigidBody>(null);
   const meshGroupRef = useRef<THREE.Group>(null);
   const waveOneRef = useRef<THREE.Mesh>(null);
   const waveTwoRef = useRef<THREE.Mesh>(null);
+  const magnetZoneRingRef = useRef<THREE.Mesh>(null);
   const currentXRef = useRef(0);
 
   const bagLogoTex = useMemo(
@@ -384,8 +485,9 @@ function CatchCollector({
         fontSize: 120,
         width: 512,
         height: 256,
+        maxAnisotropy,
       }),
-    []
+    [maxAnisotropy]
   );
 
   useEffect(() => {
@@ -395,7 +497,11 @@ function CatchCollector({
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const prevX = currentXRef.current;
-    const clampedTarget = THREE.MathUtils.clamp(targetXRef.current, -2.4, 2.4);
+    const clampedTarget = THREE.MathUtils.clamp(
+      targetXRef.current,
+      -PLAYABLE_HALF_WIDTH,
+      PLAYABLE_HALF_WIDTH
+    );
     const speedMult = feverActive ? 20 : comboActive ? 18 : 15;
     currentXRef.current = THREE.MathUtils.lerp(prevX, clampedTarget, dt * speedMult);
     bagXRef.current = currentXRef.current;
@@ -404,7 +510,7 @@ function CatchCollector({
     if (bodyRef.current) {
       bodyRef.current.setNextKinematicTranslation({
         x: currentXRef.current,
-        y: -1.35,
+        y: BASKET_MOUTH_Y,
         z: 0,
       });
     }
@@ -428,20 +534,28 @@ function CatchCollector({
       mesh.visible = magnetActive || comboActive || feverActive;
       if (!mesh.visible) return;
       const p = (t * 1.45 + phaseOffset) % 1;
-      const scale = 0.65 + p * 0.95;
+      const scale = magnetActive ? 0.55 + p * 0.45 : 0.65 + p * 0.95;
       mesh.scale.setScalar(scale);
       const mat = mesh.material as THREE.MeshStandardMaterial;
-      mat.opacity = (1 - p) * 0.72;
+      mat.opacity = (1 - p) * (magnetActive ? 0.55 : 0.72);
     };
     updateWave(waveOneRef.current, 0);
     updateWave(waveTwoRef.current, 0.5);
+
+    if (magnetZoneRingRef.current) {
+      magnetZoneRingRef.current.visible = magnetActive;
+      if (magnetActive) {
+        const pulse = 0.22 + (Math.sin(t * 6) * 0.5 + 0.5) * 0.16;
+        (magnetZoneRingRef.current.material as THREE.MeshBasicMaterial).opacity = pulse;
+      }
+    }
   });
 
   return (
     <RigidBody
       ref={bodyRef}
       type="kinematicPosition"
-      position={[0, -1.35, 0]}
+      position={[0, BASKET_MOUTH_Y, 0]}
       colliders="cuboid"
       name="collector"
     >
@@ -528,6 +642,18 @@ function CatchCollector({
             opacity={0.6}
           />
         </mesh>
+
+        {/* Indicador visual exacto del radio de atracción del imán (~19% del ancho jugable) */}
+        <mesh ref={magnetZoneRingRef} position={[0, 0.16, -0.02]} visible={false}>
+          <ringGeometry args={[MAGNET_RADIUS - 0.028, MAGNET_RADIUS, 48]} />
+          <meshBasicMaterial
+            color="#C84B28"
+            transparent
+            opacity={0.3}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+          />
+        </mesh>
       </group>
     </RigidBody>
   );
@@ -602,33 +728,55 @@ function FallingRigidItem({
     if (bodyRef.current) {
       const pos = bodyRef.current.translation();
       _itemVec.set(pos.x, pos.y, 0);
-      _bagVec.set(bagXRef.current, -1.35, 0);
+      _bagVec.set(bagXRef.current, BASKET_MOUTH_Y, 0);
       _deltaVec.copy(_bagVec).sub(_itemVec);
       const dist = _deltaVec.length();
 
       const isAttractable = isCoupon || item.kind === 'prism';
 
-      if (magnetActive && isAttractable && dist < 6.5 && dist > 0.05 && pos.y > -1.75) {
-        const pull = THREE.MathUtils.lerp(18, 6, dist / 6.5);
-        const dir = _deltaVec.normalize();
+      if (magnetActive && isAttractable) {
         const curVel = bodyRef.current.linvel();
-        bodyRef.current.setLinvel(
-          {
-            x: THREE.MathUtils.damp(curVel.x, dir.x * pull, 12, dt),
-            y: THREE.MathUtils.damp(curVel.y, dir.y * pull, 10, dt),
-            z: 0,
-          },
-          true
-        );
-        attractedMapRef.current.set(item.id, { x: pos.x, y: pos.y });
+        const pullRes = computeMagnetPullVelocity({
+          itemX: pos.x,
+          itemY: pos.y,
+          bagX: bagXRef.current,
+          bagY: BASKET_MOUTH_Y,
+          curVx: curVel.x,
+          curVy: curVel.y,
+          dt,
+        });
+        if (pullRes.attracted) {
+          bodyRef.current.setLinvel(
+            {
+              x: pullRes.vx,
+              y: pullRes.vy,
+              z: 0,
+            },
+            true
+          );
+          attractedMapRef.current.set(item.id, { x: pos.x, y: pos.y });
+        } else {
+          attractedMapRef.current.delete(item.id);
+        }
       } else {
         attractedMapRef.current.delete(item.id);
-        if (magnetActive && item.kind === 'damaged' && dist < 2.2 && dist > 0.05) {
+        if (
+          magnetActive &&
+          item.kind === 'damaged' &&
+          dist < MAGNET_RADIUS &&
+          dist > 0.05 &&
+          pos.y >= BASKET_MOUTH_Y - MAGNET_CONFIG.verticalAllowanceBelow
+        ) {
           const curVel = bodyRef.current.linvel();
           const awayX = pos.x >= bagXRef.current ? 1 : -1;
           bodyRef.current.setLinvel(
             {
-              x: THREE.MathUtils.damp(curVel.x, awayX * 3.8, 8, dt),
+              x: THREE.MathUtils.damp(
+                curVel.x,
+                awayX * MAGNET_CONFIG.minPullAccel,
+                8,
+                dt
+              ),
               y: curVel.y,
               z: 0,
             },
@@ -822,10 +970,13 @@ function CatchScene({
   onCatchItem: (kind: ItemKind) => void;
 }) {
   const reducedMotion = usePrefersReducedMotion();
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
+  const maxAnisotropy = clampAnisotropy(gl.capabilities.getMaxAnisotropy());
   const [items, setItems] = useState<FallingItem[]>([]);
   const nextIdRef = useRef(1);
   const spawnTimerRef = useRef(0);
+  const magnetSpawnCountRef = useRef(0);
+  const lastMagnetSpawnAtRef = useRef(-Infinity);
   const bagXRef = useRef(0);
   const attractedMapRef = useRef<Map<number, { x: number; y: number }>>(new Map());
 
@@ -886,6 +1037,7 @@ function CatchScene({
         subtitle: '+15 PTS',
         textColor: '#F5F1E8',
         badgeText: 'TERRACOTA WECOM',
+        maxAnisotropy,
       }),
       escrow: createDieCutCouponTexture({
         topBg: '#045743',
@@ -895,6 +1047,7 @@ function CatchScene({
         subtitle: '+25 PTS',
         textColor: '#F5F1E8',
         badgeText: 'ENVÍO PROTEGIDO',
+        maxAnisotropy,
       }),
       gold: createDieCutCouponTexture({
         topBg: '#E5C675',
@@ -904,9 +1057,10 @@ function CatchScene({
         subtitle: '+50 PTS',
         textColor: '#1A1816',
         badgeText: 'EDICIÓN RARA',
+        maxAnisotropy,
       }),
     }),
-    []
+    [maxAnisotropy]
   );
 
   const handleGeom = useMemo(() => createBraidedHandleGeometry(), []);
@@ -975,6 +1129,8 @@ function CatchScene({
       setItems([]);
       attractedMapRef.current.clear();
       spawnTimerRef.current = 0;
+      magnetSpawnCountRef.current = 0;
+      lastMagnetSpawnAtRef.current = -Infinity;
     }
   }, [playing]);
 
@@ -999,6 +1155,14 @@ function CatchScene({
     if (spawnTimerRef.current >= interval) {
       spawnTimerRef.current = 0;
       const roll = Math.random();
+      const nowMs = performance.now();
+      const magnetCooldownElapsed =
+        nowMs - lastMagnetSpawnAtRef.current >= MAGNET_CONFIG.cooldownSec * 1000;
+      const canSpawnMagnet =
+        !feverActive &&
+        magnetSpawnCountRef.current < MAGNET_CONFIG.maxPerRound &&
+        magnetCooldownElapsed;
+
       const kind: ItemKind = feverActive
         ? roll < 0.38
           ? 'ticket'
@@ -1015,9 +1179,16 @@ function CatchScene({
               ? 'gold'
               : roll < 0.77
                 ? 'prism'
-                : roll < 0.85
+                : roll < 0.85 && canSpawnMagnet
                   ? 'magnet'
-                  : 'damaged';
+                  : roll < 0.85
+                    ? 'ticket'
+                    : 'damaged';
+
+      if (kind === 'magnet') {
+        magnetSpawnCountRef.current += 1;
+        lastMagnetSpawnAtRef.current = nowMs;
+      }
 
       setItems((prev) => [
         ...prev.slice(-16),
@@ -1190,6 +1361,7 @@ export function CouponCatch3D({
   const [streakCount, setStreakCount] = useState(0);
   const [comboUntil, setComboUntil] = useState(0);
   const [magnetUntil, setMagnetUntil] = useState(0);
+  const [magnetRemainingSec, setMagnetRemainingSec] = useState(0);
   const [redFlash, setRedFlash] = useState(false);
   const [localBest, setLocalBest] = useState(bestScore);
   const [feedback, setFeedback] = useState<FloatingFeedback | null>(null);
@@ -1200,6 +1372,7 @@ export function CouponCatch3D({
   const streakRef = useRef(0);
   const comboUntilRef = useRef(0);
   const magnetUntilRef = useRef(0);
+  const magnetExtendedMsRef = useRef(0);
   const bounceTriggerRef = useRef(0);
   const shakeRef = useRef(0);
   const hitStopUntilRef = useRef(0);
@@ -1246,14 +1419,29 @@ export function CouponCatch3D({
   }, [comboUntil]);
 
   useEffect(() => {
-    if (magnetUntil <= 0) return;
-    const ms = magnetUntil - Date.now();
-    if (ms <= 0) {
-      setMagnetUntil(0);
+    if (magnetUntil <= 0) {
+      setMagnetRemainingSec(0);
       return;
     }
-    const id = window.setTimeout(() => setMagnetUntil(0), ms + 20);
-    return () => window.clearTimeout(id);
+    const updateRemaining = () => {
+      const ms = magnetUntil - Date.now();
+      if (ms <= 0) {
+        setMagnetUntil(0);
+        setMagnetRemainingSec(0);
+        magnetUntilRef.current = 0;
+        magnetExtendedMsRef.current = 0;
+        return false;
+      }
+      setMagnetRemainingSec(ms / 1000);
+      return true;
+    };
+    if (!updateRemaining()) return;
+    const id = window.setInterval(() => {
+      if (!updateRemaining()) {
+        window.clearInterval(id);
+      }
+    }, 100);
+    return () => window.clearInterval(id);
   }, [magnetUntil]);
 
   useEffect(() => {
@@ -1322,12 +1510,14 @@ export function CouponCatch3D({
     streakRef.current = 0;
     comboUntilRef.current = 0;
     magnetUntilRef.current = 0;
+    magnetExtendedMsRef.current = 0;
     hitStopUntilRef.current = 0;
     targetXRef.current = 0;
     setScore(0);
     setStreakCount(0);
     setComboUntil(0);
     setMagnetUntil(0);
+    setMagnetRemainingSec(0);
     setTimeLeft(25);
     setCountdownNum(3);
     setFeedback(null);
@@ -1397,16 +1587,25 @@ export function CouponCatch3D({
       haptics.reward();
       soundFx.playReward();
     } else if (kind === 'magnet') {
-      const base = Math.max(now, magnetUntilRef.current);
-      const added = magnetUntilRef.current > now ? 3000 : 5000;
-      const until = base + added;
-      magnetUntilRef.current = until;
-      setMagnetUntil(until);
+      const nextMagnet = computeNextMagnetState({
+        nowMs: now,
+        currentUntilMs: magnetUntilRef.current,
+        extendedSoFarMs: magnetExtendedMsRef.current,
+      });
+      magnetUntilRef.current = nextMagnet.nextUntilMs;
+      magnetExtendedMsRef.current = nextMagnet.nextExtendedMs;
+      setMagnetUntil(nextMagnet.nextUntilMs);
+      setMagnetRemainingSec(Math.max(0, (nextMagnet.nextUntilMs - now) / 1000));
       scoreRef.current += 10;
       setScore(scoreRef.current);
       setFeedback({
         id: feedbackIdRef.current++,
-        text: added === 3000 ? '¡IMÁN +3s!' : '¡IMÁN 5s!',
+        text: nextMagnet.wasExtension
+          ? nextMagnet.addedMs > 0
+            ? `¡IMÁN +${(nextMagnet.addedMs / 1000).toFixed(1)}s!`
+            : '¡IMÁN AL MÁXIMO!'
+          : `¡IMÁN ${MAGNET_CONFIG.durationSec.toFixed(1)}s!`,
+        subtext: 'Radio corto',
         color: '#C84B28',
         large: true,
       });
@@ -1452,182 +1651,195 @@ export function CouponCatch3D({
         onPointerDown={(e) => updatePointerX(e.clientX, e.currentTarget)}
         onPointerMove={(e) => updatePointerX(e.clientX, e.currentTarget)}
       >
-        <Scene3DContainer
-          customLighting
-          cameraPosition={[0, 0.2, 5.2]}
-          fov={42}
-          className={
-            redFlash
-              ? 'ring-4 ring-[#DC2626]/70'
-              : feverActive
-                ? 'ring-2 ring-[#D4AF37]/90'
-                : ''
-          }
-          onSceneReady={() => setSceneReady(true)}
-          overlay={
-            <>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleSfxEnabled();
-                }}
-                aria-label={
-                  sfxEnabled
-                    ? 'Silenciar sonidos del juego'
-                    : 'Activar sonidos del juego'
-                }
-                className="absolute bottom-3 right-3 z-10 w-10 h-10 rounded-full bg-white/95 border border-[#1A1816]/15 text-[#1A1816] flex items-center justify-center shadow-sm hover:border-[#C49A45] transition-colors cursor-pointer"
-              >
-                {sfxEnabled ? (
-                  <Volume2 className="w-4 h-4 text-[#045743]" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="w-4 h-4 text-[#57534E]" aria-hidden="true" />
-                )}
-              </button>
-
-              {(phase === 'playing' || phase === 'countdown') && (
-                <div className="absolute top-3 inset-x-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
-                  <div className="px-3 py-1 rounded-full bg-[#F5F1E8]/95 border border-[#1A1816]/12 text-[#1A1816] text-xs font-mono font-bold tabular-nums flex items-center gap-2">
-                    <span>{score} pts</span>
-                    {comboMultiplier > 1 && (
-                      <span className="text-[#045743]">×{comboMultiplier}</span>
-                    )}
-                    {magnetActive && <span className="text-[#C84B28]">IMÁN</span>}
-                  </div>
-                  <div
-                    className={`px-3 py-1 rounded-full border text-xs font-mono font-bold tabular-nums ${
-                      feverActive
-                        ? 'bg-[#C49A45] border-[#1A1816]/20 text-[#1A1816]'
-                        : 'bg-[#F5F1E8]/95 border-[#1A1816]/12 text-[#1A1816]'
-                    }`}
-                  >
-                    {feverActive
-                      ? `MODO FIEBRE ×3 · ${timeLeft}s`
-                      : `${timeLeft}s`}
-                  </div>
-                </div>
-              )}
-
-              {phase === 'playing' && feedback && (
-                <div
-                  key={feedback.id}
-                  className={`absolute top-14 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-white/95 border border-[#1A1816]/15 font-black pointer-events-none shadow-sm text-center ${
-                    feedback.large ? 'text-sm' : 'text-xs'
-                  }`}
-                  style={{ color: feedback.color }}
+        <ModuleErrorBoundary moduleName="Atrapa Cupones 3D">
+          <Scene3DContainer
+            customLighting
+            cameraPosition={[0, 0.2, 5.2]}
+            fov={42}
+            className={
+              redFlash
+                ? 'ring-4 ring-[#DC2626]/70'
+                : feverActive
+                  ? 'ring-2 ring-[#D4AF37]/90'
+                  : ''
+            }
+            onSceneReady={() => setSceneReady(true)}
+            overlay={
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleSfxEnabled();
+                  }}
+                  aria-label={
+                    sfxEnabled
+                      ? 'Silenciar sonidos del juego'
+                      : 'Activar sonidos del juego'
+                  }
+                  className="absolute bottom-3 right-3 z-10 w-11 h-11 rounded-full bg-[#FFFFFF]/95 border border-[#E5E7EB] text-[#111827] flex items-center justify-center shadow-sm hover:border-[#C49A45] transition-colors cursor-pointer"
                 >
-                  <span>{feedback.text}</span>
-                  {feedback.subtext && (
-                    <span className="ml-1.5 font-mono text-[10px] opacity-80">
-                      {feedback.subtext}
-                    </span>
+                  {sfxEnabled ? (
+                    <Volume2 className="w-4 h-4 text-[#045743]" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="w-4 h-4 text-[#525252]" aria-hidden="true" />
                   )}
-                </div>
-              )}
+                </button>
 
-              {phase === 'intro' && (
-                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/95 flex flex-col items-center justify-center p-4 sm:p-5 text-center gap-3.5">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-lg text-left">
-                    <div className="p-2.5 rounded-xl bg-white border border-[#C84B28]/40">
-                      <p className="text-[11px] font-bold text-[#C84B28]">
-                        Cupón Terracota
-                      </p>
-                      <p className="text-[11px] text-[#57534E]">+15 pts · COP</p>
+                {(phase === 'playing' || phase === 'countdown') && (
+                  <div className="absolute top-3 inset-x-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
+                    <div className="px-3 py-1 rounded-full bg-[#FFFFFF]/95 border border-[#E5E7EB] text-[#111827] text-xs font-mono font-bold tabular-nums flex items-center gap-2 shadow-2xs">
+                      <span>{score} pts</span>
+                      {comboMultiplier > 1 && (
+                        <span className="text-[#045743]">×{comboMultiplier}</span>
+                      )}
+                      {magnetActive && (
+                        <span className="text-[#C84B28]">
+                          IMÁN {magnetRemainingSec.toFixed(1)}s
+                        </span>
+                      )}
                     </div>
-                    <div className="p-2.5 rounded-xl bg-white border border-[#045743]/40">
-                      <p className="text-[11px] font-bold text-[#045743]">
-                        Escrow Verde
-                      </p>
-                      <p className="text-[11px] text-[#57534E]">+25 pts · Envío</p>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-white border border-[#C49A45]/50">
-                      <p className="text-[11px] font-bold text-[#9A7422]">
-                        Dorado VIP
-                      </p>
-                      <p className="text-[11px] text-[#57534E]">+50 pts · Raro</p>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-white border border-[#DC2626]/40">
-                      <p className="text-[11px] font-bold text-[#DC2626]">
-                        Expirado ✕
-                      </p>
-                      <p className="text-[11px] text-[#57534E]">Evítalo (-15)</p>
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-[#57534E]">
-                    Desliza con el dedo, mueve el ratón o usa ← / → · Consigue 60+ pts para FLASH25
-                  </p>
-                  <KineticRewardButton variant="terracotta" readyPulse onClick={startMatch}>
-                    <Play className="w-4 h-4" aria-hidden="true" />
-                    Comenzar partida (25s)
-                  </KineticRewardButton>
-                </div>
-              )}
-
-              {phase === 'countdown' && (
-                <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#F5F1E8]/70 pointer-events-none">
-                  <span className="text-5xl font-black text-[#C84B28] tabular-nums">
-                    {countdownNum > 0 ? countdownNum : '¡YA!'}
-                  </span>
-                </div>
-              )}
-
-              {phase === 'summary' && (
-                <div className="absolute inset-0 z-10 bg-[#F5F1E8]/96 flex flex-col items-center justify-center p-5 text-center gap-3">
-                  <SparklesIcon className="w-7 h-7 text-[#C49A45]" aria-hidden="true" />
-                  <div>
-                    <p className="text-lg font-extrabold text-[#1A1816] tabular-nums">
-                      ¡{score} puntos atrapados!
-                    </p>
-                    <p className="text-xs text-[#57534E] tabular-nums">
-                      Récord personal: {localBest} pts ·{' '}
-                      {score >= 60
-                        ? 'Desbloqueaste el cupón FLASH25'
-                        : 'Suma 60+ pts para desbloquear FLASH25'}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <ActionButton
-                      variant="primary"
-                      size="sm"
-                      onClick={() => onApplyCoupon(prizeToApply)}
+                    <div
+                      className={`px-3 py-1 rounded-full border text-xs font-mono font-bold tabular-nums shadow-2xs ${
+                        feverActive
+                          ? 'bg-[#C49A45] border-[#111827]/20 text-[#111827]'
+                          : 'bg-[#FFFFFF]/95 border-[#E5E7EB] text-[#111827]'
+                      }`}
                     >
-                      <Tag className="w-3.5 h-3.5" aria-hidden="true" />
-                      Usar premio en mi bolsa
-                    </ActionButton>
-                    {onOpenPrizes && (
-                      <ActionButton
-                        variant="secondary"
-                        size="sm"
-                        onClick={onOpenPrizes}
-                      >
-                        <Gift className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
-                        Ver en Mis Premios
-                      </ActionButton>
-                    )}
-                    <ActionButton variant="ghost" size="sm" onClick={startMatch}>
-                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      Jugar otra vez
-                    </ActionButton>
+                      {feverActive
+                        ? `MODO FIEBRE ×3 · ${timeLeft}s`
+                        : `${timeLeft}s`}
+                    </div>
                   </div>
-                </div>
-              )}
-            </>
-          }
-        >
-          <CatchScene
-            playing={phase === 'playing'}
-            feverActive={feverActive}
-            comboMultiplier={comboMultiplier}
-            targetXRef={targetXRef}
-            comboActive={comboActive}
-            magnetActive={magnetActive}
-            bounceTriggerRef={bounceTriggerRef}
-            shakeRef={shakeRef}
-            hitStopUntilRef={hitStopUntilRef}
-            onCatchItem={handleCatchItem}
-          />
-        </Scene3DContainer>
+                )}
+
+                {phase === 'playing' && feedback && (
+                  <div
+                    key={feedback.id}
+                    className={`absolute top-14 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-[#FFFFFF]/95 border border-[#E5E7EB] font-black pointer-events-none shadow-sm text-center ${
+                      feedback.large ? 'text-sm' : 'text-xs'
+                    }`}
+                    style={{ color: feedback.color }}
+                  >
+                    <span>{feedback.text}</span>
+                    {feedback.subtext && (
+                      <span className="ml-1.5 font-mono text-[10px] opacity-80">
+                        {feedback.subtext}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {phase === 'intro' && (
+                  <div className="absolute inset-0 z-10 bg-[#FFFFFF]/96 flex flex-col items-center justify-center p-4 sm:p-5 text-center gap-3.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-lg text-left">
+                      <div className="p-2.5 rounded-xl bg-[#F7F7F7] border border-[#C84B28]/40">
+                        <p className="text-[11px] font-bold text-[#C84B28]">
+                          Cupón Terracota
+                        </p>
+                        <p className="text-[11px] text-[#525252]">+15 pts · COP</p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-[#F7F7F7] border border-[#045743]/40">
+                        <p className="text-[11px] font-bold text-[#045743]">
+                          Escrow Verde
+                        </p>
+                        <p className="text-[11px] text-[#525252]">+25 pts · Envío</p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-[#F7F7F7] border border-[#C49A45]/50">
+                        <p className="text-[11px] font-bold text-[#9A7422]">
+                          Dorado VIP
+                        </p>
+                        <p className="text-[11px] text-[#525252]">+50 pts · Raro</p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-[#F7F7F7] border border-[#DC2626]/40">
+                        <p className="text-[11px] font-bold text-[#DC2626]">
+                          Expirado ✕
+                        </p>
+                        <p className="text-[11px] text-[#525252]">Evítalo (-15)</p>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-[#525252]">
+                      Desliza con el dedo, mueve el ratón o usa ← / → · Consigue 60+ pts para FLASH25
+                    </p>
+                    <KineticRewardButton variant="terracotta" readyPulse onClick={startMatch}>
+                      <Play className="w-4 h-4" aria-hidden="true" />
+                      Comenzar partida (25s)
+                    </KineticRewardButton>
+                  </div>
+                )}
+
+                {phase === 'countdown' && (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#FFFFFF]/75 pointer-events-none">
+                    <span className="text-5xl font-black text-[#C84B28] tabular-nums">
+                      {countdownNum > 0 ? countdownNum : '¡YA!'}
+                    </span>
+                  </div>
+                )}
+
+                {phase === 'summary' && (
+                  <div className="absolute inset-0 z-10 bg-[#FFFFFF]/96 flex flex-col items-center justify-center p-5 text-center gap-3">
+                    <SparklesIcon className="w-7 h-7 text-[#C49A45]" aria-hidden="true" />
+                    <div>
+                      <p className="text-lg font-extrabold text-[#111827] tabular-nums">
+                        ¡{score} puntos atrapados!
+                      </p>
+                      <p className="text-xs text-[#525252] tabular-nums">
+                        Récord personal: {localBest} pts ·{' '}
+                        {score >= 60
+                          ? 'Desbloqueaste el cupón FLASH25'
+                          : 'Suma 60+ pts para desbloquear FLASH25'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <ActionButton
+                        variant="primary"
+                        size="sm"
+                        onClick={() => onApplyCoupon(prizeToApply)}
+                        className="min-h-[44px]"
+                      >
+                        <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                        Usar premio en mi bolsa
+                      </ActionButton>
+                      {onOpenPrizes && (
+                        <ActionButton
+                          variant="secondary"
+                          size="sm"
+                          onClick={onOpenPrizes}
+                          className="min-h-[44px]"
+                        >
+                          <Gift className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
+                          Ver en Mis Premios
+                        </ActionButton>
+                      )}
+                      <ActionButton
+                        variant="ghost"
+                        size="sm"
+                        onClick={startMatch}
+                        className="min-h-[44px]"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                        Jugar otra vez
+                      </ActionButton>
+                    </div>
+                  </div>
+                )}
+              </>
+            }
+          >
+            <CatchScene
+              playing={phase === 'playing'}
+              feverActive={feverActive}
+              comboMultiplier={comboMultiplier}
+              targetXRef={targetXRef}
+              comboActive={comboActive}
+              magnetActive={magnetActive}
+              bounceTriggerRef={bounceTriggerRef}
+              shakeRef={shakeRef}
+              hitStopUntilRef={hitStopUntilRef}
+              onCatchItem={handleCatchItem}
+            />
+          </Scene3DContainer>
+        </ModuleErrorBoundary>
       </div>
 
       {phase === 'playing' && (

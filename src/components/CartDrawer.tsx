@@ -309,7 +309,7 @@ export function CartDrawer({
               type="button"
               onClick={onClose}
               aria-label="Cerrar Tu Selección"
-              className="w-10 h-10 rounded-full border border-[#1C1917]/14 bg-[#F5F1E8] hover:bg-[#EFE9DC] flex items-center justify-center text-[#1A1816] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#1A1816]"
+              className="w-10 h-10 rounded-full border border-[#E5E7EB] bg-[#F7F7F7] hover:bg-[#F3F4F6] flex items-center justify-center text-[#111827] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#111827]"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -341,7 +341,7 @@ export function CartDrawer({
                 aria-valuemax={100}
                 aria-valuenow={shippingProgressPct}
                 aria-label="Progreso hacia envío prioritario"
-                className="h-1 w-full bg-[#EFE9DC] rounded-full overflow-hidden"
+                className="h-1 w-full bg-[#E5E7EB] rounded-full overflow-hidden"
               >
                 <div
                   className={`h-full transition-all duration-300 rounded-full ${
@@ -598,7 +598,7 @@ export function CartDrawer({
                         </div>
 
                         <div className="flex items-center justify-between gap-2">
-                          <div className="inline-flex items-center border border-[#1C1917]/18 bg-[#F5F1E8] rounded-full">
+                          <div className="inline-flex items-center border border-[#E5E7EB] bg-[#F7F7F7] rounded-full">
                             <button
                               type="button"
                               onClick={() =>
@@ -609,7 +609,7 @@ export function CartDrawer({
                                 )
                               }
                               aria-label="Restar"
-                              className="min-w-[36px] min-h-[36px] rounded-l-full flex items-center justify-center text-[#1A1816] hover:bg-[#EFE9DC] transition-colors cursor-pointer"
+                              className="min-w-[36px] min-h-[36px] rounded-l-full flex items-center justify-center text-[#111827] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
                             >
                               <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -627,7 +627,7 @@ export function CartDrawer({
                                 )
                               }
                               aria-label="Sumar"
-                              className="min-w-[36px] min-h-[36px] rounded-r-full flex items-center justify-center text-[#1A1816] hover:bg-[#EFE9DC] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                              className="min-w-[36px] min-h-[36px] rounded-r-full flex items-center justify-center text-[#111827] hover:bg-[#F3F4F6] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                             >
                               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -715,7 +715,7 @@ export function CartDrawer({
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value)}
                         placeholder="Cupón (ej. WECOM30)"
-                        className="flex-1 min-h-[40px] px-3.5 text-xs font-mono uppercase bg-[#F5F1E8] border border-[#1C1917]/16 rounded-full focus:outline-none focus:border-[#1A1816]"
+                        className="flex-1 min-h-[40px] px-3.5 text-xs font-mono uppercase bg-[#F3F4F6] border border-[#E5E7EB] rounded-full focus:outline-none focus:border-[#111827]"
                       />
                       <ActionButton type="submit" variant="secondary" size="sm">
                         Aplicar

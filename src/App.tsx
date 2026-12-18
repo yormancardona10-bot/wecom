@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import { registerSW } from 'virtual:pwa-register';
@@ -20,11 +20,12 @@ import { SmoothScrollProvider } from './components/SmoothScrollProvider';
 import { resolveSkuDeepLink } from './utils/promoAudioSynth';
 import { runViewTransition } from './utils/viewTransition';
 import { haptics } from './utils/haptics';
+import { tabSyncBus } from './utils/tabSyncBus';
 import { toggleFavoriteInDb } from './utils/watchlist';
 import { SlimRail } from './components/SlimRail';
 import { CompactHeader } from './components/CompactHeader';
-import { TopMarqueeBanner } from './components/TopMarqueeBanner';
-import { useTabRetention } from './hooks/useTabRetention';
+import { AnnouncementMarquee } from './components/AnnouncementMarquee';
+import { useTabTitleReengagement } from './hooks/useTabTitleReengagement';
 import { EditorialColumnsGrid } from './components/EditorialColumnsGrid';
 import { OfflineStatusBanner } from './components/PWAInstallButton';
 import { LiveSocialProofToast } from './components/LiveSocialProofToast';
@@ -183,11 +184,6 @@ export default function App() {
 
   const [view, setView] = useState<ViewMode>({ kind: 'store' });
 
-  useTabRetention({
-    cartCount: store.totalItems,
-    subtotal: store.subtotal,
-    disabled: view.kind === 'merchant',
-  });
   const [editorialPage, setEditorialPage] = useState<1 | 2>(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [quickFilter, setQuickFilter] = useState<QuickFilterType>('all');
@@ -232,6 +228,38 @@ export default function App() {
       ).length,
     [dbOrders]
   );
+
+  const activeProductName = useMemo(() => {
+    if (view.kind !== 'immersion') return null;
+    if (view.productId) {
+      return productMap.get(view.productId)?.shortLabel ?? null;
+    }
+    return (
+      catalogProducts.find((p) => p.categoryId === view.categoryId)?.shortLabel ??
+      null
+    );
+  }, [view, productMap, catalogProducts]);
+
+  /**
+   * Fase 39: Reemplaza la implementación previa (TopMarqueeBanner y useTabRetention)
+   * con sincronización multi-pestaña vía tabSyncBus y badge Canvas 32×32.
+   */
+  useTabTitleReengagement({
+    cartCount: store.totalItems,
+    activeProductName,
+    activeEscrowUpdates: activeEscrowCount,
+    disabled: view.kind === 'merchant',
+  });
+
+  const prevCartItemsRef = useRef(store.totalItems);
+  useEffect(() => {
+    if (prevCartItemsRef.current === store.totalItems) return;
+    prevCartItemsRef.current = store.totalItems;
+    tabSyncBus.emit('CACHE_UPDATED', {
+      meta: { domain: 'cart', cartCount: store.totalItems },
+    });
+  }, [store.totalItems]);
+
   const activeWishlistIds = useMemo(
     () => dbFavorites.map((f) => f.productId),
     [dbFavorites]
@@ -401,7 +429,7 @@ export default function App() {
       <MotionConfig reducedMotion="user">
         <SmoothScrollProvider>
           <div
-            className={`wecom-theme-canvas min-h-screen bg-[#FFFFFF] text-[#1A1816] ${
+            className={`wecom-theme-canvas min-h-screen bg-[#FFFFFF] text-[#111827] ${
               view.kind === 'merchant' ? '' : 'md:pl-14'
             } flex flex-col`}
           >
@@ -448,8 +476,8 @@ export default function App() {
               />
             )}
 
-            {/* Franja móvil continua superior (~30px), oculta en Centro del Comerciante */}
-            <TopMarqueeBanner
+            {/* Franja superior continua (32px), oculta en Centro del Comerciante */}
+            <AnnouncementMarquee
               hidden={view.kind === 'merchant'}
               onOpenFlashDeals={() => {
                 haptics.tick();

@@ -58,7 +58,7 @@ export function WelcomeModal({
       <div
         data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#F5F1E8] border border-[#1C1917]/15 rounded-2xl p-6 sm:p-7 space-y-6 text-[#1C1917]"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-6 sm:p-7 space-y-6 text-[#111827]"
       >
         <div className="flex items-start justify-between gap-4">
           <div>

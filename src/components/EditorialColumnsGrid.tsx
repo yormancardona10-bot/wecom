@@ -75,8 +75,8 @@ export function EditorialColumnsGrid({
   };
 
   return (
-    <div onWheel={handleWheel} className="relative flex-1 flex flex-col">
-      <div className="relative flex-1 min-h-[calc(100vh-156px)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#1C1917]/[0.08]">
+    <div onWheel={handleWheel} className="relative flex-1 flex flex-col bg-[#FFFFFF]">
+      <div className="relative flex-1 min-h-[calc(100vh-156px)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5E7EB]">
         {visibleCategories.map((cat) => {
           const isHovered = hoveredId === cat.id;
           const categoryItems = catalogProducts.filter(
@@ -185,10 +185,10 @@ export function EditorialColumnsGrid({
                 <m.div
                   layoutId={heroProduct ? `product-card-${heroProduct.id}` : undefined}
                   transition={{ type: 'spring', stiffness: 320, damping: 30, mass: 0.8 }}
-                  className={`editorial-preview-card relative w-48 h-48 sm:w-56 sm:h-56 rounded-2xl overflow-hidden border bg-white/80 pointer-events-none ${
+                  className={`editorial-preview-card relative w-48 h-48 sm:w-56 sm:h-56 rounded-2xl overflow-hidden border bg-[#F7F7F7] pointer-events-none ${
                     isHovered
                       ? 'shadow-2xl border-white/25'
-                      : 'shadow-md border-[#1C1917]/10'
+                      : 'shadow-md border-[#E5E7EB]'
                   }`}
                 >
                   <ResilientImage
@@ -200,7 +200,7 @@ export function EditorialColumnsGrid({
                   />
                   <div
                     aria-hidden="true"
-                    className={`absolute inset-0 bg-[#FFFFFF]/35 transition-opacity duration-300 motion-reduce:transition-none ${
+                    className={`absolute inset-0 bg-[#FFFFFF]/30 transition-opacity duration-300 motion-reduce:transition-none ${
                       isHovered ? 'opacity-0' : 'opacity-100'
                     }`}
                   />
@@ -212,7 +212,7 @@ export function EditorialColumnsGrid({
                 <div className="relative z-10 pointer-events-none flex items-center justify-between gap-2">
                   <span
                     className={`font-mono text-xs font-semibold tabular-nums transition-colors duration-200 motion-reduce:transition-none ${
-                      isHovered ? 'text-white/85' : 'text-[#57534E]'
+                      isHovered ? 'text-white/90' : 'text-[#525252]'
                     }`}
                   >
                     {cat.number}
@@ -222,7 +222,7 @@ export function EditorialColumnsGrid({
                     className={`text-[11px] font-bold tracking-wide px-2.5 py-0.5 rounded-full tabular-nums transition-colors duration-200 motion-reduce:transition-none ${
                       isHovered
                         ? 'bg-white/20 text-white'
-                        : 'bg-[#9E1B32]/10 text-[#9E1B32]'
+                        : 'bg-[#FDECE8] text-[#C84B28]'
                     }`}
                   >
                     -{cat.maxDiscountPercent}% HOY
@@ -232,14 +232,14 @@ export function EditorialColumnsGrid({
                 <div className="relative z-10 pointer-events-none space-y-1">
                   <h2
                     className={`text-2xl sm:text-[1.75rem] font-semibold tracking-tight leading-tight transition-colors duration-200 motion-reduce:transition-none ${
-                      isHovered ? 'text-white' : 'text-[#1C1917]'
+                      isHovered ? 'text-white' : 'text-[#111827]'
                     }`}
                   >
                     {cat.name}
                   </h2>
                   <p
                     className={`text-xs sm:text-sm transition-colors duration-200 motion-reduce:transition-none ${
-                      isHovered ? 'text-white/85' : 'text-[#57534E]'
+                      isHovered ? 'text-white/85' : 'text-[#525252]'
                     }`}
                   >
                     {cat.subtitle}
@@ -320,8 +320,8 @@ export function EditorialColumnsGrid({
       </div>
 
       {/* Pie editorial 1px para cambiar de colecciones de forma intencional (sin secuestrar scroll) */}
-      <div className="border-t border-[#1C1917]/[0.08] bg-[#FFFFFF] px-5 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <p className="font-mono text-[11px] text-[#57534E] tabular-nums">
+      <div className="border-t border-[#E5E7EB] bg-[#FFFFFF] px-5 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <p className="font-mono text-[11px] text-[#525252] tabular-nums">
           {page === 1
             ? 'Mostrando colecciones 01–04 de 08'
             : 'Mostrando colecciones 05–08 de 08'}
