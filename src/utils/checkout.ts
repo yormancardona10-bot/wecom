@@ -1,0 +1,224 @@
+import {
+  COUPONS,
+  FREE_SHIPPING_THRESHOLD,
+  STANDARD_SHIPPING_COST,
+} from '../data/catalog';
+import type { CheckoutFormData, CheckoutPaymentMethod } from '../types/store';
+
+export interface ColombiaCityShipping {
+  id: string;
+  label: string;
+  baseShippingCop: number;
+  promiseWindow: string;
+}
+
+export const COLOMBIA_CITIES: ColombiaCityShipping[] = [
+  { id: 'Bogotá', label: 'Bogotá', baseShippingCop: 11900, promiseWindow: '24–36h' },
+  { id: 'Medellín', label: 'Medellín', baseShippingCop: 9900, promiseWindow: '24h' },
+  { id: 'Cali', label: 'Cali', baseShippingCop: 11900, promiseWindow: '24–48h' },
+  {
+    id: 'Barranquilla',
+    label: 'Barranquilla',
+    baseShippingCop: 12900,
+    promiseWindow: '24–48h',
+  },
+  {
+    id: 'Cartagena',
+    label: 'Cartagena',
+    baseShippingCop: 12900,
+    promiseWindow: '24–48h',
+  },
+  {
+    id: 'Bucaramanga',
+    label: 'Bucaramanga',
+    baseShippingCop: 11900,
+    promiseWindow: '24–48h',
+  },
+  {
+    id: 'Otra ciudad',
+    label: 'Otra ciudad',
+    baseShippingCop: 14900,
+    promiseWindow: '24–48h',
+  },
+];
+
+export const PAYMENT_METHOD_OPTIONS: Array<{
+  id: CheckoutPaymentMethod;
+  title: string;
+  subtitle: string;
+  badge: string;
+}> = [
+  {
+    id: 'pse',
+    title: 'PSE',
+    subtitle: 'Débito directo desde tu banco en Colombia',
+    badge: 'Escrow inmediato',
+  },
+  {
+    id: 'nequi_daviplata',
+    title: 'Nequi / Daviplata',
+    subtitle: 'Confirmación móvil instantánea sin recargos',
+    badge: '0% comisión',
+  },
+  {
+    id: 'tarjeta',
+    title: 'Tarjeta',
+    subtitle: 'Crédito o débito Visa, Mastercard o Amex',
+    badge: 'Cuotas COP',
+  },
+  {
+    id: 'contraentrega',
+    title: 'Contraentrega',
+    subtitle: 'Pagas al recibir y validar el código PIN/QR',
+    badge: 'Pago en puerta',
+  },
+];
+
+export function formatPaymentMethodLabel(method: CheckoutPaymentMethod): string {
+  switch (method) {
+    case 'pse':
+      return 'PSE';
+    case 'nequi_daviplata':
+      return 'Nequi / Daviplata';
+    case 'tarjeta':
+      return 'Tarjeta';
+    case 'contraentrega':
+      return 'Contraentrega';
+  }
+}
+
+export function getCityShippingOption(city: string): ColombiaCityShipping {
+  const normalized = city.trim().toLowerCase();
+  if (!normalized) {
+    return {
+      id: 'Otra ciudad',
+      label: 'Otra ciudad',
+      baseShippingCop: STANDARD_SHIPPING_COST,
+      promiseWindow: '24–48h',
+    };
+  }
+
+  const matched = COLOMBIA_CITIES.find(
+    (item) =>
+      item.id.toLowerCase() === normalized ||
+      item.label.toLowerCase() === normalized
+  );
+  if (matched) return matched;
+
+  return {
+    id: 'Otra ciudad',
+    label: city.trim(),
+    baseShippingCop: 14900,
+    promiseWindow: '24–48h',
+  };
+}
+
+export interface CheckoutShippingEstimate {
+  shippingCost: number;
+  isFreeShipping: boolean;
+  unlockReason: 'threshold_80k' | 'coupon_enviogratis' | 'none';
+  promiseWindow: string;
+  amountToFreeShipping: number;
+  shippingStatusLabel: string;
+}
+
+export function calculateCheckoutShipping(
+  subtotal: number,
+  couponCode: string | null,
+  city: string
+): CheckoutShippingEstimate {
+  const cityOpt = getCityShippingOption(city);
+  const normalizedCoupon = couponCode ? couponCode.trim().toUpperCase() : null;
+  const couponDef = normalizedCoupon ? COUPONS[normalizedCoupon] ?? null : null;
+  const couponEligible = Boolean(couponDef && subtotal >= couponDef.minOrder);
+
+  const unlockedByThreshold = subtotal >= FREE_SHIPPING_THRESHOLD;
+  const unlockedByCoupon = Boolean(couponDef?.freeShipping && couponEligible);
+  const isFreeShipping = subtotal === 0 || unlockedByThreshold || unlockedByCoupon;
+
+  const unlockReason: CheckoutShippingEstimate['unlockReason'] =
+    unlockedByThreshold
+      ? 'threshold_80k'
+      : unlockedByCoupon
+        ? 'coupon_enviogratis'
+        : 'none';
+
+  const shippingCost = isFreeShipping ? 0 : cityOpt.baseShippingCop;
+  const amountToFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const shippingStatusLabel = isFreeShipping
+    ? '$0 COP — Envío Gratis desbloqueado'
+    : `$${shippingCost.toLocaleString('es-CO')} COP · Promesa ${cityOpt.promiseWindow}`;
+
+  return {
+    shippingCost,
+    isFreeShipping,
+    unlockReason,
+    promiseWindow: cityOpt.promiseWindow,
+    amountToFreeShipping,
+    shippingStatusLabel,
+  };
+}
+
+export type CheckoutFieldName = 'fullName' | 'phone' | 'city' | 'address';
+export type CheckoutFieldErrors = Partial<Record<CheckoutFieldName, string>>;
+
+export function normalizeColombianPhone(raw: string): string {
+  return raw.replace(/\D/g, '');
+}
+
+export function validateCheckoutField(
+  field: CheckoutFieldName,
+  value: string
+): string | null {
+  const trimmed = value.trim();
+
+  switch (field) {
+    case 'fullName': {
+      if (trimmed.length < 3) {
+        return 'Escribe tu nombre completo (mínimo 3 caracteres).';
+      }
+      if (!/[a-zA-ZáéíóúÁÉÍÓÚñÑ]/.test(trimmed)) {
+        return 'Ingresa un nombre válido con letras.';
+      }
+      return null;
+    }
+    case 'phone': {
+      const digits = normalizeColombianPhone(trimmed);
+      if (digits.length !== 10 || !digits.startsWith('3')) {
+        return 'Ingresa un celular colombiano de 10 dígitos (ej. 300 456 7890).';
+      }
+      return null;
+    }
+    case 'city': {
+      if (trimmed.length < 2) {
+        return 'Selecciona o escribe tu ciudad de destino en Colombia.';
+      }
+      return null;
+    }
+    case 'address': {
+      if (trimmed.length < 6) {
+        return 'Incluye calle o carrera, número y complemento para entrega 24–48h.';
+      }
+      return null;
+    }
+  }
+}
+
+export function validateCheckoutStep1(
+  form: Pick<CheckoutFormData, CheckoutFieldName>
+): { valid: boolean; errors: CheckoutFieldErrors } {
+  const fields: CheckoutFieldName[] = ['fullName', 'phone', 'city', 'address'];
+  const errors: CheckoutFieldErrors = {};
+
+  for (const field of fields) {
+    const err = validateCheckoutField(field, form[field]);
+    if (err) {
+      errors[field] = err;
+    }
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}

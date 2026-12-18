@@ -1,0 +1,8 @@
+{
+  "name": "KÁLMA — Editorial & Esenciales",
+  "description": "Tienda editorial de alta conversión con moda esencial, marroquinería y objetos de diseño en Colombia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

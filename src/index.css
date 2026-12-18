@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F7F7F7;
+  --bg-surface-hover: #EFEFEF;
+  --border-hairline: rgba(26, 24, 22, 0.12);
+  --ink-primary: #1A1816;
+  --ink-secondary: #57534E;
+}
+
+[data-theme="arena"] {
+  --bg-canvas: #F5F1E8;
+  --bg-surface: #EFE9DC;
+  --bg-surface-hover: #E6DFD0;
+  --border-hairline: rgba(28, 25, 23, 0.12);
+}
+
+[data-theme="arena"] body,
+[data-theme="arena"] .wecom-theme-canvas,
+[data-theme="arena"] .bg-\[\#FFFFFF\],
+[data-theme="arena"] .bg-\[\#FFFFFF\]\/92,
+[data-theme="arena"] .bg-\[\#FFFFFF\]\/95,
+[data-theme="arena"] .bg-\[\#FFFFFF\]\/96 {
+  background-color: var(--bg-canvas) !important;
+}
+
+[data-theme="arena"] .bg-\[\#F7F7F7\],
+[data-theme="arena"] .bg-\[\#F6F6F6\] {
+  background-color: var(--bg-surface) !important;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color: #1c1917;
+    background-color: var(--bg-canvas);
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid #c84b28;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar,
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.custom-modal-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-modal-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-modal-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(26, 24, 22, 0.16);
+  border-radius: 9999px;
+}
+.custom-modal-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(26, 24, 22, 0.32);
+}
+.custom-modal-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(26, 24, 22, 0.16) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .wecom-marquee-track {
+    display: none;
+  }
+
+  .wecom-marquee-static {
+    display: flex;
+  }
+}
+
+@keyframes wecom-marquee-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.wecom-marquee-track {
+  animation: wecom-marquee-scroll 34s linear infinite;
+}
+
+.editorial-preview-card {
+  filter: blur(0px);
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+  transition:
+    opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.editorial-column:hover .editorial-preview-card,
+.editorial-column:focus-visible .editorial-preview-card,
+.editorial-column[data-active='true'] .editorial-preview-card {
+  filter: blur(0px);
+  opacity: 1;
+  transform: scale(1.03) rotate(0deg);
+}
+
+@media (hover: none) {
+  .editorial-preview-card {
+    filter: blur(2.5px);
+    opacity: 0.72;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editorial-preview-card {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes editorial-vt-out {
+    from {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+
+  @keyframes editorial-vt-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  ::view-transition-old(root) {
+    animation: editorial-vt-out 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  ::view-transition-new(root) {
+    animation: editorial-vt-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
