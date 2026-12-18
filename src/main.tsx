@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ModuleErrorBoundary } from './components/ModuleErrorBoundary.tsx';
 import { initRuntimeVitals } from './utils/runtimeVitals.ts';
+import { attachDbSyncBridge } from './utils/dbSyncBridge.ts';
 import './index.css';
 
 initRuntimeVitals();
+attachDbSyncBridge();
 
 const DiagnosticsPanel = lazy(() =>
   import('./components/DiagnosticsPanel.tsx').then((m) => ({

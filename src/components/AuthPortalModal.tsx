@@ -5,6 +5,7 @@ import type { UseAuthSessionReturn } from '../hooks/useAuthSession';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import type { AntioquiaMunicipality, AuthRole } from '../types/store';
 import { haptics } from '../utils/haptics';
+import { sanitizePlainText } from '../utils/securitySanitizer';
 import { ActionButton } from './ui/ActionButton';
 import { pushEditorialToast } from './ui/EditorialToast';
 import { GeometricBrandMark } from './ui/GeometricBrandMark';
@@ -95,16 +96,24 @@ export function AuthPortalModal({
     setBusy(true);
 
     try {
+      const safeName = sanitizePlainText(name, 80);
+      const safeEmail = sanitizePlainText(email, 120);
+      const safeCity = sanitizePlainText(city, 60) || 'Medellín';
+      const safeStoreName = sanitizePlainText(storeName, 80);
+      const safeNeighborhood = sanitizePlainText(neighborhood, 80);
+      const safeWhatsapp =
+        sanitizePlainText(whatsapp, 32) || '+57 300 000 0000';
+
       if (mode === 'login') {
-        if (!email.trim()) {
+        if (!safeEmail) {
           setErrorMsg('Ingresa tu correo electrónico.');
           setBusy(false);
           return;
         }
-        await auth.loginWithEmail(email.trim(), password);
+        await auth.loginWithEmail(safeEmail, password);
         pushEditorialToast({
           title: 'Sesión iniciada',
-          description: email.trim(),
+          description: safeEmail,
           tone: 'success',
         });
         onAuthSuccess?.(role);
@@ -112,7 +121,7 @@ export function AuthPortalModal({
         return;
       }
 
-      if (!name.trim() || !email.trim()) {
+      if (!safeName || !safeEmail) {
         setErrorMsg('Completa tu nombre y correo electrónico.');
         setBusy(false);
         return;
@@ -120,13 +129,13 @@ export function AuthPortalModal({
 
       if (role === 'customer') {
         await auth.registerCustomer({
-          name: name.trim(),
-          email: email.trim(),
-          city: city.trim() || 'Medellín',
+          name: safeName,
+          email: safeEmail,
+          city: safeCity,
         });
         pushEditorialToast({
           title: 'Cuenta de comprador creada',
-          description: `${name.trim()} · ${city.trim() || 'Medellín'}`,
+          description: `${safeName} · ${safeCity}`,
           tone: 'success',
         });
         onAuthSuccess?.('customer');
@@ -134,7 +143,7 @@ export function AuthPortalModal({
         return;
       }
 
-      if (!storeName.trim() || !neighborhood.trim()) {
+      if (!safeStoreName || !safeNeighborhood) {
         setErrorMsg(
           'Ingresa el nombre del comercio y el barrio en el Valle de Aburrá.'
         );
@@ -143,19 +152,19 @@ export function AuthPortalModal({
       }
 
       await auth.registerMerchant({
-        name: name.trim(),
-        email: email.trim(),
-        storeName: storeName.trim(),
+        name: safeName,
+        email: safeEmail,
+        storeName: safeStoreName,
         category,
         municipality,
-        neighborhood: neighborhood.trim(),
-        whatsapp: whatsapp.trim() || '+57 300 000 0000',
+        neighborhood: safeNeighborhood,
+        whatsapp: safeWhatsapp,
         dispatchPromise,
       });
 
       pushEditorialToast({
         title: 'Tienda registrada en WECOM',
-        description: `${storeName.trim()} · ${municipality}`,
+        description: `${safeStoreName} · ${municipality}`,
         tone: 'success',
       });
       onAuthSuccess?.('merchant');

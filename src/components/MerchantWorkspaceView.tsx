@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
   BarChart3,
+  Database,
   MessageSquare,
   Package,
   ShieldCheck,
@@ -20,13 +21,16 @@ import { MerchantPromotionsManager } from './merchant/MerchantPromotionsManager'
 import { MerchantReportsView } from './merchant/MerchantReportsView';
 import { MerchantStoreProfileForm } from './merchant/MerchantStoreProfileForm';
 import { ActionButton } from './ui/ActionButton';
+import { ModuleErrorBoundary } from './ModuleErrorBoundary';
+import { VaultBackupPanel } from './VaultBackupPanel';
 
 export type MerchantTabId =
   | 'products'
   | 'orders'
   | 'reports'
   | 'promotions'
-  | 'profile';
+  | 'profile'
+  | 'vault';
 
 interface MerchantWorkspaceViewProps {
   onBackToStore: () => void;
@@ -46,6 +50,7 @@ const TABS: Array<{
   { id: 'reports', label: 'Reportes CSV', icon: BarChart3 },
   { id: 'promotions', label: 'Cupones', icon: Tag },
   { id: 'profile', label: 'Perfil de Tienda', icon: Store },
+  { id: 'vault', label: 'Bóveda Cifrada', icon: Database },
 ];
 
 export function MerchantWorkspaceView({
@@ -92,7 +97,7 @@ export function MerchantWorkspaceView({
   return (
     <section
       aria-label="Centro de Comerciante WECOM"
-      className="flex-1 bg-[#F5F1E8] text-[#1A1816]"
+      className="flex-1 bg-[#FFFFFF] text-[#111827]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         {/* Cabecera editorial operativa del comerciante */}
@@ -144,7 +149,7 @@ export function MerchantWorkspaceView({
                 onChange={(e) =>
                   setActiveStoreId(e.target.value as OfficialStoreId)
                 }
-                className="min-h-[40px] px-3 py-2 rounded border border-[#1C1917]/15 bg-[#FAF7F0] text-sm font-sans text-[#1A1816] focus:outline-none focus:border-[#045743]"
+                className="min-h-[40px] px-3 py-2 rounded border border-[#1C1917]/15 bg-[#F7F7F7] text-sm font-sans text-[#111827] focus:outline-none focus:border-[#045743]"
               >
                 {OFFICIAL_STORES.map((store) => (
                   <option key={store.id} value={store.id}>
@@ -181,8 +186,8 @@ export function MerchantWorkspaceView({
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded border text-sm font-medium transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
-                    : 'bg-[#FAF7F0] text-[#1A1816] border-[#1C1917]/12 hover:border-[#1C1917]/30'
+                    ? 'bg-[#045743] text-[#FFFFFF] border-[#045743]'
+                    : 'bg-[#F7F7F7] text-[#111827] border-[#E5E7EB] hover:border-[#111827]/30 hover:bg-[#F3F4F6]'
                 }`}
               >
                 <Icon className="w-4 h-4" aria-hidden="true" />
@@ -211,6 +216,11 @@ export function MerchantWorkspaceView({
           )}
           {activeTab === 'profile' && (
             <MerchantStoreProfileForm storeId={activeStoreId} />
+          )}
+          {activeTab === 'vault' && (
+            <ModuleErrorBoundary moduleName="VaultBackupPanel">
+              <VaultBackupPanel />
+            </ModuleErrorBoundary>
           )}
         </div>
       </div>

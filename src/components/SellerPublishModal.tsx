@@ -35,6 +35,10 @@ import type {
 import { haptics } from '../utils/haptics';
 import { processSnapPhotoFile, type ProcessedSnapPhoto } from '../utils/imageProcessor';
 import {
+  sanitizeExternalUrl,
+  sanitizePlainText,
+} from '../utils/securitySanitizer';
+import {
   formatCopInputDisplay,
   generateDepthMapForImage,
   generateMultiViewsFromImage,
@@ -495,7 +499,8 @@ export function SellerPublishModal({
       return;
     }
 
-    if (name.trim().length < 3) {
+    const safeName = sanitizePlainText(name, 120);
+    if (safeName.length < 3) {
       setErrorMsg('Escribe un nombre claro de al menos 3 caracteres.');
       return;
     }
@@ -505,14 +510,30 @@ export function SellerPublishModal({
       return;
     }
 
+    let safeGlbUrl: string | undefined;
+    if (customGlbUrl) {
+      if (/^(blob:|data:)/i.test(customGlbUrl)) {
+        safeGlbUrl = customGlbUrl;
+      } else {
+        const validatedGlbUrl = sanitizeExternalUrl(customGlbUrl);
+        if (!validatedGlbUrl) {
+          setErrorMsg(
+            'La URL del modelo .glb no es segura. Usa https:// o http://'
+          );
+          return;
+        }
+        safeGlbUrl = validatedGlbUrl;
+      }
+    }
+
     setSaving(true);
     setErrorMsg(null);
     try {
       const now = Date.now();
-      const shortWords = name.trim().split(/\s+/).slice(0, 3).join(' ');
+      const shortWords = safeName.split(/\s+/).slice(0, 3).join(' ');
       const finalVariant =
         selectedFinish === 'Personalizado'
-          ? customVariant.trim() || 'Edición Personalizada'
+          ? sanitizePlainText(customVariant, 40) || 'Edición Personalizada'
           : selectedFinish;
 
       const finalViews =
@@ -521,22 +542,26 @@ export function SellerPublishModal({
           : await generateMultiViewsFromImage(
               basePhotoSrc,
               rearPhoto?.dataUrl,
-              name.trim()
+              safeName
             );
       const finalDepth =
         depthMap ?? (await generateDepthMapForImage(basePhotoSrc));
 
       const cleanHooks = promoHooks
-        .map((h) => h.trim())
+        .map((h) => sanitizePlainText(h, 140))
         .filter((h) => h.length > 0)
         .slice(0, 3);
+
+      const safeDescription =
+        sanitizePlainText(description, 500) ||
+        `${safeName} curado para WECOM con ${finalViews.length} puntos de vista, giro 360° y compra protegida por Escrow.`;
 
       const newId = `snap-${now.toString(36)}`;
       const newProduct: Product = {
         id: newId,
         code: `WCM-${String(now).slice(-4)}`,
         categoryId,
-        name: name.trim(),
+        name: safeName,
         shortLabel: shortWords,
         price: numericPrice,
         originalPrice: numericOriginal,
@@ -546,16 +571,14 @@ export function SellerPublishModal({
         soldCount: 1,
         viewsCount: 18,
         image: basePhotoSrc,
-        imageAlt: name.trim(),
-        description:
-          description.trim() ||
-          `${name.trim()} curado para WECOM con ${finalViews.length} puntos de vista, giro 360° y compra protegida por Escrow.`,
+        imageAlt: safeName,
+        description: safeDescription,
         specs:
           cleanHooks.length > 0
             ? cleanHooks
             : [
                 `Acabado ${finalVariant} · Color ${friendlyColorName}`,
-                customGlbUrl
+                safeGlbUrl
                   ? 'Modelo 3D .glb real + Relieve 2.5D verificado'
                   : rearPhoto
                     ? 'Vista posterior 180° real + Relieve 2.5D'
@@ -574,7 +597,7 @@ export function SellerPublishModal({
             stock: 6,
           },
         ],
-        model3dUrl: customGlbUrl ?? undefined,
+        model3dUrl: safeGlbUrl,
         galleryViews: finalViews,
         depthMap: finalDepth,
       };

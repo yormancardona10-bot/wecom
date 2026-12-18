@@ -42,6 +42,7 @@ import { ResilientImage } from './ResilientImage';
 import { ActionButton } from './ui/ActionButton';
 import { AnimatedCOP, AnimatedCount } from './ui/AnimatedNumber';
 import { pushEditorialToast } from './ui/EditorialToast';
+import { VaultBackupPanel } from './VaultBackupPanel';
 
 interface DashboardViewProps {
   onBackToStore: () => void;
@@ -760,6 +761,8 @@ export function DashboardView({
           </p>
         )}
       </div>
+
+      <VaultBackupPanel />
 
       {/* Tarjeta inferior separada: Utilidades de Sistema y Acciones de Riesgo (confirmación simple) */}
       <div className="p-6 bg-white rounded-2xl border border-[#1C1917]/15 space-y-5">

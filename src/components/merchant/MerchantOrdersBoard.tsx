@@ -26,6 +26,7 @@ import {
 } from '../../utils/escrowLabels';
 import { generateDeterministicPin } from '../../utils/qrSvg';
 import { ActionButton } from '../ui/ActionButton';
+import { tabSyncBus } from '../../utils/tabSyncBus';
 
 export interface MerchantOrdersBoardProps {
   storeId: OfficialStoreId;
@@ -124,13 +125,29 @@ export function MerchantOrdersBoard({ storeId }: MerchantOrdersBoardProps) {
   const [pinDrafts, setPinDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [syncTick, setSyncTick] = useState(0);
+
+  useEffect(() => {
+    const unsubscribe = tabSyncBus.subscribe((event) => {
+      const isRelevant =
+        event.type === 'ORDER_CREATED' ||
+        event.type === 'VAULT_RESTORED' ||
+        (event.type === 'DB_MUTATION' && event.table === 'orders') ||
+        (event.type === 'CACHE_UPDATED' && event.meta?.domain === 'escrow');
+      if (isRelevant) {
+        setSyncTick((t) => t + 1);
+      }
+    });
+    return unsubscribe;
+  }, []);
 
   const storeOrders = useLiveQuery(
     async () => {
+      void syncTick;
       const all = await wecomDb.orders.toArray();
       return all.filter((order) => order.officialStoreId === storeId);
     },
-    [storeId],
+    [storeId, syncTick],
     [] as DbOrderRecord[]
   );
 
@@ -227,7 +244,7 @@ export function MerchantOrdersBoard({ storeId }: MerchantOrdersBoardProps) {
   return (
     <section
       aria-label="Tablero de pedidos de la tienda"
-      className="w-full bg-[#F5F1E8] text-[#1A1816] border border-[#1C1917]/12 rounded-2xl p-4 sm:p-6 space-y-5 tabular-nums"
+      className="w-full bg-[#FFFFFF] text-[#111827] border border-[#E5E7EB] rounded-2xl p-4 sm:p-6 space-y-5 tabular-nums"
     >
       <header className="flex flex-col gap-4 border-b border-[#1C1917]/12 pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -236,7 +253,7 @@ export function MerchantOrdersBoard({ storeId }: MerchantOrdersBoardProps) {
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Escrow WECOM · Tablero de pedidos</span>
             </p>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1A1816]">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827]">
               {store?.name ?? 'Mi tienda'}
             </h2>
             <p className="text-xs text-[#57534E]">
@@ -285,12 +302,18 @@ export function MerchantOrdersBoard({ storeId }: MerchantOrdersBoardProps) {
           ))}
         </div>
 
-        <div role="status" aria-live="polite" className="min-h-0">
+        <div role="status" aria-live="polite" className="min-h-0 flex items-center gap-2">
           {feedback && (
             <p className="text-xs font-medium text-[#045743] bg-[#E8F3ED] border border-[#045743]/20 rounded-lg px-3 py-2">
               {feedback}
             </p>
           )}
+          <span
+            className="text-[10px] font-mono font-bold tracking-wider text-[#111827] bg-[#F7F7F7] border border-[#E5E7EB]/50 px-2 py-1 rounded-full"
+            title="Sincronizado entre pestañas"
+          >
+            Sincronizado entre pestañas
+          </span>
         </div>
       </header>
 
@@ -360,7 +383,7 @@ export function MerchantOrdersBoard({ storeId }: MerchantOrdersBoardProps) {
                 </div>
 
                 {expanded && (
-                  <div className="border-t border-[#1C1917]/12 px-4 py-4 space-y-4 bg-[#F5F1E8]/40">
+                  <div className="border-t border-[#E5E7EB] px-4 py-4 space-y-4 bg-[#F7F7F7]">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#045743]">

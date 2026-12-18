@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
@@ -18,6 +18,7 @@ import type { EscrowStatus } from '../types/store';
 import { formatPaymentMethodLabel } from '../utils/checkout';
 import { formatEscrowStatusLabel } from '../utils/escrowLabels';
 import { ActionButton } from './ui/ActionButton';
+import { tabSyncBus } from '../utils/tabSyncBus';
 
 export interface CustomerOrdersViewProps {
   onBackToStore: () => void;
@@ -78,10 +79,28 @@ export function CustomerOrdersView({
   onOpenMessages,
 }: CustomerOrdersViewProps) {
   const [activeFilter, setActiveFilter] = useState<OrderFilter>('Todos');
+  const [syncTick, setSyncTick] = useState(0);
+
+  useEffect(() => {
+    const unsubscribe = tabSyncBus.subscribe((event) => {
+      const isRelevant =
+        event.type === 'ORDER_CREATED' ||
+        event.type === 'VAULT_RESTORED' ||
+        (event.type === 'DB_MUTATION' && event.table === 'orders') ||
+        (event.type === 'CACHE_UPDATED' && event.meta?.domain === 'escrow');
+      if (isRelevant) {
+        setSyncTick((t) => t + 1);
+      }
+    });
+    return unsubscribe;
+  }, []);
 
   const orders = useLiveQuery(
-    () => wecomDb.orders.orderBy('createdAt').reverse().toArray(),
-    [],
+    () => {
+      void syncTick;
+      return wecomDb.orders.orderBy('createdAt').reverse().toArray();
+    },
+    [syncTick],
     [] as DbOrderRecord[]
   );
 
@@ -119,6 +138,12 @@ export function CustomerOrdersView({
                 Seguimiento editorial de tus compras, custodia Escrow y entregas en Colombia.
                 Cada orden conserva su PIN de liberación y su historial paso a paso.
               </p>
+              <span
+                className="text-[10px] font-mono font-bold tracking-wider text-[#111827] bg-[#F7F7F7] border border-[#E5E7EB]/50 px-2 py-1 rounded-full inline-block mt-2"
+                title="Sincronizado entre pestañas"
+              >
+                Sincronizado entre pestañas
+              </span>
             </div>
             {onOpenMessages && (
               <ActionButton variant="secondary" size="sm" onClick={onOpenMessages}>

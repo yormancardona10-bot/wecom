@@ -9,23 +9,202 @@
     <script>
       (function () {
         var BASE = '/wecom/';
-        var target = BASE + window.location.search + window.location.hash;
-        if (window.location.pathname !== BASE) {
-          window.location.replace(target);
+        var LOOP_KEY = 'wecom404-redirect-at';
+        var LOOP_WINDOW_MS = 3000;
+        var CONTROL_RE = /[\u0000-\u001F\u007F]/g;
+        var loc = window.location;
+
+        // Limpia caracteres de control (saltos de línea, NUL) que podrían
+        // inyectarse vía querystring o fragmento.
+        var rawSearch = typeof loc.search === 'string' ? loc.search : '';
+        var rawHash = typeof loc.hash === 'string' ? loc.hash : '';
+        var safeSearch = rawSearch.replace(CONTROL_RE, '');
+        var safeHash = rawHash.replace(CONTROL_RE, '');
+
+        // Fuerza los delimitadores '?' y '#': sin ellos el fragmento se
+        // interpretaría como parte de la ruta.
+        if (safeSearch && safeSearch.charAt(0) !== '?') {
+          safeSearch = '?' + safeSearch;
         }
+        if (safeHash && safeHash.charAt(0) !== '#') {
+          safeHash = '#' + safeHash;
+        }
+
+        var path = typeof loc.pathname === 'string' ? loc.pathname : '/';
+
+        // 1) Sin open-redirect: el destino SIEMPRE parte de BASE ('/wecom/').
+        //    Se rechaza cualquier construcción que no lo respete ('//', 'http:',
+        //    'javascript:', …) heredada de la ruta, el querystring o el ancla.
+        var target = BASE + safeSearch + safeHash;
+        var isSameOriginPath =
+          target.indexOf(BASE) === 0 &&
+          target.indexOf('//') !== 0 &&
+          !/^[a-z][a-z0-9+.-]*:/i.test(target);
+        if (!isSameOriginPath) {
+          target = BASE;
+        }
+
+        // 2) Sin bucles: si ya estamos en la base (con o sin barra final) o si
+        //    el destino es idéntico a la URL actual, no se navega. Las rutas
+        //    profundas bajo BASE sí se recuperan hacia la base.
+        var basePath = BASE.slice(0, -1); // '/wecom'
+        if (path === BASE || path === basePath) {
+          return;
+        }
+        if (target === path + safeSearch + safeHash) {
+          return;
+        }
+
+        // 3) Cortacircuitos anti-bucle: si el servidor sigue devolviendo 404
+        //    para el destino, no se reintenta en ráfaga.
+        try {
+          var lastAttempt = Number(window.sessionStorage.getItem(LOOP_KEY) || 0);
+          if (lastAttempt && Date.now() - lastAttempt < LOOP_WINDOW_MS) {
+            return;
+          }
+          window.sessionStorage.setItem(LOOP_KEY, String(Date.now()));
+        } catch (err) {
+          // Sin sessionStorage (modo privado): se continúa con una sola
+          // navegación, amparada por las validaciones 1) y 2).
+        }
+
+        window.location.replace(target);
       })();
     </script>
     <noscript>
       <meta http-equiv="refresh" content="0; url=/wecom/" />
     </noscript>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #ffffff;
+        color: #111827;
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      main {
+        width: 100%;
+        max-width: 440px;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        padding: 32px 28px;
+        text-align: center;
+        box-shadow: 0 1px 2px rgb(17 24 39 / 0.04);
+      }
+      .brand {
+        margin: 0 0 8px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #045743;
+        font-variant-numeric: tabular-nums;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 22px;
+        line-height: 1.25;
+        font-weight: 700;
+        color: #111827;
+        font-variant-numeric: tabular-nums;
+      }
+      p {
+        margin: 0 0 10px;
+        font-size: 14px;
+        line-height: 1.6;
+        color: #525252;
+        font-variant-numeric: tabular-nums;
+      }
+      .actions {
+        margin-top: 22px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        justify-content: center;
+      }
+      a.button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 0 22px;
+        border-radius: 999px;
+        background: #045743;
+        border: 1px solid #045743;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+        font-variant-numeric: tabular-nums;
+        transition:
+          background-color 0.15s ease,
+          border-color 0.15s ease;
+      }
+      a.button:hover,
+      a.button:focus-visible {
+        background: #034536;
+        border-color: #034536;
+      }
+      a.button:focus-visible {
+        outline: 2px solid #111827;
+        outline-offset: 2px;
+      }
+      .status {
+        margin-top: 18px;
+        font-size: 12px;
+        color: #525252;
+        font-variant-numeric: tabular-nums;
+      }
+      .status strong {
+        color: #111827;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
   </head>
   <body>
     <main>
-      <h1>WECOM · Veloza</h1>
-      <p>Redirigiendo a la tienda…</p>
+      <p class="brand">WECOM · Veloza</p>
+      <h1>Página no encontrada</h1>
       <p>
-        Si no eres redirigido automáticamente, visita
-        <a href="/wecom/">/wecom/</a>.
+        La ruta que buscas no existe. Te estamos llevando de vuelta a la
+        tienda&nbsp;WECOM.
+      </p>
+      <p>
+        Si no eres redirigido automáticamente en unos segundos, usa el botón
+        para continuar.
+      </p>
+      <div class="actions">
+        <a class="button" href="/wecom/">Ir a la tienda WECOM</a>
+      </div>
+      <p class="status">
+        Redirección segura hacia <strong>/wecom/</strong> · búsqueda y ancla
+        conservadas.
       </p>
     </main>
   </body>

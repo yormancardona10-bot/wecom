@@ -133,7 +133,7 @@ export function OrderEscrowTracker({
           </span>
         </div>
 
-        <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-white border border-[#1C1917]/15">
+        <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-white border border-[#E5E7EB]">
           PIN: <strong>{pin}</strong>
         </span>
       </div>
@@ -150,7 +150,7 @@ export function OrderEscrowTracker({
                   ? 'border-[#9E1B32]/25 bg-white/60 text-[#57534E]'
                   : completed
                     ? 'border-[#1E3528]/35 bg-white text-[#1C1917] font-semibold'
-                    : 'border-[#1C1917]/10 bg-white/40 text-[#57534E]'
+                    : 'border-[#E5E7EB]/30 bg-white/40 text-[#57534E]'
               }`}
             >
               <span className="font-mono text-[9px] block opacity-70">
@@ -163,9 +163,9 @@ export function OrderEscrowTracker({
       </div>
 
       {/* QR SVG Determinístico + Validación de PIN */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-3 rounded-xl bg-white border border-[#1C1917]/10">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-3 rounded-xl bg-[#FFFFFF] border border-[#E5E7EB]">
         <div
-          className="p-2 rounded-lg bg-white border border-[#1C1917]/15 shrink-0"
+          className="p-2 rounded-lg bg-[#FFFFFF] border border-[#E5E7EB] shrink-0"
           aria-label={`Código QR de entrega Escrow para orden ${order.id}`}
         >
           <svg
@@ -214,7 +214,7 @@ export function OrderEscrowTracker({
                 onChange={(e) => setPinInput(e.target.value)}
                 placeholder={`PIN (${pin})`}
                 aria-label="PIN de entrega de 6 dígitos"
-                className="w-36 min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 text-xs font-mono bg-[#F3F4F6] border border-[#E5E7EB] rounded-md text-[#111827] focus:outline-none focus:border-[#045743]"
+                className="w-36 min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 text-xs font-mono bg-[#F7F7F7] border border-[#E5E7EB] rounded-md text-[#111827] focus:outline-none focus:border-[#045743]"
               />
               <ActionButton
                 variant="primary"
@@ -228,7 +228,7 @@ export function OrderEscrowTracker({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#1A1816]/10">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E5E7EB]/30">
             {!isReleased && !isDispute && status !== 'DELIVERY_PIN_READY' && (
               <ActionButton
                 variant="secondary"

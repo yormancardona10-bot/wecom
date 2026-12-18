@@ -17,6 +17,7 @@ import type {
 } from '../types/store';
 import { OFFICIAL_STORES, getOfficialStoreForProduct } from '../data/officialStores';
 import { generateDeterministicPin } from '../utils/qrSvg';
+import { tabSyncBus } from '../utils/tabSyncBus';
 
 export type AnalyticsEventType =
   | 'view_product'
@@ -462,6 +463,11 @@ export async function updateOrderEscrowStatus(
   };
 
   await wecomDb.orders.put(updated);
+  tabSyncBus.emit('CACHE_UPDATED', {
+    table: 'orders',
+    action: 'updating',
+    meta: { domain: 'escrow', orderId, status: nextStatus },
+  });
   await wecomDb.events.add({
     type: 'escrow_updated',
     meta: `${orderId}:${nextStatus}`,

@@ -219,6 +219,7 @@ export interface StoreProfileRecord {
   whatsapp: string;
   schedule: string;
   dispatchPromise: string;
+  websiteUrl?: string;
   updatedAt: number;
 }
 

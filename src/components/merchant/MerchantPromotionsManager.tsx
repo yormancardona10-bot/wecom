@@ -5,6 +5,7 @@ import { formatCOP } from '../../data/catalog';
 import { wecomDb } from '../../db/wecomDb';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import type { OfficialStoreId, StorePromotionRecord } from '../../types/store';
+import { sanitizePlainText } from '../../utils/securitySanitizer';
 import { ActionButton } from '../ui/ActionButton';
 
 export interface MerchantPromotionsManagerProps {
@@ -16,6 +17,7 @@ interface PromoDraft {
   discountType: 'percent' | 'fixed';
   value: string;
   minOrderCop: string;
+  description: string;
 }
 
 const INITIAL_DRAFT: PromoDraft = {
@@ -23,6 +25,7 @@ const INITIAL_DRAFT: PromoDraft = {
   discountType: 'percent',
   value: '',
   minOrderCop: '0',
+  description: '',
 };
 
 function parsePositiveInt(raw: string): number {
@@ -82,9 +85,10 @@ export function MerchantPromotionsManager({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const code = normalizePromoCode(draft.code);
+    const code = normalizePromoCode(sanitizePlainText(draft.code, 24));
     const value = parsePositiveInt(draft.value);
     const minOrderCop = parsePositiveInt(draft.minOrderCop);
+    const description = sanitizePlainText(draft.description, 140);
 
     if (code.length < 3) {
       setFeedback({
@@ -134,6 +138,7 @@ export function MerchantPromotionsManager({
         value,
         minOrderCop,
         active: true,
+        ...(description ? { description } : {}),
         createdAt: now,
       };
       await wecomDb.promotions.add(record);
@@ -169,16 +174,16 @@ export function MerchantPromotionsManager({
   return (
     <section
       aria-label="Gestión de promociones y cupones"
-      className="w-full bg-[#F5F1E8] text-[#1A1816] border border-[#1C1917]/12 rounded-2xl p-4 sm:p-6 space-y-5 tabular-nums"
+      className="w-full bg-[#FFFFFF] text-[#111827] border border-[#E5E7EB] rounded-2xl p-4 sm:p-6 space-y-5 tabular-nums"
     >
-      <header className="flex flex-col gap-4 border-b border-[#1C1917]/12 pb-4">
+      <header className="flex flex-col gap-4 border-b border-[#E5E7EB] pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#045743] inline-flex items-center gap-1.5">
               <BadgePercent className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Promociones de tienda</span>
             </p>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1A1816]">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827]">
               Cupones
             </h2>
             <p className="text-xs text-[#57534E]">
@@ -216,9 +221,9 @@ export function MerchantPromotionsManager({
       </header>
 
       {promotions.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#1C1917]/20 bg-white/60 px-5 py-10 text-center space-y-2">
+        <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#F7F7F7] px-5 py-10 text-center space-y-2">
           <Tag className="w-5 h-5 mx-auto text-[#C84B28]" aria-hidden="true" />
-          <p className="text-sm font-semibold text-[#1A1816]">
+          <p className="text-sm font-semibold text-[#111827]">
             Aún no tienes cupones creados
           </p>
           <p className="text-xs text-[#57534E] max-w-[44ch] mx-auto">
@@ -230,27 +235,27 @@ export function MerchantPromotionsManager({
           {promotions.map((promo) => (
             <li
               key={promo.id}
-              className={`rounded-xl bg-white border border-[#1C1917]/12 p-3.5 sm:p-4 ${
+              className={`rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] p-3.5 sm:p-4 ${
                 promo.active ? '' : 'opacity-75'
               }`}
             >
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-bold tracking-wider text-[#1A1816] bg-[#F5F1E8] border border-[#1C1917]/12 px-2 py-0.5 rounded">
+                    <span className="font-mono text-xs font-bold tracking-wider text-[#111827] bg-[#F7F7F7] border border-[#E5E7EB] px-2 py-0.5 rounded">
                       {promo.code}
                     </span>
                     <span
                       className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
                         promo.active
                           ? 'text-[#045743] border-[#045743]/25 bg-[#045743]/[0.08]'
-                          : 'text-[#57534E] border-[#1C1917]/12 bg-[#EDE7DA]'
+                          : 'text-[#57534E] border-[#E5E7EB] bg-[#F7F7F7]'
                       }`}
                     >
                       {promo.active ? 'Activo' : 'Pausado'}
                     </span>
                   </div>
-                  <p className="text-sm text-[#1A1816]">
+                  <p className="text-sm text-[#111827]">
                     {promo.discountType === 'percent'
                       ? `Descuento ${promo.value}%`
                       : `Descuento fijo ${formatCOP(promo.value)}`}
@@ -288,10 +293,10 @@ export function MerchantPromotionsManager({
           onClick={closeDraft}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-[#1C1917]/12 bg-[#F5F1E8] text-[#1A1816] shadow-2xl"
+            className="w-full max-w-lg rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] text-[#111827] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <header className="flex items-center justify-between gap-2 border-b border-[#1C1917]/12 px-4 sm:px-5 py-4">
+            <header className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] px-4 sm:px-5 py-4">
               <div className="space-y-0.5">
                 <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#045743]">
                   Nuevo cupón
@@ -315,7 +320,7 @@ export function MerchantPromotionsManager({
               onSubmit={handleCreate}
             >
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1A1816]">
+                <span className="text-xs font-semibold text-[#111827]">
                   Código (code)
                 </span>
                 <input
@@ -327,7 +332,7 @@ export function MerchantPromotionsManager({
                     }))
                   }
                   placeholder="EJ: WECOM10"
-                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-white border border-[#1C1917]/12 text-[#1A1816] font-mono placeholder:text-[#57534E]/70 focus:outline-none focus:border-[#1A1816]"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-[#111827] font-mono placeholder:text-[#57534E]/70 focus:outline-none focus:border-[#1A1816]"
                   autoComplete="off"
                   required
                 />
@@ -335,7 +340,7 @@ export function MerchantPromotionsManager({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-[#1A1816]">
+                  <span className="text-xs font-semibold text-[#111827]">
                     Tipo de descuento
                   </span>
                   <select
@@ -346,7 +351,7 @@ export function MerchantPromotionsManager({
                         discountType: e.target.value as 'percent' | 'fixed',
                       }))
                     }
-                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-white border border-[#1C1917]/12 text-[#1A1816] focus:outline-none focus:border-[#1A1816]"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-[#111827] focus:outline-none focus:border-[#1A1816]"
                   >
                     <option value="percent">Porcentaje (%)</option>
                     <option value="fixed">Valor fijo (COP)</option>
@@ -354,7 +359,7 @@ export function MerchantPromotionsManager({
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-[#1A1816]">
+                  <span className="text-xs font-semibold text-[#111827]">
                     Valor
                   </span>
                   <input
@@ -366,14 +371,14 @@ export function MerchantPromotionsManager({
                     placeholder={
                       draft.discountType === 'percent' ? 'Ej: 15' : 'Ej: 10000'
                     }
-                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-white border border-[#1C1917]/12 text-[#1A1816] tabular-nums placeholder:text-[#57534E]/70 focus:outline-none focus:border-[#1A1816]"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-[#111827] tabular-nums placeholder:text-[#57534E]/70 focus:outline-none focus:border-[#1A1816]"
                     required
                   />
                 </label>
               </div>
 
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#1A1816]">
+                <span className="text-xs font-semibold text-[#111827]">
                   Pedido mínimo (minOrderCop)
                 </span>
                 <input
@@ -383,12 +388,28 @@ export function MerchantPromotionsManager({
                     setDraft((d) => ({ ...d, minOrderCop: e.target.value }))
                   }
                   placeholder="0"
-                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-white border border-[#1C1917]/12 text-[#1A1816] tabular-nums placeholder:text-[#57534E]/70 focus:outline-none focus:border-[#1A1816]"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-[#111827] tabular-nums placeholder:text-[#57534E]/70 focus:outline-none focus:border-[#1A1816]"
                 />
               </label>
 
-              <div className="rounded-xl border border-[#1C1917]/12 bg-white/70 p-3 text-xs text-[#57534E]">
-                <p className="font-semibold text-[#1A1816] mb-1">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#111827]">
+                  Descripción (opcional)
+                </span>
+                <input
+                  type="text"
+                  value={draft.description}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, description: e.target.value }))
+                  }
+                  maxLength={140}
+                  placeholder="Ej. Descuento especial de temporada"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-[#111827] placeholder:text-[#57534E]/70 focus:outline-none focus:border-[#1A1816]"
+                />
+              </label>
+
+              <div className="rounded-xl border border-[#E5E7EB] bg-[#F7F7F7] p-3 text-xs text-[#57534E]">
+                <p className="font-semibold text-[#111827] mb-1">
                   Vista previa
                 </p>
                 <p>

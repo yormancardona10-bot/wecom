@@ -27,6 +27,7 @@ import type {
   Product,
   ProductVariant,
 } from '../../types/store';
+import { sanitizePlainText } from '../../utils/securitySanitizer';
 import { ActionButton } from '../ui/ActionButton';
 
 export interface MerchantProductsManagerProps {
@@ -203,13 +204,18 @@ export function MerchantProductsManager({
         ? Math.round(((originalPrice - price) / originalPrice) * 100)
         : 0;
 
+    const sanitizedName =
+      sanitizePlainText(draft.name, 120) ||
+      sanitizePlainText(currentProduct.name, 120);
+    const sanitizedShortLabel =
+      sanitizePlainText(draft.shortLabel, 60) ||
+      sanitizedName ||
+      sanitizePlainText(currentProduct.shortLabel, 60);
+
     const merged: Product = {
       ...currentProduct,
-      name: draft.name.trim() || currentProduct.name,
-      shortLabel:
-        draft.shortLabel.trim() ||
-        draft.name.trim() ||
-        currentProduct.shortLabel,
+      name: sanitizedName,
+      shortLabel: sanitizedShortLabel,
       categoryId: draft.categoryId,
       price,
       originalPrice,
@@ -217,6 +223,7 @@ export function MerchantProductsManager({
       isFlashDeal: draft.isFlashDeal,
       variants: draft.variants.map((v) => ({
         ...v,
+        label: sanitizePlainText(v.label, 40),
         stock: Math.max(0, Math.round(v.stock)),
       })),
     };
@@ -242,17 +249,17 @@ export function MerchantProductsManager({
   return (
     <section
       aria-label="Gestor de piezas de la tienda"
-      className="w-full bg-[#F5F1E8] text-[#1A1816] border border-[#1C1917]/12 rounded-2xl p-4 sm:p-6 space-y-5 tabular-nums"
+      className="w-full bg-[#FFFFFF] text-[#111827] border border-[#E5E7EB] rounded-2xl p-4 sm:p-6 space-y-5 tabular-nums"
     >
       {/* Cabecera editorial */}
-      <header className="flex flex-col gap-4 border-b border-[#1C1917]/12 pb-4">
+      <header className="flex flex-col gap-4 border-b border-[#E5E7EB] pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#045743] inline-flex items-center gap-1.5">
               <Store className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Inventario de tienda oficial</span>
             </p>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1A1816]">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827]">
               {store?.name ?? 'Mi tienda'}
             </h2>
             <p className="text-xs text-[#57534E]">
@@ -289,14 +296,14 @@ export function MerchantProductsManager({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar por título, SKU o categoría…"
             aria-label="Buscar piezas de la tienda"
-            className="w-full min-h-[44px] pl-10 pr-10 py-2.5 rounded-xl bg-white border border-[#1C1917]/12 text-sm text-[#1A1816] placeholder:text-[#57534E]/70 focus:outline-none focus:border-[#1A1816] transition-colors"
+            className="w-full min-h-[44px] pl-10 pr-10 py-2.5 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] text-sm text-[#111827] placeholder:text-[#57534E]/70 focus:outline-none focus:border-[#1A1816] transition-colors"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Limpiar búsqueda"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full inline-flex items-center justify-center text-[#57534E] hover:text-[#1A1816] hover:bg-[#1A1816]/[0.06] cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full inline-flex items-center justify-center text-[#57534E] hover:text-[#111827] hover:bg-[#1A1816]/[0.06] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -315,12 +322,12 @@ export function MerchantProductsManager({
 
       {/* Listado */}
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#1C1917]/20 bg-white/60 px-5 py-10 text-center space-y-2">
+        <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#F7F7F7] px-5 py-10 text-center space-y-2">
           <Sparkles
             className="w-5 h-5 mx-auto text-[#C84B28]"
             aria-hidden="true"
           />
-          <p className="text-sm font-semibold text-[#1A1816]">
+          <p className="text-sm font-semibold text-[#111827]">
             {products.length === 0
               ? 'Aún no tienes piezas en esta tienda'
               : 'Sin resultados para tu búsqueda'}
@@ -343,13 +350,13 @@ export function MerchantProductsManager({
             return (
               <li
                 key={record.id}
-                className={`rounded-xl bg-white border border-[#1C1917]/12 p-3.5 sm:p-4 transition-opacity ${
+                className={`rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] p-3.5 sm:p-4 transition-opacity ${
                   isActive ? '' : 'opacity-70'
                 }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                   <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden bg-[#EDE7DA] border border-[#1C1917]/12 shrink-0">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden bg-[#F7F7F7] border border-[#E5E7EB] shrink-0">
                       <img
                         src={product.image}
                         alt={product.imageAlt || product.name}
@@ -365,7 +372,7 @@ export function MerchantProductsManager({
                         <span className="font-mono text-[10px] uppercase tracking-wider text-[#57534E]">
                           {record.code}
                         </span>
-                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#F5F1E8] border border-[#1C1917]/12 text-[#1A1816]">
+                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#F7F7F7] border border-[#E5E7EB] text-[#111827]">
                           {categoryName}
                         </span>
                         {product.isFlashDeal && (
@@ -375,14 +382,14 @@ export function MerchantProductsManager({
                           </span>
                         )}
                       </div>
-                      <h3 className="text-sm font-bold text-[#1A1816] leading-snug truncate">
+                      <h3 className="text-sm font-bold text-[#111827] leading-snug truncate">
                         {product.name}
                       </h3>
                       <p className="text-xs text-[#57534E] truncate">
                         {product.shortLabel}
                       </p>
                       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-0.5">
-                        <span className="text-sm font-bold text-[#1A1816] tabular-nums">
+                        <span className="text-sm font-bold text-[#111827] tabular-nums">
                           {formatCOP(product.price)}
                         </span>
                         {product.originalPrice > product.price && (
@@ -403,7 +410,7 @@ export function MerchantProductsManager({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t border-[#1C1917]/10 pt-3 sm:border-t-0 sm:pt-0">
+                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t border-[#E5E7EB] pt-3 sm:border-t-0 sm:pt-0">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -417,7 +424,7 @@ export function MerchantProductsManager({
                         className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
                           isActive
                             ? 'bg-[#045743] border-[#045743]'
-                            : 'bg-[#DED5C3] border-[#1C1917]/15'
+                            : 'bg-[#E5E7EB] border-[#E5E7EB]'
                         }`}
                       >
                         <span
@@ -464,9 +471,9 @@ export function MerchantProductsManager({
           <div
             data-lenis-prevent
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto bg-[#F5F1E8] text-[#1A1816] border border-[#1C1917]/12 rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 space-y-5 tabular-nums"
+            className="w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto bg-[#FFFFFF] text-[#111827] border border-[#E5E7EB] rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 space-y-5 tabular-nums"
           >
-            <div className="flex items-start justify-between gap-4 border-b border-[#1C1917]/12 pb-4">
+            <div className="flex items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
               <div className="space-y-1">
                 <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#C84B28] inline-flex items-center gap-1.5">
                   <Pencil className="w-3 h-3" aria-hidden="true" />
@@ -491,7 +498,7 @@ export function MerchantProductsManager({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block space-y-1.5 sm:col-span-2">
-                <span className="text-xs font-semibold text-[#1A1816]">
+                <span className="text-xs font-semibold text-[#111827]">
                   Título de la pieza
                 </span>
                 <input
@@ -501,12 +508,12 @@ export function MerchantProductsManager({
                     setDraft({ ...draft, name: e.target.value })
                   }
                   placeholder="Ej. Audífonos de titanio WECOM"
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-white border border-[#1C1917]/12 text-sm focus:outline-none focus:border-[#1A1816]"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-[#F7F7F7] border border-[#E5E7EB] text-sm focus:outline-none focus:border-[#1A1816]"
                 />
               </label>
 
               <label className="block space-y-1.5 sm:col-span-2">
-                <span className="text-xs font-semibold text-[#1A1816]">
+                <span className="text-xs font-semibold text-[#111827]">
                   Etiqueta corta
                 </span>
                 <input
@@ -516,12 +523,12 @@ export function MerchantProductsManager({
                     setDraft({ ...draft, shortLabel: e.target.value })
                   }
                   placeholder="Nombre breve para tarjetas y riel"
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-white border border-[#1C1917]/12 text-sm focus:outline-none focus:border-[#1A1816]"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-[#F7F7F7] border border-[#E5E7EB] text-sm focus:outline-none focus:border-[#1A1816]"
                 />
               </label>
 
               <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-[#1A1816]">
+                <span className="text-xs font-semibold text-[#111827]">
                   Categoría
                 </span>
                 <select
@@ -532,7 +539,7 @@ export function MerchantProductsManager({
                       categoryId: e.target.value as CategoryId,
                     })
                   }
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-white border border-[#1C1917]/12 text-sm focus:outline-none focus:border-[#1A1816]"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-[#F7F7F7] border border-[#E5E7EB] text-sm focus:outline-none focus:border-[#1A1816]"
                 >
                   {CATEGORIES.map((category) => (
                     <option key={category.id} value={category.id}>
@@ -544,7 +551,7 @@ export function MerchantProductsManager({
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-[#1A1816]">
+                  <span className="text-xs font-semibold text-[#111827]">
                     Precio COP
                   </span>
                   <input
@@ -554,7 +561,7 @@ export function MerchantProductsManager({
                     onChange={(e) =>
                       setDraft({ ...draft, price: e.target.value })
                     }
-                    className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-white border border-[#1C1917]/12 text-sm tabular-nums focus:outline-none focus:border-[#1A1816]"
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-[#F7F7F7] border border-[#E5E7EB] text-sm tabular-nums focus:outline-none focus:border-[#1A1816]"
                   />
                   <span className="block text-[11px] text-[#57534E] tabular-nums">
                     {formatCOP(previewPrice)}
@@ -562,7 +569,7 @@ export function MerchantProductsManager({
                 </label>
 
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-[#1A1816]">
+                  <span className="text-xs font-semibold text-[#111827]">
                     Precio anterior
                   </span>
                   <input
@@ -575,7 +582,7 @@ export function MerchantProductsManager({
                         originalPrice: e.target.value,
                       })
                     }
-                    className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-white border border-[#1C1917]/12 text-sm tabular-nums focus:outline-none focus:border-[#1A1816]"
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-[#F7F7F7] border border-[#E5E7EB] text-sm tabular-nums focus:outline-none focus:border-[#1A1816]"
                   />
                   <span className="block text-[11px] text-[#57534E] tabular-nums">
                     {formatCOP(previewOriginal)}
@@ -587,7 +594,7 @@ export function MerchantProductsManager({
             {/* Stock por variante */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-semibold text-[#1A1816]">
+                <span className="text-xs font-semibold text-[#111827]">
                   Stock por variante
                 </span>
                 <span className="text-[11px] text-[#57534E] tabular-nums">
@@ -597,7 +604,7 @@ export function MerchantProductsManager({
               </div>
 
               {draft.variants.length === 0 ? (
-                <p className="text-xs text-[#57534E] rounded-lg border border-dashed border-[#1C1917]/20 bg-white/60 px-3 py-3">
+                <p className="text-xs text-[#57534E] rounded-lg border border-dashed border-[#E5E7EB] bg-[#F7F7F7] px-3 py-3">
                   Esta pieza no tiene variantes registradas.
                 </p>
               ) : (
@@ -605,15 +612,15 @@ export function MerchantProductsManager({
                   {draft.variants.map((variant) => (
                     <li
                       key={variant.id}
-                      className="flex items-center justify-between gap-3 rounded-lg bg-white border border-[#1C1917]/12 px-3 py-2.5"
+                      className="flex items-center justify-between gap-3 rounded-lg bg-[#F7F7F7] border border-[#E5E7EB] px-3 py-2.5"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className="w-4 h-4 rounded-full border border-[#1C1917]/15 shrink-0"
+                          className="w-4 h-4 rounded-full border border-[#E5E7EB] shrink-0"
                           style={{ backgroundColor: variant.colorHex }}
                           aria-hidden="true"
                         />
-                        <span className="text-xs font-medium text-[#1A1816] truncate">
+                        <span className="text-xs font-medium text-[#111827] truncate">
                           {variant.label}
                         </span>
                       </div>
@@ -631,7 +638,7 @@ export function MerchantProductsManager({
                             updateVariantStock(variant.id, e.target.value)
                           }
                           aria-label={`Stock de ${variant.label}`}
-                          className="w-20 min-h-[40px] px-2.5 py-1.5 rounded-lg bg-[#F5F1E8] border border-[#1C1917]/12 text-sm text-right tabular-nums focus:outline-none focus:border-[#1A1816]"
+                          className="w-20 min-h-[40px] px-2.5 py-1.5 rounded-lg bg-[#F7F7F7] border border-[#E5E7EB] text-sm text-right tabular-nums focus:outline-none focus:border-[#1A1816]"
                         />
                       </label>
                     </li>
@@ -641,9 +648,9 @@ export function MerchantProductsManager({
             </div>
 
             {/* Oferta Relámpago */}
-            <div className="flex items-center justify-between gap-4 rounded-xl bg-white border border-[#1C1917]/12 px-4 py-3">
+            <div className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F7F7] border border-[#E5E7EB] px-4 py-3">
               <div className="space-y-0.5">
-                <p className="text-xs font-bold text-[#1A1816] inline-flex items-center gap-1.5">
+                <p className="text-xs font-bold text-[#111827] inline-flex items-center gap-1.5">
                   <Zap
                     className="w-3.5 h-3.5 text-[#C84B28]"
                     aria-hidden="true"
@@ -665,7 +672,7 @@ export function MerchantProductsManager({
                 className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A1816] ${
                   draft.isFlashDeal
                     ? 'bg-[#C84B28] border-[#C84B28]'
-                    : 'bg-[#DED5C3] border-[#1C1917]/15'
+                    : 'bg-[#E5E7EB] border-[#E5E7EB]'
                 }`}
               >
                 <span
@@ -677,7 +684,7 @@ export function MerchantProductsManager({
               </button>
             </div>
 
-            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 border-t border-[#1C1917]/12 pt-4">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 border-t border-[#E5E7EB] pt-4">
               <ActionButton
                 variant="ghost"
                 size="md"

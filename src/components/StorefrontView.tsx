@@ -5,6 +5,7 @@ import {
   Check,
   Clock,
   Copy,
+  ExternalLink,
   MapPin,
   MessageSquare,
   Package,
@@ -34,6 +35,7 @@ import type {
   StorePromotionRecord,
 } from '../types/store';
 import { haptics } from '../utils/haptics';
+import { sanitizeExternalUrl } from '../utils/securitySanitizer';
 import { ResilientImage } from './ResilientImage';
 import { ActionButton } from './ui/ActionButton';
 
@@ -170,6 +172,9 @@ export function StorefrontView({
 
   const location = storeProfile?.municipality ?? officialStore.city;
   const neighborhood = storeProfile?.neighborhood;
+  const safeWebsiteUrl = storeProfile?.websiteUrl
+    ? sanitizeExternalUrl(storeProfile.websiteUrl)
+    : null;
   const dispatchPromise =
     storeProfile?.dispatchPromise ?? `Despacho nacional en ${officialStore.dispatchSla}`;
 
@@ -256,6 +261,20 @@ export function StorefrontView({
                   {location}
                   {neighborhood ? ` · ${neighborhood}` : ''}
                 </span>
+                {safeWebsiteUrl && (
+                  <>
+                    <span className="text-[#1C1917]/20" aria-hidden="true">·</span>
+                    <a
+                      href={safeWebsiteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[#045743] underline underline-offset-2 hover:text-[#033B2E] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#045743]"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Sitio web / catálogo</span>
+                    </a>
+                  </>
+                )}
                 <span className="text-[#1C1917]/20" aria-hidden="true">·</span>
                 <span>Escrow protegido WECOM</span>
               </p>

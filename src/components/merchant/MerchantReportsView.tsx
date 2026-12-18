@@ -46,6 +46,7 @@ export function exportOrdersCsv(orders: DbOrderRecord[]): string {
     'metodo_pago',
     'subtotal_cop',
     'descuento_cop',
+    'cupon',
     'total_cop',
     'estado_escrow',
     'pin_entrega',
@@ -60,6 +61,7 @@ export function exportOrdersCsv(orders: DbOrderRecord[]): string {
       order.paymentMethod,
       String(order.subtotalCop),
       String(order.discountCop),
+      order.couponCode ?? '',
       String(order.totalCop),
       formatEscrowStatusLabel(order.escrowStatus),
       order.deliveryPin ?? '',
@@ -156,7 +158,7 @@ export function MerchantReportsView({ storeId }: MerchantReportsViewProps) {
         metrics.count === 1 ? 'pedido' : 'pedidos'
       } en el rango`,
       icon: Wallet,
-      tone: 'text-[#1A1816]',
+      tone: 'text-[#111827]',
     },
     {
       key: 'discounts',
@@ -179,16 +181,16 @@ export function MerchantReportsView({ storeId }: MerchantReportsViewProps) {
   return (
     <section
       aria-label="Reportes de la tienda"
-      className="w-full bg-[#F5F1E8] text-[#1A1816] border border-[#1C1917]/12 rounded-2xl p-4 sm:p-6 space-y-5 tabular-nums"
+      className="w-full bg-[#FFFFFF] text-[#111827] border border-[#E5E7EB] rounded-2xl p-4 sm:p-6 space-y-5 tabular-nums"
     >
-      <header className="flex flex-col gap-4 border-b border-[#1C1917]/12 pb-4">
+      <header className="flex flex-col gap-4 border-b border-[#E5E7EB] pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#045743] inline-flex items-center gap-1.5">
               <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Reportes de tienda oficial</span>
             </p>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1A1816]">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827]">
               {store?.name ?? 'Mi tienda'}
             </h2>
             <p className="text-xs text-[#57534E]">
@@ -241,7 +243,7 @@ export function MerchantReportsView({ storeId }: MerchantReportsViewProps) {
         {cards.map((card) => (
           <li
             key={card.key}
-            className="bg-white rounded-xl border border-[#1C1917]/12 px-4 py-4 space-y-1.5"
+            className="bg-[#F7F7F7] rounded-xl border border-[#E5E7EB] px-4 py-4 space-y-1.5"
           >
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#045743] inline-flex items-center gap-1.5">
               <card.icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -258,12 +260,12 @@ export function MerchantReportsView({ storeId }: MerchantReportsViewProps) {
       </ul>
 
       {ordersInRange.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#1C1917]/20 bg-white/60 px-4 py-10 text-center space-y-1.5">
+        <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-[#F7F7F7] px-4 py-10 text-center space-y-1.5">
           <Receipt
             className="w-5 h-5 mx-auto text-[#57534E]"
             aria-hidden="true"
           />
-          <p className="text-sm font-semibold text-[#1A1816]">
+          <p className="text-sm font-semibold text-[#111827]">
             Sin pedidos en este rango
           </p>
           <p className="text-xs text-[#57534E]">
@@ -271,13 +273,13 @@ export function MerchantReportsView({ storeId }: MerchantReportsViewProps) {
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-[#1C1917]/12 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-[#FFFFFF]">
           <table className="w-full text-xs min-w-[560px]">
             <caption className="sr-only">
               Pedidos de {store?.name ?? 'la tienda'} en el rango seleccionado
             </caption>
             <thead>
-              <tr className="bg-[#ECE6DA]/70 text-left">
+              <tr className="bg-[#F7F7F7] text-left">
                 <th scope="col" className="px-3 py-2.5 font-mono text-[10px] font-bold uppercase tracking-widest text-[#045743]">
                   Pedido
                 </th>
@@ -299,7 +301,7 @@ export function MerchantReportsView({ storeId }: MerchantReportsViewProps) {
               {ordersInRange.map((order) => (
                 <tr
                   key={order.id}
-                  className="border-t border-[#1C1917]/10 text-[#1A1816]"
+                  className="border-t border-[#E5E7EB] text-[#111827]"
                 >
                   <td className="px-3 py-2.5 font-semibold">{order.id}</td>
                   <td className="px-3 py-2.5 text-[#57534E] whitespace-nowrap">

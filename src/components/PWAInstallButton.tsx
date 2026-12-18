@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Download, Share, WifiOff, X } from 'lucide-react';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { haptics } from '../utils/haptics';
 import { ActionButton } from './ui/ActionButton';
@@ -13,6 +14,9 @@ export function PWAInstallButton({
 }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const closeIOSGuide = useCallback(() => setShowIOSGuide(false), []);
+
+  useDialogA11y(showIOSGuide, closeIOSGuide);
 
   if (isInstalled) {
     return null;
@@ -57,11 +61,11 @@ export function PWAInstallButton({
 
       {showIOSGuide && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#111827]/50 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Instalar WECOM en iOS"
-          onClick={() => setShowIOSGuide(false)}
+          onClick={closeIOSGuide}
         >
           <div
             data-lenis-prevent
@@ -75,31 +79,41 @@ export function PWAInstallButton({
               <ActionButton
                 variant="ghost"
                 size="icon"
-                onClick={() => setShowIOSGuide(false)}
+                onClick={closeIOSGuide}
                 aria-label="Cerrar instrucciones iOS"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </ActionButton>
             </div>
-            <h3 className="text-lg font-bold">Instalar WECOM · Veloza</h3>
-            <ol className="text-xs text-[#44403C] space-y-2 list-decimal pl-4">
+            <h3 className="text-lg font-bold text-[#111827]">
+              Instalar WECOM · Veloza
+            </h3>
+            <ol className="text-xs text-[#525252] space-y-2.5 list-decimal pl-4 marker:font-semibold marker:text-[#045743]">
               <li>
                 Toca el botón{' '}
-                <strong className="inline-flex items-center gap-1 text-[#1C1917]">
-                  <Share className="w-3.5 h-3.5" aria-hidden="true" />
+                <strong className="inline-flex items-center gap-1 text-[#111827]">
+                  <Share className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
                   Compartir
                 </strong>{' '}
                 en la barra de Safari.
               </li>
               <li>
-                Desliza hacia abajo y selecciona{' '}
-                <strong className="text-[#1C1917]">Agregar a inicio</strong>.
+                Elige{' '}
+                <strong className="text-[#111827]">
+                  Agregar a pantalla de inicio
+                </strong>
+                .
+              </li>
+              <li>
+                Toca{' '}
+                <strong className="text-[#111827]">Agregar</strong> para usar
+                WECOM a pantalla completa con soporte offline.
               </li>
             </ol>
             <ActionButton
               variant="primary"
               fullWidth
-              onClick={() => setShowIOSGuide(false)}
+              onClick={closeIOSGuide}
             >
               Entendido
             </ActionButton>
@@ -133,10 +147,13 @@ export function OfflineStatusBanner() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 md:left-[72px] z-40 px-3.5 py-2 rounded-full bg-[#1C1917] text-[#F5F1E8] border border-white/15 shadow-lg flex items-center gap-2 text-[11px] font-mono"
+      aria-live="polite"
+      className="fixed bottom-4 left-4 md:left-[72px] z-40 px-3.5 py-2 rounded-full bg-[#FFFFFF] text-[#111827] border border-[#E5E7EB] shadow-lg flex items-center gap-2 text-[11px] font-mono"
     >
-      <WifiOff className="w-3.5 h-3.5 text-[#FDBA74]" aria-hidden="true" />
-      <span>Modo Offline · Catálogo en caché</span>
+      <WifiOff className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+      <span>
+        Sin conexión · El catálogo local sigue disponible offline
+      </span>
     </div>
   );
 }
