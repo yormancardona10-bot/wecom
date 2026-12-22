@@ -276,14 +276,14 @@ export function SubcategoryBar({
 
       {/* Riel ultrafino de chips activos (solo visible cuando hay filtros aplicados) */}
       {activeChips.length > 0 && (
-        <div className="py-1.5 flex flex-wrap items-center gap-1.5 border-b border-[#1C1917]/10">
+        <div className="py-1.5 flex flex-wrap items-center gap-1.5 border-b border-[#E5E7EB] bg-[#FFFFFF]">
           {activeChips.map((chip) => (
             <button
               key={chip.key}
               type="button"
               onClick={chip.onRemove}
               aria-label={`Quitar filtro ${chip.label}`}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-[#1C1917]/14 bg-[#FFFFFF] text-[#1A1816] text-[11px] font-medium hover:border-[#C84B28] hover:text-[#C84B28] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-[#E5E7EB] bg-[#FFFFFF] text-[#111827] text-[11px] font-medium hover:border-[#C84B28] hover:text-[#C84B28] transition-colors cursor-pointer"
             >
               <span>{chip.label}</span>
               <X className="w-3 h-3 opacity-70" aria-hidden="true" />
@@ -292,7 +292,7 @@ export function SubcategoryBar({
           <button
             type="button"
             onClick={handleClearAll}
-            className="text-[11px] font-medium text-[#57534E] hover:text-[#C84B28] underline underline-offset-2 px-1.5 py-1 cursor-pointer"
+            className="text-[11px] font-medium text-[#525252] hover:text-[#C84B28] underline underline-offset-2 px-1.5 py-1 cursor-pointer"
           >
             Limpiar todo
           </button>
@@ -338,7 +338,7 @@ export function SubcategoryBar({
             <div className="p-4 space-y-4 overflow-y-auto flex-1">
               {/* 1. Colecciones */}
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#1A1816]">Colecciones</p>
+                <p className="text-xs font-semibold text-[#111827]">Colecciones</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   {collectionOptions.map((col) => {
                     const active = effectiveCollectionId === col.id;
@@ -350,8 +350,8 @@ export function SubcategoryBar({
                         onClick={() => handleSelectCollection(col.id)}
                         className={`h-8 px-3 rounded-lg border text-xs text-left truncate transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816] font-semibold'
-                            : 'bg-[#F7F7F7] text-[#1A1816] border-[#1C1917]/12 hover:bg-[#EFEFEF]'
+                            ? 'bg-[#111827] text-[#FFFFFF] border-[#111827] font-semibold'
+                            : 'bg-[#F7F7F7] text-[#111827] border-[#E5E7EB] hover:bg-[#EFEFEF]'
                         }`}
                       >
                         {col.label}
@@ -363,8 +363,8 @@ export function SubcategoryBar({
 
               {/* 2. Subcategorías */}
               {facets.length > 1 && (
-                <div className="space-y-2 pt-3 border-t border-[#1C1917]/10">
-                  <p className="text-xs font-semibold text-[#1A1816]">
+                <div className="space-y-2 pt-3 border-t border-[#E5E7EB]">
+                  <p className="text-xs font-semibold text-[#111827]">
                     Subcategorías
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -381,8 +381,8 @@ export function SubcategoryBar({
                           }}
                           className={`h-8 px-3 rounded-full border text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816] font-semibold'
-                              : 'bg-[#FFFFFF] text-[#57534E] border-[#1C1917]/14 hover:border-[#1A1816] hover:text-[#1A1816]'
+                              ? 'bg-[#111827] text-[#FFFFFF] border-[#111827] font-semibold'
+                              : 'bg-[#FFFFFF] text-[#525252] border-[#E5E7EB] hover:border-[#111827] hover:text-[#111827]'
                           }`}
                         >
                           <span>{facet.label}</span>
@@ -397,8 +397,8 @@ export function SubcategoryBar({
               )}
 
               {/* 3. Ordenar por */}
-              <div className="space-y-2 pt-3 border-t border-[#1C1917]/10">
-                <p className="text-xs font-semibold text-[#1A1816]">Ordenar por</p>
+              <div className="space-y-2 pt-3 border-t border-[#E5E7EB]">
+                <p className="text-xs font-semibold text-[#111827]">Ordenar por</p>
                 <div className="flex flex-wrap gap-1.5">
                   {SORT_OPTIONS.map((opt) => {
                     const active = sortBy === opt.id;
@@ -413,8 +413,8 @@ export function SubcategoryBar({
                         }}
                         className={`h-8 px-3 rounded-full border text-xs transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816] font-semibold'
-                            : 'bg-[#FFFFFF] text-[#57534E] border-[#1C1917]/14 hover:border-[#1A1816] hover:text-[#1A1816]'
+                            ? 'bg-[#111827] text-[#FFFFFF] border-[#111827] font-semibold'
+                            : 'bg-[#FFFFFF] text-[#525252] border-[#E5E7EB] hover:border-[#111827] hover:text-[#111827]'
                         }`}
                       >
                         {opt.label}
@@ -425,8 +425,8 @@ export function SubcategoryBar({
               </div>
 
               {/* 4. Rango de precio COP */}
-              <div className="space-y-2 pt-3 border-t border-[#1C1917]/10">
-                <p className="text-xs font-semibold text-[#1A1816]">
+              <div className="space-y-2 pt-3 border-t border-[#E5E7EB]">
+                <p className="text-xs font-semibold text-[#111827]">
                   Rango de precio COP
                 </p>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -440,8 +440,8 @@ export function SubcategoryBar({
                         onClick={() => handleSelectPriceRange(opt.id)}
                         className={`h-8 px-3 rounded-lg border text-xs tabular-nums transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816] font-semibold'
-                            : 'bg-[#F7F7F7] text-[#1A1816] border-[#1C1917]/12 hover:bg-[#EFEFEF]'
+                            ? 'bg-[#111827] text-[#FFFFFF] border-[#111827] font-semibold'
+                            : 'bg-[#F7F7F7] text-[#111827] border-[#E5E7EB] hover:bg-[#EFEFEF]'
                         }`}
                       >
                         {opt.label}
@@ -453,18 +453,18 @@ export function SubcategoryBar({
             </div>
 
             {/* Pie fijo del panel */}
-            <div className="px-4 py-3 border-t border-[#1C1917]/10 bg-[#F7F7F7] flex items-center justify-between gap-3">
+            <div className="px-4 py-3 border-t border-[#E5E7EB] bg-[#F7F7F7] flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={handleClearAll}
-                className="text-xs font-medium text-[#57534E] hover:text-[#1A1816] underline underline-offset-2 px-1 py-1.5 cursor-pointer"
+                className="text-xs font-medium text-[#525252] hover:text-[#111827] underline underline-offset-2 px-1 py-1.5 cursor-pointer"
               >
                 Limpiar filtros
               </button>
               <button
                 type="button"
                 onClick={closePanel}
-                className="h-9 px-4 rounded-full bg-[#1A1816] text-[#FFFFFF] text-xs font-semibold hover:bg-[#C84B28] transition-colors cursor-pointer"
+                className="h-9 px-4 rounded-full bg-[#111827] text-[#FFFFFF] text-xs font-semibold hover:bg-[#C84B28] transition-colors cursor-pointer"
               >
                 Ver resultados
               </button>

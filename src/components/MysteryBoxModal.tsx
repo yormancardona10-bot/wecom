@@ -5,6 +5,8 @@ import { fireEditorialConfetti } from '../hooks/useGamificationStore';
 import { trackEvent } from '../utils/analytics';
 import { haptics } from '../utils/haptics';
 import { soundFx } from '../utils/soundFx';
+import { tabSyncBus } from '../utils/tabSyncBus';
+import { ModuleErrorBoundary } from './ModuleErrorBoundary';
 import { ActionButton } from './ui/ActionButton';
 import { KineticRewardButton } from './ui/KineticRewardButton';
 
@@ -94,9 +96,9 @@ export function MysteryBoxModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden bg-[#F5F1E8] border border-[#1A1816]/15 rounded-3xl text-center text-[#1A1816] shadow-2xl"
+        className="w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl text-center text-[#111827] shadow-[0_24px_80px_rgba(17,24,39,0.18)]"
       >
-        <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-[#1A1816]/10">
+        <div className="flex items-center justify-between px-5 sm:px-6 pt-5 pb-3 border-b border-[#E5E7EB]">
           <span
             id="mystery-box-title"
             className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#045743]"
@@ -108,6 +110,7 @@ export function MysteryBoxModal({
             size="icon"
             onClick={onClose}
             aria-label="Cerrar Caja Misteriosa"
+            className="w-11 h-11 rounded-full border border-[#E5E7EB] text-[#111827] hover:bg-[#F7F7F7]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </ActionButton>
@@ -115,27 +118,29 @@ export function MysteryBoxModal({
 
         <div
           data-lenis-prevent
-          className="overflow-y-auto p-6 space-y-5"
+          className="overflow-y-auto p-5 sm:p-6 space-y-5 custom-modal-scrollbar"
         >
-          <Suspense
-            fallback={
-              <div className="h-[260px] sm:h-[300px] w-full rounded-2xl border border-[#1A1816]/15 bg-[#EAE3D5]/60 flex items-center justify-center text-xs text-[#57534E]">
-                Cargando escena 3D...
-              </div>
-            }
-          >
-            <MysteryBox3D
-              key={replayKey}
-              taps={sealTaps}
-              opened={opened}
-              onTapBox={handleBoxTap}
-            />
-          </Suspense>
+          <ModuleErrorBoundary moduleName="Caja Misteriosa 3D">
+            <Suspense
+              fallback={
+                <div className="h-[260px] sm:h-[300px] w-full rounded-2xl border border-[#E5E7EB] bg-[#F7F7F7] flex items-center justify-center text-xs text-[#525252]">
+                  Cargando escena 3D...
+                </div>
+              }
+            >
+              <MysteryBox3D
+                key={replayKey}
+                taps={sealTaps}
+                opened={opened}
+                onTapBox={handleBoxTap}
+              />
+            </Suspense>
+          </ModuleErrorBoundary>
 
           {!opened ? (
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <p className="text-xs text-[#57534E]">
+                <p className="text-xs text-[#525252]">
                   Toca la caja 3 veces (Sello: {sealTaps}/3 toques) o ábrela directamente para revelar tu regalo.
                 </p>
                 <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
@@ -143,7 +148,7 @@ export function MysteryBoxModal({
                     <span
                       key={step}
                       className={`h-1.5 w-8 rounded-full transition-colors ${
-                        sealTaps >= step ? 'bg-[#C49A45]' : 'bg-[#1A1816]/12'
+                        sealTaps >= step ? 'bg-[#C49A45]' : 'bg-[#E5E7EB]'
                       }`}
                     />
                   ))}
@@ -164,6 +169,7 @@ export function MysteryBoxModal({
                   size="md"
                   fullWidth
                   onClick={triggerReveal}
+                  className="min-h-[44px]"
                 >
                   <Gift className="w-4 h-4" aria-hidden="true" />
                   Abrir Caja Misteriosa
@@ -171,23 +177,23 @@ export function MysteryBoxModal({
               </div>
             </div>
           ) : (
-            <div className="p-4 rounded-2xl bg-white border border-[#C49A45]/40 space-y-3 text-left">
+            <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#C49A45] shadow-xs space-y-3 text-left">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-[#C49A45]">
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                   Rareza: Edición Dorada
                 </span>
-                <span className="text-[11px] font-mono text-[#045743] font-semibold">
+                <span className="font-mono text-[11px] text-[#045743] font-bold px-2 py-0.5 rounded bg-[#045743]/10">
                   MYSTERY35
                 </span>
               </div>
-              <p className="text-sm font-bold text-[#1A1816]">{giftLabel}</p>
+              <p className="text-sm font-bold text-[#111827]">{giftLabel}</p>
               <div className="flex flex-col sm:flex-row gap-2">
                 <ActionButton
                   variant="secondary"
                   size="md"
                   onClick={handleReplay}
-                  className="sm:w-auto shrink-0"
+                  className="min-h-[44px] sm:w-auto shrink-0"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   Repetir 3D
@@ -199,6 +205,13 @@ export function MysteryBoxModal({
                   onClick={() => {
                     soundFx.playReward();
                     haptics.success();
+                    tabSyncBus.emit('CACHE_UPDATED', {
+                      meta: {
+                        domain: 'gamification',
+                        action: 'apply',
+                        coupon: 'MYSTERY35',
+                      },
+                    });
                     onApplyCoupon('MYSTERY35');
                     onClose();
                   }}

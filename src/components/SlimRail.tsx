@@ -181,7 +181,7 @@ export function SlimRail({
               onGoHome();
             }}
             aria-label="Volver al inicio WECOM"
-            className="cursor-pointer min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-lg hover:bg-[#ECE6DA] transition-colors focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+            className="cursor-pointer min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-lg hover:bg-[#F3F4F6] transition-colors focus-visible:outline-2 focus-visible:outline-[#C84B28]"
           >
             <GeometricBrandMark variant="W" size={22} />
             <span
@@ -426,9 +426,9 @@ export function SlimRail({
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => runAndClose(onOpenFlashDeals)}
-                  className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#ECE6DA] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                  className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#F3F4F6] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                 >
-                  <span className="w-7 h-7 rounded-lg bg-[#E8E1D3] text-[#C84B28] inline-flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-lg bg-[#F7F7F7] text-[#C84B28] inline-flex items-center justify-center shrink-0">
                     <Zap className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
@@ -446,9 +446,9 @@ export function SlimRail({
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => runAndClose(onOpenOfficialStores)}
-                  className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#ECE6DA] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                  className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#F3F4F6] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                 >
-                  <span className="w-7 h-7 rounded-lg bg-[#E8E1D3] text-[#045743] inline-flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-lg bg-[#F7F7F7] text-[#045743] inline-flex items-center justify-center shrink-0">
                     <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
@@ -467,9 +467,9 @@ export function SlimRail({
                     whileHover={{ y: -1 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => runAndClose(onOpenOrders)}
-                    className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#ECE6DA] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                    className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#F3F4F6] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                   >
-                    <span className="w-7 h-7 rounded-lg bg-[#E8E1D3] text-[#1A1816] inline-flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-lg bg-[#F7F7F7] text-[#1A1816] inline-flex items-center justify-center shrink-0">
                       <ShoppingBag className="w-4 h-4" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
@@ -489,9 +489,9 @@ export function SlimRail({
                     whileHover={{ y: -1 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => runAndClose(onOpenMerchant)}
-                    className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#ECE6DA] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                    className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#F3F4F6] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                   >
-                    <span className="w-7 h-7 rounded-lg bg-[#E8E1D3] text-[#045743] inline-flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-lg bg-[#F7F7F7] text-[#045743] inline-flex items-center justify-center shrink-0">
                       <BarChart3 className="w-4 h-4" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
@@ -510,9 +510,9 @@ export function SlimRail({
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => runAndClose(onOpenBundleBuilder)}
-                  className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#ECE6DA] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                  className="w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#F3F4F6] hover:border-[#1A1816]/30 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                 >
-                  <span className="w-7 h-7 rounded-lg bg-[#E8E1D3] text-[#C84B28] inline-flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-lg bg-[#F7F7F7] text-[#C84B28] inline-flex items-center justify-center shrink-0">
                     <Layers className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
@@ -530,10 +530,10 @@ export function SlimRail({
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => runAndClose(onOpenRewardsHub)}
-                  className="group relative w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#ECE6DA] hover:border-[#C49A45]/60 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                  className="group relative w-full min-h-[76px] p-3.5 rounded-xl bg-white/65 border border-[#1A1816]/10 hover:bg-[#F3F4F6] hover:border-[#C49A45]/60 text-left flex flex-col justify-between gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                 >
                   <div className="flex items-center justify-between w-full">
-                    <span className="w-7 h-7 rounded-lg bg-[#E8E1D3] text-[#E84A27] inline-flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:rotate-12">
+                    <span className="w-7 h-7 rounded-lg bg-[#F7F7F7] text-[#E84A27] inline-flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:rotate-12">
                       <Sparkles className="w-4 h-4" aria-hidden="true" />
                     </span>
                     {pendingRewardsCount > 0 && (
@@ -568,7 +568,7 @@ export function SlimRail({
                   haptics.tap();
                   setCollectionsOpen((prev) => !prev);
                 }}
-                className="w-full min-h-[44px] px-2 py-1.5 rounded-lg hover:bg-[#ECE6DA] flex items-center justify-between gap-2 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                className="w-full min-h-[44px] px-2 py-1.5 rounded-lg hover:bg-[#F3F4F6] flex items-center justify-between gap-2 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
               >
                 <div className="min-w-0">
                   <span className="block text-[12px] font-bold uppercase tracking-[0.12em] text-[#1A1816]">
@@ -680,7 +680,7 @@ export function SlimRail({
               <button
                 type="button"
                 onClick={() => runAndClose(onOpenWatchlist)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#ECE6DA] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#F3F4F6] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Heart
@@ -705,7 +705,7 @@ export function SlimRail({
               <button
                 type="button"
                 onClick={() => runAndClose(onOpenCart)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#ECE6DA] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#F3F4F6] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <ShoppingBag
@@ -726,7 +726,7 @@ export function SlimRail({
               <button
                 type="button"
                 onClick={() => runAndClose(onOpenHelp)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#ECE6DA] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#F3F4F6] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <HelpCircle
@@ -761,7 +761,7 @@ export function SlimRail({
               <button
                 type="button"
                 onClick={() => runAndClose(onOpenPublish)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#ECE6DA] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#F3F4F6] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <PlusCircle
@@ -786,7 +786,7 @@ export function SlimRail({
               <button
                 type="button"
                 onClick={() => runAndClose(onOpenDashboard)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#ECE6DA] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#F3F4F6] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <BarChart3
@@ -814,7 +814,7 @@ export function SlimRail({
                   type="button"
                   onClick={() => toggleSfxEnabled()}
                   aria-pressed={sfxOn}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#ECE6DA] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#F3F4F6] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     {sfxOn ? (
@@ -844,7 +844,7 @@ export function SlimRail({
                 <button
                   type="button"
                   onClick={() => runAndClose(onOpenWelcomeModal)}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#ECE6DA] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg hover:bg-[#F3F4F6] flex items-center justify-between gap-3 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C84B28]"
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <BookOpen

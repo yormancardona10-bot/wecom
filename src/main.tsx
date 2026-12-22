@@ -41,4 +41,8 @@ function RootEntry() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<RootEntry />);
+const rootEl = document.getElementById('root');
+if (rootEl) {
+  (window as Window & { __WECOM_MOUNTED__?: boolean }).__WECOM_MOUNTED__ = true;
+  createRoot(rootEl).render(<RootEntry />);
+}

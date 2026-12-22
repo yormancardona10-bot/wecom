@@ -1,5 +1,4 @@
 import { useEffect, type ReactNode } from 'react';
-import Lenis from 'lenis';
 
 interface SmoothScrollProviderProps {
   children: ReactNode;
@@ -18,38 +17,59 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
       return;
     }
 
-    const lenis = new Lenis({
-      lerp: 0.1,
-      smoothWheel: true,
-      prevent: (node) => {
-        if (!(node instanceof HTMLElement)) return false;
-        return Boolean(
-          node.closest('[data-lenis-prevent], [role="dialog"], [aria-modal="true"]')
-        );
-      },
-    });
-
+    let cancelled = false;
     let rafId = 0;
-    const raf = (time: number) => {
-      lenis.raf(time);
-      rafId = window.requestAnimationFrame(raf);
-    };
+    let destroyLenis: (() => void) | null = null;
+    let handleMotionChange: ((e: MediaQueryListEvent) => void) | null = null;
 
-    rafId = window.requestAnimationFrame(raf);
+    const timerId = window.setTimeout(() => {
+      void import('lenis')
+        .then(({ default: Lenis }) => {
+          if (cancelled || mediaQuery?.matches) return;
 
-    const handleMotionChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        window.cancelAnimationFrame(rafId);
-        lenis.destroy();
-      }
-    };
+          const lenis = new Lenis({
+            lerp: 0.1,
+            smoothWheel: true,
+            prevent: (node) => {
+              if (!(node instanceof HTMLElement)) return false;
+              return Boolean(
+                node.closest('[data-lenis-prevent], [role="dialog"], [aria-modal="true"]')
+              );
+            },
+          });
 
-    mediaQuery?.addEventListener('change', handleMotionChange);
+          const raf = (time: number) => {
+            lenis.raf(time);
+            rafId = window.requestAnimationFrame(raf);
+          };
+
+          rafId = window.requestAnimationFrame(raf);
+
+          handleMotionChange = (e: MediaQueryListEvent) => {
+            if (e.matches) {
+              window.cancelAnimationFrame(rafId);
+              lenis.destroy();
+            }
+          };
+
+          mediaQuery?.addEventListener('change', handleMotionChange);
+          destroyLenis = () => {
+            if (handleMotionChange) {
+              mediaQuery?.removeEventListener('change', handleMotionChange);
+            }
+            window.cancelAnimationFrame(rafId);
+            lenis.destroy();
+          };
+        })
+        .catch(() => {
+          // Fallback silencioso a scroll nativo
+        });
+    }, 80);
 
     return () => {
-      mediaQuery?.removeEventListener('change', handleMotionChange);
-      window.cancelAnimationFrame(rafId);
-      lenis.destroy();
+      cancelled = true;
+      window.clearTimeout(timerId);
+      destroyLenis?.();
     };
   }, []);
 

@@ -1048,15 +1048,17 @@ function WheelScene({
       pointerGroupRef.current.rotation.z = pointerAngleRef.current;
     }
 
-    // 24 bombillas LED cálidas en persecución lumínica proporcional a omega
+    // 24 bombillas LED cálidas en persecución lumínica proporcional a omega (fijas si reducedMotion)
     const activeOmega = isSpinningRef.current ? omegaRef.current : 0.4;
     const chaseSpeed = isSpinningRef.current ? 5 + activeOmega * 1.8 : 2.6;
     const activeLed = Math.floor(state.clock.elapsedTime * chaseSpeed) % 24;
     const winFlash =
       winnerIndex !== null && !spinning
-        ? Math.sin(state.clock.elapsedTime * 11) > 0
-          ? 2.8
-          : 0.45
+        ? reducedMotion
+          ? 2.2
+          : Math.sin(state.clock.elapsedTime * 11) > 0
+            ? 2.8
+            : 0.45
         : null;
 
     for (let i = 0; i < 24; i++) {
@@ -1064,7 +1066,13 @@ function WheelScene({
       if (!mesh) continue;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       if (winFlash !== null) {
-        mat.emissiveIntensity = i % 2 === 0 ? winFlash : 3.2 - winFlash;
+        mat.emissiveIntensity = reducedMotion
+          ? 2.0
+          : i % 2 === 0
+            ? winFlash
+            : 3.2 - winFlash;
+      } else if (reducedMotion) {
+        mat.emissiveIntensity = i % 2 === 0 ? 1.5 : 0.45;
       } else {
         const isLit = i === activeLed || (i + 12) % 24 === activeLed;
         mat.emissiveIntensity = isLit ? 2.3 : 0.25;
@@ -1114,6 +1122,11 @@ function WheelScene({
       return;
     }
     e.stopPropagation();
+    try {
+      (e.nativeEvent?.target as Element | undefined)?.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignorar si el contexto no soporta captura de puntero
+    }
     dragRef.current = {
       lastX: e.clientX,
       lastTime: performance.now(),
@@ -1149,7 +1162,16 @@ function WheelScene({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e?: ThreeEvent<PointerEvent>) => {
+    if (e) {
+      try {
+        (e.nativeEvent?.target as Element | undefined)?.releasePointerCapture?.(
+          e.pointerId
+        );
+      } catch {
+        // Ignorar
+      }
+    }
     if (!dragRef.current) return;
     const { velocity, totalDx } = dragRef.current;
     dragRef.current = null;
@@ -1292,7 +1314,8 @@ function WheelScene({
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onPointerLeave={() => handlePointerUp()}
         >
           <mesh castShadow receiveShadow>
             <torusGeometry args={[1.34, 0.09, 24, 64]} />
@@ -1531,9 +1554,18 @@ export function SpinWheel3D({
   );
   const commandIdRef = useRef(1);
   const spinLockRef = useRef(false);
+  const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return subscribeSfx(setSfxEnabledState);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -1611,7 +1643,10 @@ export function SpinWheel3D({
     }
     haptics.tick();
     setCopiedCode(true);
-    window.setTimeout(() => setCopiedCode(false), 1600);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => setCopiedCode(false), 1600);
   };
 
   const liveSeg = WHEEL_SEGMENTS[activeSliceIdx] ?? WHEEL_SEGMENTS[0];
@@ -1861,7 +1896,7 @@ export function SpinWheel3D({
                   variant="secondary"
                   size="sm"
                   onClick={onOpenMyPrizes}
-                  className="min-h-[40px]"
+                  className="min-h-[44px]"
                 >
                   <Gift className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
                   Ver en Mis Premios

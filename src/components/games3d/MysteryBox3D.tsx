@@ -4,7 +4,7 @@ import { RoundedBox } from '@react-three/drei';
 import { Physics, RigidBody, type RapierRigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { createProceduralPBR, StudioLighting } from './pbrKit';
-import { Scene3DContainer } from './Scene3DContainer';
+import { Scene3DContainer, usePrefersReducedMotion } from './Scene3DContainer';
 import { createLabelTexture } from './textTexture';
 
 interface MysteryBox3DProps {
@@ -16,7 +16,13 @@ interface MysteryBox3DProps {
 const _dummy = new THREE.Object3D();
 const SPARKLE_COUNT = 24;
 
-function GoldenPrizeParticles({ opened }: { opened: boolean }) {
+function GoldenPrizeParticles({
+  opened,
+  reducedMotion,
+}: {
+  opened: boolean;
+  reducedMotion: boolean;
+}) {
   const instRef = useRef<THREE.InstancedMesh>(null);
   const sparkGeo = useMemo(() => new THREE.OctahedronGeometry(0.028, 0), []);
   const seeds = useMemo(
@@ -39,7 +45,7 @@ function GoldenPrizeParticles({ opened }: { opened: boolean }) {
   useFrame((state) => {
     const inst = instRef.current;
     if (!inst) return;
-    if (!opened) {
+    if (!opened || reducedMotion) {
       if (inst.visible) inst.visible = false;
       return;
     }
@@ -83,6 +89,7 @@ function GoldenPrizeParticles({ opened }: { opened: boolean }) {
 }
 
 function BoxScene({ taps, opened, onTapBox }: MysteryBox3DProps) {
+  const reducedMotion = usePrefersReducedMotion();
   const { camera } = useThree();
   const lidBodyRef = useRef<RapierRigidBody>(null);
   const baseGroupRef = useRef<THREE.Group>(null);
@@ -227,37 +234,47 @@ function BoxScene({ taps, opened, onTapBox }: MysteryBox3DProps) {
     hopYRef.current = Math.max(0, hopYRef.current + hopVelRef.current * dt);
 
     if (baseGroupRef.current) {
-      baseGroupRef.current.rotation.z = shakeAngleRef.current;
-      baseGroupRef.current.position.y = hopYRef.current;
-      baseGroupRef.current.rotation.y =
-        Math.sin(state.clock.elapsedTime * 0.7) * 0.14;
+      baseGroupRef.current.rotation.z = reducedMotion ? 0 : shakeAngleRef.current;
+      baseGroupRef.current.position.y = reducedMotion ? 0 : hopYRef.current;
+      baseGroupRef.current.rotation.y = reducedMotion
+        ? 0.08
+        : Math.sin(state.clock.elapsedTime * 0.7) * 0.14;
     }
 
     // Premio 3D flotando con elevación suave
     if (prizeRef.current) {
       const targetY = opened
-        ? 0.92 + Math.sin(state.clock.elapsedTime * 2.2) * 0.05
+        ? reducedMotion
+          ? 0.92
+          : 0.92 + Math.sin(state.clock.elapsedTime * 2.2) * 0.05
         : -0.15;
       const targetScale = opened ? 1 : 0.01;
-      prizeRef.current.position.y = THREE.MathUtils.lerp(
-        prizeRef.current.position.y,
-        targetY,
-        dt * 4.5
-      );
-      prizeRef.current.rotation.y += dt * 1.45;
-      prizeRef.current.scale.setScalar(
-        THREE.MathUtils.lerp(prizeRef.current.scale.x, targetScale, dt * 5)
-      );
+      if (reducedMotion) {
+        prizeRef.current.position.y = targetY;
+        prizeRef.current.scale.setScalar(targetScale);
+      } else {
+        prizeRef.current.position.y = THREE.MathUtils.lerp(
+          prizeRef.current.position.y,
+          targetY,
+          dt * 4.5
+        );
+        prizeRef.current.rotation.y += dt * 1.45;
+        prizeRef.current.scale.setScalar(
+          THREE.MathUtils.lerp(prizeRef.current.scale.x, targetScale, dt * 5)
+        );
+      }
     }
 
-    if (prizeHaloRef.current) {
+    if (prizeHaloRef.current && !reducedMotion) {
       prizeHaloRef.current.rotation.x += dt * 1.8;
       prizeHaloRef.current.rotation.y -= dt * 1.3;
     }
 
     if (beamRef.current && opened) {
       const mat = beamRef.current.material as THREE.MeshBasicMaterial;
-      mat.opacity = 0.2 + Math.sin(state.clock.elapsedTime * 4) * 0.04;
+      mat.opacity = reducedMotion
+        ? 0.22
+        : 0.2 + Math.sin(state.clock.elapsedTime * 4) * 0.04;
     }
   });
 
@@ -412,7 +429,7 @@ function BoxScene({ taps, opened, onTapBox }: MysteryBox3DProps) {
             </mesh>
           </group>
 
-          <GoldenPrizeParticles opened={opened} />
+          <GoldenPrizeParticles opened={opened} reducedMotion={reducedMotion} />
 
           {/* Tapa con lazo 3D esculpido e impulso físico Rapier */}
           <RigidBody

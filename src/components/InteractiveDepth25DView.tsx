@@ -103,10 +103,21 @@ export function InteractiveDepth25DView({
       srcPixelsRef.current = octx.getImageData(0, 0, RENDER_DIM, RENDER_DIM).data;
       setCanvasReady(true);
     };
+    img.onerror = () => {
+      if (!cancelled) {
+        srcPixelsRef.current = null;
+        setCanvasReady(false);
+      }
+    };
     img.src = imageSrc;
 
     return () => {
       cancelled = true;
+      draggingRef.current = false;
+      img.onload = null;
+      img.onerror = null;
+      img.src = '';
+      srcPixelsRef.current = null;
     };
   }, [imageSrc]);
 
@@ -215,14 +226,17 @@ export function InteractiveDepth25DView({
         onPointerUp={() => {
           draggingRef.current = false;
         }}
+        onPointerCancel={() => {
+          draggingRef.current = false;
+        }}
         onPointerLeave={() => {
           draggingRef.current = false;
         }}
         style={{ perspective: '900px' }}
         className={`relative w-full aspect-square max-w-[340px] rounded-2xl overflow-hidden border touch-none select-none cursor-grab active:cursor-grabbing ${
           isDark
-            ? 'border-white/25 bg-[#1A1816]/40 shadow-2xl'
-            : 'border-[#1A1816]/15 bg-[#ECE6DA] shadow-md'
+            ? 'border-white/25 bg-[#111827]/40 shadow-2xl'
+            : 'border-[#E5E7EB] bg-[#F7F7F7] shadow-md'
         }`}
       >
         <div
@@ -295,11 +309,11 @@ export function InteractiveDepth25DView({
                 className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-mono font-semibold border transition-colors cursor-pointer ${
                   active
                     ? isDark
-                      ? 'bg-[#F5F1E8] text-[#1A1816] border-[#F5F1E8]'
-                      : 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
+                      ? 'bg-[#FFFFFF] text-[#111827] border-[#FFFFFF]'
+                      : 'bg-[#111827] text-[#FFFFFF] border-[#111827]'
                     : isDark
                       ? 'bg-white/10 text-white/85 border-white/20 hover:bg-white/20'
-                      : 'bg-white text-[#1A1816] border-[#1A1816]/15 hover:bg-[#ECE6DA]'
+                      : 'bg-[#FFFFFF] text-[#111827] border-[#E5E7EB] hover:bg-[#F7F7F7]'
                 }`}
               >
                 {deg > 0 ? `+${deg}°` : `${deg}°`}

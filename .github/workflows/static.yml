@@ -36,15 +36,19 @@ jobs:
       - name: Lint and test
         run: npm run lint && npm test
 
-      - name: Build with Vite
-        env:
-          VITE_BASE_PATH: ${{ endsWith(github.event.repository.name, '.github.io') && '/' || format('/{0}/', github.event.repository.name) }}
-        run: npm run build
-
       - name: Setup Pages
+        id: pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
+
+      - name: Build with Vite
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path || (endsWith(github.event.repository.name, '.github.io') && '/' || format('/{0}/', github.event.repository.name)) }}
+        run: npm run build
+
+      - name: Prepare GitHub Pages artifact
+        run: touch dist/.nojekyll
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

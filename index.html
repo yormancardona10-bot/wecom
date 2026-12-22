@@ -66,7 +66,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="WECOM" />
-    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -74,10 +73,86 @@
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body class="bg-[#FFFFFF] text-[#1C1917] antialiased selection:bg-[#C84B28] selection:text-white">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">
+      <div
+        id="wecom-boot-shell"
+        style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#FFFFFF;color:#111827;"
+      >
+        <div style="max-width:360px;width:100%;text-align:center;">
+          <div style="font-size:18px;font-weight:800;letter-spacing:0.14em;margin-bottom:8px;">
+            WECOM
+          </div>
+          <p id="wecom-boot-status" style="margin:0;font-size:13px;color:#525252;">
+            Cargando catálogo editorial…
+          </p>
+          <p
+            id="wecom-boot-detail"
+            style="margin:10px 0 0;font-size:11px;color:#991B1B;font-family:ui-monospace,monospace;display:none;word-break:break-word;"
+          ></p>
+          <button
+            id="wecom-boot-retry"
+            type="button"
+            onclick="window.location.reload()"
+            style="display:none;margin:16px auto 0;padding:10px 20px;border-radius:9999px;border:none;background:#111827;color:#FFFFFF;font-size:12px;font-weight:600;cursor:pointer;"
+          >
+            Reintentar carga
+          </button>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        window.__WECOM_MOUNTED__ = false;
+        function showBootError(msg) {
+          if (window.__WECOM_MOUNTED__) return;
+          var statusEl = document.getElementById('wecom-boot-status');
+          var detailEl = document.getElementById('wecom-boot-detail');
+          var retryBtn = document.getElementById('wecom-boot-retry');
+          if (statusEl) {
+            statusEl.textContent = 'La carga tardó demasiado o encontró un error de conexión.';
+          }
+          if (detailEl && msg) {
+            detailEl.textContent = String(msg).slice(0, 240);
+            detailEl.style.display = 'block';
+          }
+          if (retryBtn) {
+            retryBtn.style.display = 'inline-block';
+          }
+        }
+        window.__WECOM_BOOT_FAIL__ = showBootError;
+        window.addEventListener('error', function (ev) {
+          if (!window.__WECOM_MOUNTED__) {
+            showBootError(ev && ev.message ? ev.message : 'Error al iniciar módulos');
+          }
+        });
+        window.addEventListener('unhandledrejection', function (ev) {
+          if (!window.__WECOM_MOUNTED__) {
+            var r = ev && ev.reason;
+            showBootError(r && r.message ? r.message : String(r || 'Error de carga'));
+          }
+        });
+        window.setTimeout(function () {
+          if (!window.__WECOM_MOUNTED__) {
+            showBootError('El servidor de vista previa aún no respondió a todos los módulos.');
+          }
+        }, 9000);
+      })();
+    </script>
+    <script
+      type="module"
+      src="/src/main.tsx"
+      onerror="window.__WECOM_BOOT_FAIL__ && window.__WECOM_BOOT_FAIL__('No se pudo descargar /src/main.tsx')"
+    ></script>
   </body>
 </html>

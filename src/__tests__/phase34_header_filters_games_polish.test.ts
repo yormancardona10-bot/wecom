@@ -238,7 +238,7 @@ describe('Fase 34 · Sistema Unificado Header, Botón Juegos y Barra de Filtros'
     expect(level2?.textContent).toContain('Todo WECOM');
     expect(level2?.textContent).toContain('Más vendidos');
     expect(level2?.textContent).toContain('Relámpago');
-    expect(level2?.textContent).toContain('< $50.000');
+    expect(level2?.textContent).toContain('Menos de $50.000');
 
     const prefsBtn = host.querySelector(
       'button[aria-label="Filtros de búsqueda y preferencias"]'

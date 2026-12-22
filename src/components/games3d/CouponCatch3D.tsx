@@ -51,6 +51,7 @@ export const PLAYABLE_HALF_WIDTH = 2.4;
 export const PLAYABLE_WIDTH = PLAYABLE_HALF_WIDTH * 2;
 export const BASKET_MOUTH_Y = -1.35;
 export const MAGNET_RADIUS = PLAYABLE_WIDTH * MAGNET_CONFIG.radiusFractionOfWidth;
+export const GOLD_TICKET_PULL_MULTIPLIER = 0.65;
 
 export function computeMagnetPullVelocity(params: {
   itemX: number;
@@ -60,6 +61,7 @@ export function computeMagnetPullVelocity(params: {
   curVx: number;
   curVy: number;
   dt: number;
+  pullMultiplier?: number;
 }): { attracted: boolean; vx: number; vy: number } {
   const bagY = params.bagY ?? BASKET_MOUTH_Y;
   const minRescueY = bagY - MAGNET_CONFIG.verticalAllowanceBelow;
@@ -74,10 +76,15 @@ export function computeMagnetPullVelocity(params: {
     return { attracted: false, vx: params.curVx, vy: params.curVy };
   }
 
-  const proximity = Math.max(0, Math.min(1, 1 - dist / MAGNET_RADIUS));
+  const mult = Math.max(0, Math.min(1.5, params.pullMultiplier ?? 1));
+  const linearProximity = Math.max(0, Math.min(1, 1 - dist / MAGNET_RADIUS));
+  const quadraticProximity = linearProximity * linearProximity;
   const accel =
-    MAGNET_CONFIG.minPullAccel +
-    (MAGNET_CONFIG.maxPullAccel - MAGNET_CONFIG.minPullAccel) * proximity;
+    (MAGNET_CONFIG.minPullAccel +
+      (MAGNET_CONFIG.maxPullAccel - MAGNET_CONFIG.minPullAccel) *
+        quadraticProximity) *
+    mult;
+  const effectiveMaxPullSpeed = MAGNET_CONFIG.maxPullSpeed * Math.min(1, mult);
   const dirX = dx / dist;
   const dirY = dy / dist;
 
@@ -86,8 +93,8 @@ export function computeMagnetPullVelocity(params: {
 
   // Tope estricto sobre la componente hacia la canasta para que cupones veloces puedan escapar
   const pullSpeedAlongDir = nextVx * dirX + nextVy * dirY;
-  if (pullSpeedAlongDir > MAGNET_CONFIG.maxPullSpeed) {
-    const excess = pullSpeedAlongDir - MAGNET_CONFIG.maxPullSpeed;
+  if (pullSpeedAlongDir > effectiveMaxPullSpeed) {
+    const excess = pullSpeedAlongDir - effectiveMaxPullSpeed;
     nextVx -= dirX * excess;
     nextVy -= dirY * excess;
   }
@@ -249,6 +256,9 @@ function BoutiqueAwningAndAtmosphere({
     }));
   }, []);
 
+  const bokehDummy = useMemo(() => new THREE.Object3D(), []);
+  const bokehColor = useMemo(() => new THREE.Color(), []);
+
   useEffect(() => {
     return () => {
       bokehGeo.dispose();
@@ -261,8 +271,8 @@ function BoutiqueAwningAndAtmosphere({
     const t = state.clock.elapsedTime;
 
     if (bokehRef.current) {
-      const dummy = new THREE.Object3D();
-      const color = new THREE.Color();
+      const dummy = bokehDummy;
+      const color = bokehColor;
       bokehSeeds.forEach((b, idx) => {
         const dy = reducedMotion ? 0 : Math.sin(t * b.speed + idx) * 0.22;
         dummy.position.set(b.x, b.y + dy, b.z);
@@ -453,6 +463,7 @@ function CatchCollector({
   comboActive,
   feverActive,
   magnetActive,
+  magnetRemainingSec,
   bounceTriggerRef,
   bagXRef,
   fabricPBR,
@@ -463,6 +474,7 @@ function CatchCollector({
   comboActive: boolean;
   feverActive: boolean;
   magnetActive: boolean;
+  magnetRemainingSec: number;
   bounceTriggerRef: React.MutableRefObject<number>;
   bagXRef: React.MutableRefObject<number>;
   fabricPBR: ReturnType<typeof createProceduralPBR>;
@@ -545,7 +557,13 @@ function CatchCollector({
     if (magnetZoneRingRef.current) {
       magnetZoneRingRef.current.visible = magnetActive;
       if (magnetActive) {
-        const pulse = 0.22 + (Math.sin(t * 6) * 0.5 + 0.5) * 0.16;
+        const fadeOut =
+          magnetRemainingSec > 0 && magnetRemainingSec <= 1.2
+            ? THREE.MathUtils.clamp(magnetRemainingSec / 1.2, 0.05, 1)
+            : 1;
+        const pulse = (0.24 + (Math.sin(t * 7.5) * 0.5 + 0.5) * 0.2) * fadeOut;
+        const radialPulse = 1 + Math.sin(t * 7.5) * 0.025;
+        magnetZoneRingRef.current.scale.setScalar(radialPulse);
         (magnetZoneRingRef.current.material as THREE.MeshBasicMaterial).opacity = pulse;
       }
     }
@@ -744,6 +762,8 @@ function FallingRigidItem({
           curVx: curVel.x,
           curVy: curVel.y,
           dt,
+          pullMultiplier:
+            item.kind === 'gold' ? GOLD_TICKET_PULL_MULTIPLIER : 1,
         });
         if (pullRes.attracted) {
           bodyRef.current.setLinvel(
@@ -953,6 +973,7 @@ function CatchScene({
   targetXRef,
   comboActive,
   magnetActive,
+  magnetRemainingSec,
   bounceTriggerRef,
   shakeRef,
   hitStopUntilRef,
@@ -964,6 +985,7 @@ function CatchScene({
   targetXRef: React.MutableRefObject<number>;
   comboActive: boolean;
   magnetActive: boolean;
+  magnetRemainingSec: number;
   bounceTriggerRef: React.MutableRefObject<number>;
   shakeRef: React.MutableRefObject<number>;
   hitStopUntilRef: React.MutableRefObject<number>;
@@ -1138,7 +1160,7 @@ function CatchScene({
     if (performance.now() < hitStopUntilRef.current) return;
     const dt = Math.min(delta, 0.05);
 
-    if (shakeRef.current > 0.01) {
+    if (shakeRef.current > 0.01 && !reducedMotion) {
       shakeRef.current *= Math.exp(-dt * 8.0);
       const t = state.clock.elapsedTime * 52;
       camera.position.x = Math.sin(t) * shakeRef.current * 0.22;
@@ -1294,7 +1316,7 @@ function CatchScene({
           count={feverActive ? 48 : 28}
           scale={[8, 4.5, 2.5]}
           size={feverActive ? 2.6 : 1.9}
-          speed={feverActive ? 0.55 : 0.28}
+          speed={reducedMotion ? 0 : feverActive ? 0.55 : 0.28}
           color="#D4AF37"
         />
 
@@ -1303,6 +1325,7 @@ function CatchScene({
           comboActive={comboActive}
           feverActive={feverActive}
           magnetActive={magnetActive}
+          magnetRemainingSec={magnetRemainingSec}
           bounceTriggerRef={bounceTriggerRef}
           bagXRef={bagXRef}
           fabricPBR={pbr.fabric}
@@ -1687,27 +1710,48 @@ export function CouponCatch3D({
                 </button>
 
                 {(phase === 'playing' || phase === 'countdown') && (
-                  <div className="absolute top-3 inset-x-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
-                    <div className="px-3 py-1 rounded-full bg-[#FFFFFF]/95 border border-[#E5E7EB] text-[#111827] text-xs font-mono font-bold tabular-nums flex items-center gap-2 shadow-2xs">
+                  <div className="absolute top-2.5 sm:top-3 inset-x-2.5 sm:inset-x-3 z-10 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
+                    <div className="px-2.5 sm:px-3 py-1 rounded-full bg-[#FFFFFF]/95 border border-[#E5E7EB] text-[#111827] text-[11px] sm:text-xs font-mono font-bold tabular-nums flex items-center gap-1.5 sm:gap-2 shadow-2xs">
                       <span>{score} pts</span>
                       {comboMultiplier > 1 && (
                         <span className="text-[#045743]">×{comboMultiplier}</span>
                       )}
                       {magnetActive && (
-                        <span className="text-[#C84B28]">
-                          IMÁN {magnetRemainingSec.toFixed(1)}s
+                        <span className="inline-flex items-center gap-1.5 text-[#C84B28]">
+                          <span>IMÁN {magnetRemainingSec.toFixed(1)}s</span>
+                          <span
+                            role="progressbar"
+                            aria-label="Tiempo restante del imán"
+                            aria-valuemin={0}
+                            aria-valuemax={MAGNET_CONFIG.durationSec}
+                            aria-valuenow={Number(magnetRemainingSec.toFixed(1))}
+                            className="w-10 sm:w-12 h-1.5 rounded-full bg-[#F3F4F6] overflow-hidden"
+                          >
+                            <span
+                              className="block h-full rounded-full bg-[#C84B28] transition-[width] duration-75"
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  Math.max(
+                                    0,
+                                    (magnetRemainingSec / MAGNET_CONFIG.durationSec) * 100
+                                  )
+                                )}%`,
+                              }}
+                            />
+                          </span>
                         </span>
                       )}
                     </div>
                     <div
-                      className={`px-3 py-1 rounded-full border text-xs font-mono font-bold tabular-nums shadow-2xs ${
+                      className={`px-2.5 sm:px-3 py-1 rounded-full border text-[11px] sm:text-xs font-mono font-bold tabular-nums shadow-2xs ${
                         feverActive
                           ? 'bg-[#C49A45] border-[#111827]/20 text-[#111827]'
                           : 'bg-[#FFFFFF]/95 border-[#E5E7EB] text-[#111827]'
                       }`}
                     >
                       {feverActive
-                        ? `MODO FIEBRE ×3 · ${timeLeft}s`
+                        ? `FIEBRE ×3 · ${timeLeft}s`
                         : `${timeLeft}s`}
                     </div>
                   </div>
@@ -1833,6 +1877,7 @@ export function CouponCatch3D({
               targetXRef={targetXRef}
               comboActive={comboActive}
               magnetActive={magnetActive}
+              magnetRemainingSec={magnetRemainingSec}
               bounceTriggerRef={bounceTriggerRef}
               shakeRef={shakeRef}
               hitStopUntilRef={hitStopUntilRef}
@@ -1847,6 +1892,7 @@ export function CouponCatch3D({
           <ActionButton
             variant="secondary"
             fullWidth
+            className="min-h-[44px]"
             onClick={() => {
               targetXRef.current = Math.max(-2.4, targetXRef.current - 0.65);
             }}
@@ -1854,13 +1900,14 @@ export function CouponCatch3D({
           >
             <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </ActionButton>
-          <div className="flex items-center gap-1 text-[11px] font-mono text-[#57534E] shrink-0">
+          <div className="flex items-center gap-1 text-[11px] font-mono text-[#525252] shrink-0">
             <Zap className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
             <span>Mueve</span>
           </div>
           <ActionButton
             variant="secondary"
             fullWidth
+            className="min-h-[44px]"
             onClick={() => {
               targetXRef.current = Math.min(2.4, targetXRef.current + 0.65);
             }}

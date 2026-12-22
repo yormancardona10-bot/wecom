@@ -21,16 +21,21 @@ import { m } from 'motion/react';
 import {
   CATEGORIES,
   FREE_SHIPPING_THRESHOLD,
+  PRODUCTS,
   TIER_2_EXTRA_DISCOUNT_THRESHOLD,
   TIER_3_MYSTERY_BOX_THRESHOLD,
+  formatCOP,
 } from '../data/catalog';
 import { getOfficialStoreById } from '../data/officialStores';
 import { useScrollDirection } from '../hooks/useScrollDirection';
 import type {
   CategoryId,
   OfficialStoreId,
+  Product,
   QuickFilterType,
 } from '../types/store';
+import { formatEditorialTitle } from '../utils/catalogFormatters';
+import { ResilientImage } from './ResilientImage';
 import { ActionButton } from './ui/ActionButton';
 import { AnimatedCount } from './ui/AnimatedNumber';
 import { GeometricBrandMark } from './ui/GeometricBrandMark';
@@ -41,6 +46,7 @@ interface CompactHeaderProps {
   quickFilter: QuickFilterType;
   selectedStoreId?: OfficialStoreId | null;
   isCategoryContext?: boolean;
+  catalogProducts?: Product[];
   points: number;
   pendingRewardsCount?: number;
   cartCount: number;
@@ -55,6 +61,7 @@ interface CompactHeaderProps {
   onGoHome: () => void;
   onOpenToolsMenu: () => void;
   onSelectCategory?: (categoryId: CategoryId) => void;
+  onSelectFeaturedProduct?: (categoryId: CategoryId, productId: string) => void;
   onOpenOfficialStores: () => void;
   onOpenSearchPalette: () => void;
   onSelectSearchTerm?: (term: string) => void;
@@ -77,7 +84,7 @@ const PRIMARY_LEVEL2_FILTERS: Array<{
   { id: 'all', label: 'Todo WECOM' },
   { id: 'top', label: 'Más vendidos' },
   { id: 'flash', label: 'Relámpago' },
-  { id: 'under49', label: '< $50.000' },
+  { id: 'under49', label: 'Menos de $50.000' },
 ];
 
 const PREFS_EXTRA_FILTERS: Array<{
@@ -99,6 +106,7 @@ export function CompactHeader({
   quickFilter,
   selectedStoreId = null,
   isCategoryContext = false,
+  catalogProducts = PRODUCTS,
   points,
   pendingRewardsCount = 0,
   cartCount,
@@ -113,6 +121,7 @@ export function CompactHeader({
   onGoHome,
   onOpenToolsMenu,
   onSelectCategory,
+  onSelectFeaturedProduct,
   onOpenOfficialStores,
   onOpenSearchPalette,
   onSelectSearchTerm,
@@ -130,13 +139,18 @@ export function CompactHeader({
   const { isHidden, scrollY } = useScrollDirection(8);
   const isScrolled = scrollY > 8;
   const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
+  const [hoveredCatId, setHoveredCatId] = useState<CategoryId>(CATEGORIES[0].id);
   const [isPrefsOpen, setIsPrefsOpen] = useState(false);
   const [prefsSearchDraft, setPrefsSearchDraft] = useState(query);
   const [surfaceTheme, setSurfaceTheme] = useState<'blanco' | 'arena'>(() => {
     if (typeof window === 'undefined') return 'blanco';
-    return window.localStorage.getItem(SURFACE_THEME_KEY) === 'arena'
-      ? 'arena'
-      : 'blanco';
+    try {
+      return window.localStorage.getItem(SURFACE_THEME_KEY) === 'arena'
+        ? 'arena'
+        : 'blanco';
+    } catch {
+      return 'blanco';
+    }
   });
 
   const headerRef = useRef<HTMLElement | null>(null);
@@ -173,7 +187,11 @@ export function CompactHeader({
   const applySurfaceTheme = (next: 'blanco' | 'arena') => {
     setSurfaceTheme(next);
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem(SURFACE_THEME_KEY, next);
+      try {
+        window.localStorage.setItem(SURFACE_THEME_KEY, next);
+      } catch {
+        // Ignorar si localStorage está restringido
+      }
     }
     if (typeof document !== 'undefined') {
       if (next === 'arena') {
@@ -203,6 +221,25 @@ export function CompactHeader({
   const hasExtraFilterActive = PREFS_EXTRA_FILTERS.some(
     (item) => item.id === quickFilter
   );
+
+  const activeMegaCategory =
+    CATEGORIES.find((c) => c.id === hoveredCatId) ?? CATEGORIES[0];
+  const categoryCounts = CATEGORIES.reduce<Record<CategoryId, number>>(
+    (acc, cat) => {
+      acc[cat.id] = catalogProducts.filter((p) => p.categoryId === cat.id).length;
+      return acc;
+    },
+    {} as Record<CategoryId, number>
+  );
+  const featuredMegaProducts = catalogProducts
+    .filter((p) => p.categoryId === activeMegaCategory.id)
+    .sort((a, b) => {
+      const scoreA = (a.isTopSeller ? 2 : 0) + (a.isFlashDeal ? 1 : 0);
+      const scoreB = (b.isTopSeller ? 2 : 0) + (b.isFlashDeal ? 1 : 0);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return b.discountPercent - a.discountPercent;
+    })
+    .slice(0, 2);
 
   return (
     <header
@@ -368,150 +405,101 @@ export function CompactHeader({
         </div>
       </div>
 
-      {/* Mega-Menú Editorial de 4 Columnas */}
+      {/* Mega-Menú Retail Blanco (3 Columnas: Categorías con conteo · Subcolecciones · 2 Destacados dinámicos) */}
       {isMegaMenuOpen && (
         <div
           id="wecom-editorial-megamenu"
           role="region"
           aria-label="Menú Editorial WECOM"
-          className="absolute left-0 right-0 top-[56px] z-40 bg-[#FFFFFF] border-b border-[#1C1917]/14 shadow-xl px-4 sm:px-8 py-5"
+          className="absolute left-0 right-0 top-[56px] z-40 bg-[#FFFFFF] border-b border-[#E5E7EB] shadow-[0_18px_40px_rgba(17,24,39,0.10)] px-4 sm:px-8 py-5"
         >
-          <div className="max-w-[1440px] mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-[#1A1816]">
-            {/* Columna 1: Colecciones y categorías */}
-            <div className="space-y-2.5">
-              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#57534E]">
+          <div className="max-w-[1440px] mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6 text-[#111827]">
+            {/* Columna izquierda: Categorías con contador de piezas */}
+            <div className="lg:col-span-4 space-y-2.5">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#525252]">
                 Colecciones y categorías
               </p>
               <ul className="grid grid-cols-1 gap-1">
-                {CATEGORIES.map((cat) => (
-                  <li key={cat.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMegaMenuOpen(false);
-                        onSelectCategory?.(cat.id);
-                      }}
-                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] flex items-center justify-between text-left text-xs font-medium transition-colors cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-2 min-w-0">
-                        <span className="font-mono text-[10px] text-[#57534E]">
-                          {cat.number}
+                {CATEGORIES.map((cat) => {
+                  const isActiveCat = cat.id === activeMegaCategory.id;
+                  const count = categoryCounts[cat.id] ?? 0;
+                  return (
+                    <li key={cat.id}>
+                      <button
+                        type="button"
+                        onMouseEnter={() => setHoveredCatId(cat.id)}
+                        onFocus={() => setHoveredCatId(cat.id)}
+                        onClick={() => {
+                          setIsMegaMenuOpen(false);
+                          onSelectCategory?.(cat.id);
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                          isActiveCat
+                            ? 'bg-[#F7F7F7] text-[#111827] border border-[#E5E7EB]'
+                            : 'hover:bg-[#F7F7F7] text-[#111827] border border-transparent'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <span className="font-mono text-[10px] text-[#525252] tabular-nums">
+                            {cat.number}
+                          </span>
+                          <span className="truncate font-semibold text-[#111827]">
+                            {cat.name}
+                          </span>
                         </span>
-                        <span className="truncate text-[#1A1816]">{cat.name}</span>
-                      </span>
-                      <span className="font-mono text-[10px] font-bold text-[#C84B28] shrink-0">
-                        -{cat.maxDiscountPercent}%
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                        <span className="inline-flex items-center gap-2 shrink-0 tabular-nums">
+                          <span className="font-mono text-[10px] text-[#525252]">
+                            {count} pzs
+                          </span>
+                          <span className="font-mono text-[10px] font-bold text-[#C84B28]">
+                            -{cat.maxDiscountPercent}%
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
 
-            {/* Columna 2: Explorar tienda */}
-            <div className="space-y-2.5">
-              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#57534E]">
-                Explorar tienda
+            {/* Columna central: Subcolecciones y accesos rápidos */}
+            <div className="lg:col-span-4 space-y-3 lg:border-x lg:border-[#E5E7EB] lg:px-5">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#525252]">
+                Explorar tienda · Subcolecciones
               </p>
-              <div className="flex flex-col gap-1">
-                {PRIMARY_LEVEL2_FILTERS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setIsMegaMenuOpen(false);
-                      onFilterChange(opt.id);
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#1A1816] transition-colors cursor-pointer"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+
+              <div className="grid grid-cols-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMegaMenuOpen(false);
+                    onFilterChange('flash');
+                  }}
+                  className="w-full px-2.5 py-2 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-semibold text-[#C84B28] transition-colors cursor-pointer"
+                >
+                  Ofertas Relámpago ⚡
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMegaMenuOpen(false);
+                    onFilterChange('top');
+                  }}
+                  className="w-full px-2.5 py-2 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#111827] transition-colors cursor-pointer"
+                >
+                  Más vendidos 🔥
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setIsMegaMenuOpen(false);
                     onOpenOfficialStores();
                   }}
-                  className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-semibold text-[#045743] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full px-2.5 py-2 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-semibold text-[#045743] inline-flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Tiendas Oficiales Verificadas</span>
+                  <span>Retiro hoy Valle de Aburrá · Tiendas Oficiales</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMegaMenuOpen(false);
-                    onOpenToolsMenu();
-                  }}
-                  aria-expanded={isRailOpen}
-                  className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#57534E] transition-colors cursor-pointer"
-                >
-                  Abrir cajón rápido y colecciones
-                </button>
-              </div>
-            </div>
-
-            {/* Columna 3: Juegos 3D y Mis Premios */}
-            <div className="space-y-2.5">
-              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#57534E]">
-                Juegos 3D y Mis Premios
-              </p>
-              <div className="flex flex-col gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMegaMenuOpen(false);
-                    onOpenRewardsHub();
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#C49A45]/35 text-left transition-colors cursor-pointer space-y-0.5"
-                >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1A1816]">
-                    <Gamepad2 className="w-3.5 h-3.5 text-[#8F6A20]" aria-hidden="true" />
-                    <span>Arena de Juegos y Ruleta 3D</span>
-                  </span>
-                  <span className="block text-[11px] text-[#57534E] tabular-nums">
-                    {points} pts · {pendingRewardsCount} jugadas listas hoy
-                  </span>
-                </button>
-
-                {onOpenWatchlist && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMegaMenuOpen(false);
-                      onOpenWatchlist();
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] flex items-center justify-between text-xs font-medium text-[#1A1816] transition-colors cursor-pointer"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Heart className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
-                      <span>Favoritos y alertas de precio</span>
-                    </span>
-                    <span className="font-mono text-[10px] font-bold tabular-nums">
-                      {favoritesCount}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Columna 4: Comercio y Soporte */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#57534E]">
-                  Comercio y Soporte
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setIsMegaMenuOpen(false)}
-                  aria-label="Cerrar Menú Editorial"
-                  className="w-7 h-7 rounded-full hover:bg-[#F7F7F7] flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
-              <div className="flex flex-col gap-1">
                 {onOpenOrders && (
                   <button
                     type="button"
@@ -519,9 +507,49 @@ export function CompactHeader({
                       setIsMegaMenuOpen(false);
                       onOpenOrders();
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#1A1816] transition-colors cursor-pointer"
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#111827] transition-colors cursor-pointer"
                   >
                     Mis Pedidos y Código PIN/QR
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMegaMenuOpen(false);
+                    onOpenRewardsHub();
+                  }}
+                  className="w-full px-2.5 py-2 rounded-lg hover:bg-[#F7F7F7] flex items-center justify-between text-left text-xs font-semibold text-[#111827] transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Gamepad2 className="w-3.5 h-3.5 text-[#C49A45]" aria-hidden="true" />
+                    <span>Juegos 3D y Mis Premios</span>
+                  </span>
+                  <span className="font-mono text-[10px] text-[#525252] tabular-nums">
+                    {points} pts · {pendingRewardsCount} hoy
+                  </span>
+                </button>
+              </div>
+
+              <p className="pt-2 border-t border-[#E5E7EB] font-mono text-[10px] font-bold uppercase tracking-wider text-[#525252]">
+                Comercio y Soporte
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {onOpenWatchlist && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMegaMenuOpen(false);
+                      onOpenWatchlist();
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] flex items-center justify-between text-xs font-medium text-[#111827] transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Heart className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+                      <span>Favoritos</span>
+                    </span>
+                    <span className="font-mono text-[10px] font-bold tabular-nums">
+                      {favoritesCount}
+                    </span>
                   </button>
                 )}
                 {onOpenMessages && (
@@ -531,11 +559,11 @@ export function CompactHeader({
                       setIsMegaMenuOpen(false);
                       onOpenMessages();
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] flex items-center justify-between text-xs font-medium text-[#1A1816] transition-colors cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] flex items-center justify-between text-xs font-medium text-[#111827] transition-colors cursor-pointer"
                   >
-                    <span className="inline-flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5">
                       <MessageSquare className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
-                      <span>Mensajes con tiendas</span>
+                      <span>Mensajes</span>
                     </span>
                     {unreadMessagesCount > 0 && (
                       <span className="px-1.5 py-0.5 rounded-full bg-[#C84B28] text-white font-mono text-[10px] font-bold tabular-nums">
@@ -551,9 +579,9 @@ export function CompactHeader({
                       setIsMegaMenuOpen(false);
                       onOpenSellerPublish();
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#1A1816] transition-colors cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#111827] transition-colors cursor-pointer"
                   >
-                    Publicar producto local
+                    Publicar producto
                   </button>
                 )}
                 {onOpenMerchant && (
@@ -563,11 +591,22 @@ export function CompactHeader({
                       setIsMegaMenuOpen(false);
                       onOpenMerchant();
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-semibold text-[#045743] transition-colors cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-semibold text-[#045743] transition-colors cursor-pointer"
                   >
-                    Centro del Comerciante
+                    Centro Comerciante
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMegaMenuOpen(false);
+                    onOpenToolsMenu();
+                  }}
+                  aria-expanded={isRailOpen}
+                  className="px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#525252] transition-colors cursor-pointer"
+                >
+                  Cajón rápido
+                </button>
                 {onOpenHelp && (
                   <button
                     type="button"
@@ -575,13 +614,95 @@ export function CompactHeader({
                       setIsMegaMenuOpen(false);
                       onOpenHelp();
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#57534E] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg hover:bg-[#F7F7F7] text-left text-xs font-medium text-[#525252] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <HelpCircle className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
-                    <span>Ayuda, Garantía y Custodia Escrow</span>
+                    <span>Ayuda Escrow</span>
                   </button>
                 )}
               </div>
+            </div>
+
+            {/* Columna derecha: 2 tarjetas destacadas dinámicas de la categoría activa */}
+            <div className="lg:col-span-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#525252]">
+                    Destacados en {activeMegaCategory.name}
+                  </p>
+                  <p className="text-[11px] text-[#525252] truncate">
+                    {activeMegaCategory.subtitle}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMegaMenuOpen(false)}
+                  aria-label="Cerrar Menú Editorial"
+                  className="w-8 h-8 rounded-full border border-[#E5E7EB] hover:bg-[#F7F7F7] flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div
+                data-testid="megamenu-featured-cards"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3"
+              >
+                {featuredMegaProducts.map((prod) => {
+                  const { cleanTitle } = formatEditorialTitle(prod.name);
+                  return (
+                    <button
+                      key={prod.id}
+                      type="button"
+                      onClick={() => {
+                        setIsMegaMenuOpen(false);
+                        if (onSelectFeaturedProduct) {
+                          onSelectFeaturedProduct(prod.categoryId, prod.id);
+                        } else {
+                          onSelectCategory?.(prod.categoryId);
+                        }
+                      }}
+                      className="group rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] hover:border-[#111827] hover:shadow-sm overflow-hidden text-left transition-all cursor-pointer flex flex-col"
+                    >
+                      <div className="relative aspect-square w-full bg-[#F7F7F7] overflow-hidden">
+                        <ResilientImage
+                          src={prod.image}
+                          alt={cleanTitle}
+                          fallbackTitle={prod.shortLabel}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                        {prod.discountPercent > 0 && (
+                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#C84B28] text-[#FFFFFF] font-mono text-[10px] font-bold tabular-nums">
+                            -{prod.discountPercent}%
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-2.5 space-y-1">
+                        <p className="text-xs font-semibold text-[#111827] line-clamp-2 leading-snug">
+                          {cleanTitle}
+                        </p>
+                        <p className="text-xs font-bold text-[#111827] tabular-nums">
+                          {formatCOP(prod.price)}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMegaMenuOpen(false);
+                  onSelectCategory?.(activeMegaCategory.id);
+                }}
+                className="w-full py-2 px-3 rounded-xl bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#E5E7EB] text-xs font-semibold text-[#111827] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span>Ver toda la colección {activeMegaCategory.name}</span>
+                <span className="font-mono text-[11px] text-[#045743]">
+                  {categoryCounts[activeMegaCategory.id] ?? 0} piezas →
+                </span>
+              </button>
             </div>
           </div>
         </div>
@@ -678,14 +799,14 @@ export function CompactHeader({
                 className="absolute right-0 top-full mt-2 w-[300px] sm:w-[340px] rounded-2xl bg-[#FFFFFF] border border-[#E5E7EB] shadow-xl p-4 space-y-4 z-50 text-[#111827]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-[#1A1816]">
+                  <p className="text-xs font-bold text-[#111827]">
                     Preferencias y filtros del catálogo
                   </p>
                   <button
                     type="button"
                     onClick={() => setIsPrefsOpen(false)}
                     aria-label="Cerrar preferencias"
-                    className="w-7 h-7 rounded-full hover:bg-[#F7F7F7] flex items-center justify-center cursor-pointer"
+                    className="w-8 h-8 rounded-full hover:bg-[#F7F7F7] flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -707,11 +828,11 @@ export function CompactHeader({
                     value={prefsSearchDraft}
                     onChange={(e) => setPrefsSearchDraft(e.target.value)}
                     placeholder="Buscar producto o marca..."
-                    className="flex-1 h-9 px-3 rounded-lg bg-[#F7F7F7] border border-[#1C1917]/12 text-xs text-[#1A1816] focus:outline-none focus:border-[#1A1816]"
+                    className="flex-1 h-9 px-3 rounded-lg bg-[#F7F7F7] border border-[#E5E7EB] text-xs text-[#111827] focus:outline-none focus:border-[#111827]"
                   />
                   <button
                     type="submit"
-                    className="h-9 px-3 rounded-lg bg-[#1A1816] text-white text-xs font-semibold cursor-pointer"
+                    className="h-9 px-3 rounded-lg bg-[#111827] text-white text-xs font-semibold cursor-pointer"
                   >
                     Ir
                   </button>
@@ -719,7 +840,7 @@ export function CompactHeader({
 
                 {/* Vistas curadas adicionales */}
                 <div className="space-y-2">
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#57534E]">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#525252]">
                     Vistas curadas y colecciones
                   </p>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -736,8 +857,8 @@ export function CompactHeader({
                           }}
                           className={`p-2 rounded-xl border text-left transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816]'
-                              : 'bg-[#F7F7F7] text-[#1A1816] border-[#1C1917]/10 hover:border-[#1A1816]'
+                              ? 'bg-[#111827] text-[#FFFFFF] border-[#111827]'
+                              : 'bg-[#F7F7F7] text-[#111827] border-[#E5E7EB] hover:border-[#111827]'
                           }`}
                         >
                           <span className="block text-xs font-semibold leading-tight">
@@ -754,7 +875,7 @@ export function CompactHeader({
 
                 {/* Búsquedas recientes / rápidas */}
                 <div className="space-y-2">
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#57534E] inline-flex items-center gap-1">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#525252] inline-flex items-center gap-1">
                     <Clock className="w-3 h-3" aria-hidden="true" />
                     <span>Búsquedas rápidas</span>
                   </p>
@@ -767,7 +888,7 @@ export function CompactHeader({
                           onSelectSearchTerm?.(term);
                           setIsPrefsOpen(false);
                         }}
-                        className="px-2.5 py-1 rounded-full bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#1C1917]/12 text-[11px] font-medium text-[#1A1816] cursor-pointer"
+                        className="px-2.5 py-1 rounded-full bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#E5E7EB] text-[11px] font-medium text-[#111827] cursor-pointer"
                       >
                         {term}
                       </button>
@@ -776,8 +897,8 @@ export function CompactHeader({
                 </div>
 
                 {/* Ambiente visual (Blanco Galería vs Arena Editorial) */}
-                <div className="pt-2 border-t border-[#1C1917]/10 space-y-2">
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#57534E]">
+                <div className="pt-2 border-t border-[#E5E7EB] space-y-2">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#525252]">
                     Superficie visual
                   </p>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -787,8 +908,8 @@ export function CompactHeader({
                       onClick={() => applySurfaceTheme('blanco')}
                       className={`px-2.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                         surfaceTheme === 'blanco'
-                          ? 'bg-[#1A1816] text-white border-[#1A1816]'
-                          : 'bg-[#FFFFFF] text-[#1A1816] border-[#1C1917]/15'
+                          ? 'bg-[#111827] text-white border-[#111827]'
+                          : 'bg-[#FFFFFF] text-[#111827] border-[#E5E7EB]'
                       }`}
                     >
                       <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -802,7 +923,7 @@ export function CompactHeader({
                       className={`px-2.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                         surfaceTheme === 'arena'
                           ? 'bg-[#1A1816] text-[#F5F1E8] border-[#1A1816]'
-                          : 'bg-[#F5F1E8] text-[#1A1816] border-[#1C1917]/15'
+                          : 'bg-[#F5F1E8] text-[#1A1816] border-[#E5E7EB]'
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

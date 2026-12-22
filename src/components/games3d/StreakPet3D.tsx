@@ -25,12 +25,12 @@ import {
 import {
   createCollarTextures,
   createEarthTextures,
-  createEyeIrisTexture,
-  createFurTextures,
   createHorseHoofTextures,
   createHorseManeTextures,
   createMedallionWTexture,
-  createNoseTextures,
+  getCachedEyeIrisTexture,
+  getCachedFurTextures,
+  getCachedNoseTextures,
   type MedallionTextureSet,
   type PBRTextureSet,
 } from './petTextures';
@@ -97,48 +97,411 @@ function createMoundGeometry(): THREE.BufferGeometry {
   );
 }
 
-// El plato usa createPetFoodBowlGeometry() de petGeometry con piso interior elevado BOWL_INNER_FLOOR_Y = 0.08.
+// Constantes espaciales y físicas del plato y diorama
+export const FLOOR_Y = 0.0;
+export const MAT_HEIGHT = 0.022;
+export const BOWL_OUTER_RADIUS = 0.236;
+export const BOWL_CLEAR_RADIUS = BOWL_OUTER_RADIUS * 1.55;
+export const BOWL_HOME_POS: [number, number] = [0.24, 0.95];
+export const PET_BASE_POS: [number, number] = [0, 0];
+export const PET_COLLISION_RADIUS = 0.44;
+
+export interface BowlPhysicsState {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  tiltX: number;
+  tiltZ: number;
+  velTiltX: number;
+  velTiltZ: number;
+  restY: number;
+}
+
+export function createInitialBowlPhysicsState(): BowlPhysicsState {
+  const restY = FLOOR_Y + MAT_HEIGHT;
+  return {
+    x: BOWL_HOME_POS[0],
+    y: restY,
+    z: BOWL_HOME_POS[1],
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    tiltX: 0,
+    tiltZ: 0,
+    velTiltX: 0,
+    velTiltZ: 0,
+    restY,
+  };
+}
+
+export function stepBowlPhysics(
+  state: BowlPhysicsState,
+  rawDt: number,
+  options?: {
+    isEating?: boolean;
+    eatingPhase?: number;
+    maxRadius?: number;
+    petPos?: [number, number];
+    petRadius?: number;
+  }
+): BowlPhysicsState {
+  const dt = Math.max(0.001, Math.min(rawDt, 0.05));
+  const restY = FLOOR_Y + MAT_HEIGHT;
+  const maxRadius = options?.maxRadius ?? 1.24;
+  const petPos = options?.petPos ?? PET_BASE_POS;
+  const petRadius = options?.petRadius ?? PET_COLLISION_RADIUS;
+
+  let { x, y, z, vx, vy, vz, tiltX, tiltZ, velTiltX, velTiltZ } = state;
+
+  // Gravedad + rebote con restitución ~0.24 sobre losa/tapete biselado
+  vy -= 9.8 * dt;
+  y += vy * dt;
+  if (y <= restY) {
+    y = restY;
+    if (vy < -0.14) {
+      vy = Math.abs(vy) * 0.24;
+    } else {
+      vy = 0;
+    }
+  }
+
+  // Fricción en plano XZ e integración horizontal
+  const damping = Math.exp(-6.5 * dt);
+  vx *= damping;
+  vz *= damping;
+  x += vx * dt;
+  z += vz * dt;
+
+  // Separación circular mascota-plato
+  const dxPet = x - petPos[0];
+  const dzPet = z - petPos[1];
+  const distPet = Math.hypot(dxPet, dzPet);
+  const minSep = petRadius + BOWL_OUTER_RADIUS;
+  if (distPet < minSep) {
+    const nx = distPet > 1e-5 ? dxPet / distPet : 0.24;
+    const nz = distPet > 1e-5 ? dzPet / distPet : 0.97;
+    const len = Math.hypot(nx, nz) || 1;
+    const ux = nx / len;
+    const uz = nz / len;
+    x = petPos[0] + ux * minSep;
+    z = petPos[1] + uz * minSep;
+    const vn = vx * ux + vz * uz;
+    if (vn < 0) {
+      vx -= 1.24 * vn * ux;
+      vz -= 1.24 * vn * uz;
+    }
+  }
+
+  // Límite radial del montículo
+  const radialDist = Math.hypot(x, z);
+  if (radialDist > maxRadius) {
+    const ux = x / radialDist;
+    const uz = z / radialDist;
+    x = ux * maxRadius;
+    z = uz * maxRadius;
+    const vn = vx * ux + vz * uz;
+    if (vn > 0) {
+      vx -= 1.24 * vn * ux;
+      vz -= 1.24 * vn * uz;
+    }
+  }
+
+  // Inclinación spring-damper al comer
+  const phase = options?.eatingPhase ?? 0;
+  const targetTiltX = options?.isEating ? -0.11 * Math.abs(Math.sin(phase * 6.5)) : 0;
+  const targetTiltZ = options?.isEating ? 0.08 * Math.sin(phase * 4.2) : 0;
+  const stiffness = 110;
+  const dampTilt = 14;
+  velTiltX += ((targetTiltX - tiltX) * stiffness - velTiltX * dampTilt) * dt;
+  velTiltZ += ((targetTiltZ - tiltZ) * stiffness - velTiltZ * dampTilt) * dt;
+  tiltX = THREE.MathUtils.clamp(tiltX + velTiltX * dt, -0.22, 0.22);
+  tiltZ = THREE.MathUtils.clamp(tiltZ + velTiltZ * dt, -0.22, 0.22);
+
+  return {
+    x,
+    y,
+    z,
+    vx,
+    vy,
+    vz,
+    tiltX,
+    tiltZ,
+    velTiltX,
+    velTiltZ,
+    restY,
+  };
+}
+
+export interface GrassBladePlacement {
+  x: number;
+  y: number;
+  z: number;
+  h: number;
+  rotY: number;
+  phase: number;
+  lean: number;
+  tint: string;
+}
+
+export function generateGrassBlades(count = 220): GrassBladePlacement[] {
+  const arr: GrassBladePlacement[] = [];
+  const palette = ['#5B7844', '#66854B', '#759458', '#6B8A50'];
+  let idx = 0;
+  let attempts = 0;
+
+  while (arr.length < count && attempts < count * 6) {
+    const i = attempts++;
+    const seedA = Math.sin(i * 12.9898 + 1.13) * 43758.5453;
+    const r1 = seedA - Math.floor(seedA);
+    const seedB = Math.sin(i * 78.233 + 2.71) * 43758.5453;
+    const r2 = seedB - Math.floor(seedB);
+
+    const angle = (i / count) * Math.PI * 2 + (r1 - 0.5) * 0.42;
+    const radius = 0.62 + r2 * 0.86;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+
+    // Exclusión estricta de la zona de la mascota y de BOWL_CLEAR_RADIUS alrededor del plato
+    const distPet = Math.hypot(x - PET_BASE_POS[0], z - PET_BASE_POS[1]);
+    const distBowl = Math.hypot(x - BOWL_HOME_POS[0], z - BOWL_HOME_POS[1]);
+    if (distPet < 0.56 || distBowl < BOWL_CLEAR_RADIUS) {
+      continue;
+    }
+
+    arr.push({
+      x,
+      y: moundHeightAt(radius),
+      z,
+      h: 0.13 + r1 * 0.18,
+      rotY: r2 * Math.PI * 2,
+      phase: r1 * Math.PI * 2,
+      lean: 0.06 + r2 * 0.18,
+      tint: palette[idx % palette.length],
+    });
+    idx++;
+  }
+  return arr;
+}
+
+function createBowlMatGeometry(): THREE.BufferGeometry {
+  return createSculptedLathe(
+    [
+      [0.0, 0.0],
+      [BOWL_CLEAR_RADIUS * 0.96, 0.0],
+      [BOWL_CLEAR_RADIUS * 0.96, MAT_HEIGHT * 0.72],
+      [BOWL_CLEAR_RADIUS * 0.88, MAT_HEIGHT],
+      [0.0, MAT_HEIGHT],
+    ],
+    40
+  );
+}
+
+// Paisaje de fondo vivo: cúpula GLSL ligera, sol suave, nubes lentas, colinas en capas y vegetación instanciada
+function LivingBackdropLandscape({ reducedMotion }: { reducedMotion: boolean }) {
+  const cloudsRef = useRef<THREE.Group>(null);
+  const shrubsRef = useRef<THREE.InstancedMesh>(null);
+
+  const skyGeo = useMemo(() => new THREE.SphereGeometry(18, 24, 16), []);
+  const skyMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          uTopColor: { value: new THREE.Color('#B9D6EC') },
+          uHorizonColor: { value: new THREE.Color('#F8F2E7') },
+          uGroundColor: { value: new THREE.Color('#ECE2D1') },
+        },
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uTopColor;
+          uniform vec3 uHorizonColor;
+          uniform vec3 uGroundColor;
+          varying vec3 vWorldPos;
+          void main() {
+            float h = normalize(vWorldPos).y;
+            vec3 col = mix(uHorizonColor, uTopColor, smoothstep(0.0, 0.55, max(h, 0.0)));
+            col = mix(col, uGroundColor, smoothstep(0.0, -0.25, min(h, 0.0)));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      }),
+    []
+  );
+
+  const shrubGeo = useMemo(() => new THREE.DodecahedronGeometry(0.14, 1), []);
+  const shrubMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.02 }),
+    []
+  );
+  const cloudGeo = useMemo(() => new THREE.SphereGeometry(0.45, 12, 10), []);
+  const cloudMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      }),
+    []
+  );
+  const hillBackGeo = useMemo(() => new THREE.SphereGeometry(6.8, 28, 16), []);
+  const hillFrontGeo = useMemo(() => new THREE.SphereGeometry(5.2, 24, 14), []);
+
+  const shrubPlacements = useMemo(() => {
+    const items: Array<{ x: number; y: number; z: number; s: number; color: string }> = [];
+    const palette = ['#74925A', '#83A167', '#67824E'];
+    for (let i = 0; i < 24; i++) {
+      const a = Math.PI + (i / 23) * Math.PI * 1.15 - 0.18;
+      const r = 2.35 + (i % 4) * 0.48;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r - 1.2;
+      if (Math.hypot(x - BOWL_HOME_POS[0], z - BOWL_HOME_POS[1]) < BOWL_CLEAR_RADIUS + 0.8) {
+        continue;
+      }
+      items.push({
+        x,
+        y: -0.52 + (i % 3) * 0.03,
+        z,
+        s: 0.75 + (i % 4) * 0.28,
+        color: palette[i % palette.length],
+      });
+    }
+    return items;
+  }, []);
+
+  useEffect(() => {
+    const inst = shrubsRef.current;
+    if (inst) {
+      shrubPlacements.forEach((p, idx) => {
+        _tempColor.set(p.color);
+        inst.setColorAt(idx, _tempColor);
+        _dummy.position.set(p.x, p.y, p.z);
+        _dummy.rotation.set(0, idx * 0.7, 0);
+        _dummy.scale.set(p.s * 1.2, p.s * 0.75, p.s);
+        _dummy.updateMatrix();
+        inst.setMatrixAt(idx, _dummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    }
+    return () => {
+      skyGeo.dispose();
+      skyMat.dispose();
+      shrubGeo.dispose();
+      shrubMat.dispose();
+      cloudGeo.dispose();
+      cloudMat.dispose();
+      hillBackGeo.dispose();
+      hillFrontGeo.dispose();
+    };
+  }, [
+    shrubPlacements,
+    skyGeo,
+    skyMat,
+    shrubGeo,
+    shrubMat,
+    cloudGeo,
+    cloudMat,
+    hillBackGeo,
+    hillFrontGeo,
+  ]);
+
+  useFrame((state) => {
+    if (reducedMotion || !cloudsRef.current) return;
+    const t = state.clock.elapsedTime;
+    cloudsRef.current.children.forEach((cloud, idx) => {
+      const baseX = -5.5 + idx * 2.75;
+      const drift = ((t * (0.09 + idx * 0.015) + idx * 2.1) % 13) - 6.5;
+      cloud.position.x = baseX * 0.2 + drift;
+    });
+  });
+
+  return (
+    <group>
+      {/* Cúpula de cielo GLSL */}
+      <mesh geometry={skyGeo} material={skyMat} />
+
+      {/* Sol suave con halo cálido */}
+      <group position={[3.8, 3.3, -8.5]}>
+        <mesh>
+          <circleGeometry args={[0.52, 24]} />
+          <meshBasicMaterial color="#FFF6DA" />
+        </mesh>
+        <mesh position={[0, 0, -0.05]}>
+          <circleGeometry args={[1.05, 24]} />
+          <meshBasicMaterial color="#FFE9B3" transparent opacity={0.32} />
+        </mesh>
+      </group>
+
+      {/* Nubes lentas */}
+      <group ref={cloudsRef}>
+        {[-3.2, -1.1, 1.4, 3.6].map((cx, idx) => (
+          <group key={`cloud-${idx}`} position={[cx, 2.35 + (idx % 2) * 0.42, -7.8 - (idx % 2) * 1.1]}>
+            <mesh geometry={cloudGeo} material={cloudMat} scale={[1.4, 0.72, 0.7]} />
+            <mesh geometry={cloudGeo} material={cloudMat} position={[0.42, -0.06, 0]} scale={[0.95, 0.56, 0.6]} />
+            <mesh geometry={cloudGeo} material={cloudMat} position={[-0.4, -0.08, 0]} scale={[0.9, 0.52, 0.6]} />
+          </group>
+        ))}
+      </group>
+
+      {/* Colinas en capas */}
+      <mesh
+        geometry={hillBackGeo}
+        position={[-3.2, -5.9, -7.2]}
+        scale={[1.55, 0.85, 0.7]}
+        receiveShadow
+      >
+        <meshStandardMaterial color="#BACDB2" roughness={0.95} />
+      </mesh>
+      <mesh
+        geometry={hillFrontGeo}
+        position={[3.0, -4.65, -5.8]}
+        scale={[1.6, 0.78, 0.7]}
+        receiveShadow
+      >
+        <meshStandardMaterial color="#A4BC98" roughness={0.94} />
+      </mesh>
+
+      {/* Sendero suave de lajas claras */}
+      {[0, 1, 2].map((s) => (
+        <mesh
+          key={`path-${s}`}
+          position={[0.62 + s * 0.42, -0.495 - s * 0.015, 1.38 + s * 0.34]}
+          rotation={[-Math.PI / 2, 0, s * 0.3]}
+          receiveShadow
+        >
+          <circleGeometry args={[0.14 - s * 0.015, 14]} />
+          <meshStandardMaterial color="#D8CFC1" roughness={0.9} />
+        </mesh>
+      ))}
+
+      {/* Vegetación perimetral instanciada fuera de los radios de exclusión */}
+      <instancedMesh
+        ref={shrubsRef}
+        args={[shrubGeo, shrubMat, shrubPlacements.length]}
+        frustumCulled={false}
+      />
+    </group>
+  );
+}
 
 // Campo de césped natural instanciado (220 briznas curvadas con variación oliva/salvia)
 function GrassField({ reducedMotion }: { reducedMotion: boolean }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
-  const count = 220;
-
   const bladeGeometry = useMemo(() => createGrassBladeGeometry(), []);
-
-  const blades = useMemo(() => {
-    const arr: Array<{
-      x: number;
-      y: number;
-      z: number;
-      h: number;
-      rotY: number;
-      phase: number;
-      lean: number;
-      tint: string;
-    }> = [];
-    const palette = ['#5B7844', '#66854B', '#759458', '#6B8A50'];
-    for (let i = 0; i < count; i++) {
-      const seedA = Math.sin(i * 12.9898) * 43758.5453;
-      const r1 = seedA - Math.floor(seedA);
-      const seedB = Math.sin(i * 78.233) * 43758.5453;
-      const r2 = seedB - Math.floor(seedB);
-
-      const angle = (i / count) * Math.PI * 2 + (r1 - 0.5) * 0.34;
-      const radius = 0.72 + r2 * 0.78;
-      arr.push({
-        x: Math.cos(angle) * radius,
-        y: moundHeightAt(radius),
-        z: Math.sin(angle) * radius,
-        h: 0.13 + r1 * 0.18,
-        rotY: r2 * Math.PI * 2,
-        phase: r1 * Math.PI * 2,
-        lean: 0.06 + r2 * 0.18,
-        tint: palette[i % palette.length],
-      });
-    }
-    return arr;
-  }, []);
+  const blades = useMemo(() => generateGrassBlades(220), []);
+  const count = blades.length;
 
   useEffect(() => {
     const inst = meshRef.current;
@@ -3123,35 +3486,57 @@ function ConejoRig({
 function PetBowlWithDiet({
   species,
   bowlGeometry,
+  matGeometry,
   bowlRef,
   foodClusterRef,
+  foodPieceRefs,
 }: {
   species: PetSpecies;
   bowlGeometry: THREE.BufferGeometry;
+  matGeometry: THREE.BufferGeometry;
   bowlRef: React.RefObject<THREE.Group | null>;
   foodClusterRef: React.RefObject<THREE.Group | null>;
+  foodPieceRefs: React.MutableRefObject<Array<THREE.Object3D | null>>;
 }) {
   const pieces = useMemo(() => getSpeciesDietLayout(species), [species]);
 
   return (
-    <group ref={bowlRef} position={[0.24, 0.02, 0.95]} visible>
-      {/* Plato cerámico crema con borde dorado sutil */}
-      <mesh geometry={bowlGeometry} castShadow receiveShadow>
-        <meshStandardMaterial color="#FAF6EE" roughness={0.22} />
-      </mesh>
-      <mesh position={[0, 0.142, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.222, 0.008, 8, 32]} />
-        <meshStandardMaterial color="#C49A45" metalness={0.82} roughness={0.26} />
+    <group>
+      {/* Losa / tapete biselado bajo el plato (FLOOR_Y -> FLOOR_Y + MAT_HEIGHT) */}
+      <mesh
+        geometry={matGeometry}
+        position={[BOWL_HOME_POS[0], FLOOR_Y, BOWL_HOME_POS[1]]}
+        receiveShadow
+      >
+        <meshStandardMaterial color="#E6DDD0" roughness={0.84} />
       </mesh>
 
-      {/* Alimentos ricos claramente elevados sobre BOWL_INNER_FLOOR_Y (0.08) */}
-      <group ref={foodClusterRef}>
-        {pieces.map((p) => {
-          if (p.kind === 'hay') {
+      <group
+        ref={bowlRef}
+        position={[BOWL_HOME_POS[0], FLOOR_Y + MAT_HEIGHT, BOWL_HOME_POS[1]]}
+        visible
+      >
+        {/* Plato cerámico crema con borde dorado sutil */}
+        <mesh geometry={bowlGeometry} castShadow receiveShadow>
+          <meshStandardMaterial color="#FAF6EE" roughness={0.22} />
+        </mesh>
+        <mesh position={[0, 0.142, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.222, 0.008, 8, 32]} />
+          <meshStandardMaterial color="#C49A45" metalness={0.82} roughness={0.26} />
+        </mesh>
+
+        {/* Alimentos ricos claramente elevados sobre BOWL_INNER_FLOOR_Y (0.08) */}
+        <group ref={foodClusterRef}>
+          {pieces.map((p, pieceIdx) => {
+            const setPieceRef = (el: THREE.Object3D | null) => {
+              foodPieceRefs.current[pieceIdx] = el;
+            };
+            if (p.kind === 'hay') {
             const isBed = p.id === 'hay-bed';
             return (
               <mesh
                 key={p.id}
+                ref={setPieceRef}
                 position={p.position}
                 scale={isBed ? [1.18, 0.42, 1.18] : [1.35, 0.72, 0.88]}
                 castShadow
@@ -3164,7 +3549,7 @@ function PetBowlWithDiet({
 
           if (p.kind === 'apple') {
             return (
-              <mesh key={p.id} position={p.position} castShadow>
+              <mesh key={p.id} ref={setPieceRef} position={p.position} castShadow>
                 <sphereGeometry args={[p.radius, 16, 14]} />
                 <meshPhysicalMaterial
                   color={p.color}
@@ -3177,7 +3562,7 @@ function PetBowlWithDiet({
 
           if (p.kind === 'bone') {
             return (
-              <group key={p.id} position={p.position} rotation={[0.12, 0.55, 0.14]}>
+              <group key={p.id} ref={setPieceRef} position={p.position} rotation={[0.12, 0.55, 0.14]}>
                 <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
                   <cylinderGeometry args={[0.015, 0.015, 0.12, 10]} />
                   <meshStandardMaterial color={p.color} roughness={0.55} />
@@ -3196,7 +3581,7 @@ function PetBowlWithDiet({
 
           if (p.kind === 'fish') {
             return (
-              <group key={p.id} position={p.position} rotation={[0.14, 0.38, 0]}>
+              <group key={p.id} ref={setPieceRef} position={p.position} rotation={[0.14, 0.38, 0]}>
                 <mesh scale={[1.38, 0.48, 0.86]} castShadow>
                   <sphereGeometry args={[p.radius, 16, 12]} />
                   <meshPhysicalMaterial color={p.color} roughness={0.32} clearcoat={0.35} />
@@ -3213,6 +3598,7 @@ function PetBowlWithDiet({
             return (
               <mesh
                 key={p.id}
+                ref={setPieceRef}
                 position={p.position}
                 rotation={[0.28, 0.4, -1.18]}
                 castShadow
@@ -3227,6 +3613,7 @@ function PetBowlWithDiet({
             return (
               <mesh
                 key={p.id}
+                ref={setPieceRef}
                 position={p.position}
                 rotation={[0.25, 0.5, 0.2]}
                 scale={[1.25, 0.55, 0.9]}
@@ -3240,12 +3627,13 @@ function PetBowlWithDiet({
 
           // Croquetas crujientes de perro
           return (
-            <mesh key={p.id} position={p.position} scale={[1.08, 0.85, 1.08]} castShadow>
+            <mesh key={p.id} ref={setPieceRef} position={p.position} scale={[1.08, 0.85, 1.08]} castShadow>
               <sphereGeometry args={[p.radius, 12, 10]} />
               <meshStandardMaterial color={p.color} roughness={0.72} />
             </mesh>
           );
         })}
+        </group>
       </group>
     </group>
   );
@@ -3297,6 +3685,8 @@ function PetScene({
 
   const bowlRef = useRef<THREE.Group>(null);
   const foodClusterRef = useRef<THREE.Group>(null);
+  const foodPieceRefs = useRef<Array<THREE.Object3D | null>>([]);
+  const bowlPhysicsRef = useRef<BowlPhysicsState>(createInitialBowlPhysicsState());
   const ballRef = useRef<THREE.Mesh>(null);
   const auraRef = useRef<THREE.Mesh>(null);
 
@@ -3338,6 +3728,7 @@ function PetScene({
   const dioramaGeo = useMemo(() => {
     const mound = createMoundGeometry();
     const bowl = createPetFoodBowlGeometry();
+    const bowlMat = createBowlMatGeometry();
     const arch = createGoldenArchGeometry();
     const stoneA = createSculptedStoneGeometry(1.3, 0.11);
     const stoneB = createSculptedStoneGeometry(4.7, 0.09);
@@ -3352,14 +3743,14 @@ function PetScene({
       6,
       { aspectFn: () => [1.0, 0.35] }
     );
-    return { mound, bowl, arch, stoneA, stoneB, stoneC, daisyPetal };
+    return { mound, bowl, bowlMat, arch, stoneA, stoneB, stoneC, daisyPetal };
   }, []);
 
-  // Texturas PBR procedurales
+  // Texturas PBR procedurales memoizadas en caché por especie
   const earthTex = useMemo(() => createEarthTextures(), []);
-  const furTex = useMemo(() => createFurTextures(species), [species]);
-  const irisTex = useMemo(() => createEyeIrisTexture(species), [species]);
-  const noseTex = useMemo(() => createNoseTextures(species), [species]);
+  const furTex = useMemo(() => getCachedFurTextures(species), [species]);
+  const irisTex = useMemo(() => getCachedEyeIrisTexture(species), [species]);
+  const noseTex = useMemo(() => getCachedNoseTextures(species), [species]);
   const horseManeTex = useMemo(() => createHorseManeTextures(), []);
   const horseHoofTex = useMemo(() => createHorseHoofTextures(), []);
   const collarTex = useMemo(() => createCollarTextures(), []);
@@ -3369,6 +3760,7 @@ function PetScene({
     return () => {
       dioramaGeo.mound.dispose();
       dioramaGeo.bowl.dispose();
+      dioramaGeo.bowlMat.dispose();
       dioramaGeo.arch.dispose();
       dioramaGeo.stoneA.dispose();
       dioramaGeo.stoneB.dispose();
@@ -3399,6 +3791,8 @@ function PetScene({
       simRef.current.jumpY = 0;
       simRef.current.jumpVel = 0;
       eatCrumbsRef.current = 3.2;
+      bowlPhysicsRef.current.y = FLOOR_Y + MAT_HEIGHT + 0.045;
+      bowlPhysicsRef.current.vy = -0.22;
     }
     prevFeedRef.current = feedTrigger;
   }, [feedTrigger, species]);
@@ -3884,23 +4278,49 @@ function PetScene({
       tailBaseRef.current.rotation.x = 0.08 + (excited ? -0.15 : 0) + Math.sin(t * 1.5) * 0.03;
     }
 
-    // Plato siempre visible sobre el diorama; la comida baja mordisco a mordisco al comer
+    // Físicas del plato (gravedad, restitución, fricción XZ, separación mascota-plato y spring-damper) y consumo bocado a bocado
+    const isEatingNow = sim.eatTimer > 0;
+    const eatProgress = isEatingNow ? THREE.MathUtils.clamp(1 - sim.eatTimer / 3.2, 0, 1) : 0;
+    bowlPhysicsRef.current = stepBowlPhysics(bowlPhysicsRef.current, dt, {
+      isEating: isEatingNow,
+      eatingPhase: eatProgress * Math.PI,
+    });
     if (bowlRef.current && foodClusterRef.current) {
       bowlRef.current.visible = true;
-      if (sim.eatTimer > 0) {
-        const eatProgress = 1 - sim.eatTimer / 3.2;
-        const nibbleScale = 1 - Math.sin(eatProgress * Math.PI) * 0.36;
-        foodClusterRef.current.scale.set(
-          Math.max(0.62, nibbleScale),
-          Math.max(0.55, nibbleScale),
-          Math.max(0.62, nibbleScale)
-        );
-        foodClusterRef.current.position.y = -eatProgress * 0.024;
+      bowlRef.current.position.set(
+        bowlPhysicsRef.current.x,
+        bowlPhysicsRef.current.y,
+        bowlPhysicsRef.current.z
+      );
+      bowlRef.current.rotation.x = bowlPhysicsRef.current.tiltX;
+      bowlRef.current.rotation.z = bowlPhysicsRef.current.tiltZ;
+
+      const pieces = foodPieceRefs.current;
+      const totalPieces = pieces.filter(Boolean).length;
+      if (isEatingNow && totalPieces > 0) {
+        const consumedCount = eatProgress * totalPieces;
+        pieces.forEach((piece, idx) => {
+          if (!piece) return;
+          const remainingRatio = THREE.MathUtils.clamp(
+            totalPieces - idx - consumedCount,
+            0.18,
+            1
+          );
+          piece.scale.setScalar(remainingRatio);
+        });
+        foodClusterRef.current.position.y = -eatProgress * 0.018;
       } else {
-        foodClusterRef.current.scale.x = THREE.MathUtils.damp(foodClusterRef.current.scale.x, 1, 8, dt);
-        foodClusterRef.current.scale.y = THREE.MathUtils.damp(foodClusterRef.current.scale.y, 1, 8, dt);
-        foodClusterRef.current.scale.z = THREE.MathUtils.damp(foodClusterRef.current.scale.z, 1, 8, dt);
-        foodClusterRef.current.position.y = THREE.MathUtils.damp(foodClusterRef.current.position.y, 0, 8, dt);
+        pieces.forEach((piece) => {
+          if (!piece) return;
+          piece.scale.setScalar(1);
+        });
+        foodClusterRef.current.scale.set(1, 1, 1);
+        foodClusterRef.current.position.y = THREE.MathUtils.damp(
+          foodClusterRef.current.position.y,
+          0,
+          8,
+          dt
+        );
       }
     }
 
@@ -3926,17 +4346,21 @@ function PetScene({
         } else {
           ballRef.current.position.set(
             0.66,
-            0.1 + Math.abs(Math.sin(t * 7.5)) * 0.36,
+            reducedMotion ? 0.095 : 0.1 + Math.abs(Math.sin(t * 7.5)) * 0.36,
             0.52
           );
-          ballRef.current.rotation.x += dt * 4;
+          if (!reducedMotion) {
+            ballRef.current.rotation.x += dt * 4;
+          }
         }
       }
     }
 
     if (auraRef.current) {
       auraRef.current.visible = fedToday && pettedToday;
-      auraRef.current.rotation.z += dt * 0.7;
+      if (!reducedMotion) {
+        auraRef.current.rotation.z += dt * 0.7;
+      }
     }
   });
 
@@ -3984,8 +4408,11 @@ function PetScene({
 
   return (
     <>
-      <StudioLighting fogNear={7} fogFar={16} showContactShadow={false} />
-      <directionalLight position={[-2.6, 2.8, -4.0]} color="#FFF2D6" intensity={1.15} />
+      <StudioLighting fogNear={8} fogFar={20} showContactShadow={false} />
+      <fogExp2 attach="fog" args={['#F3ECE0', 0.052]} />
+      {/* Rim light dedicado para recorte editorial de pelaje */}
+      <directionalLight position={[-2.6, 2.8, -4.0]} color="#FFF2D6" intensity={1.25} />
+      <LivingBackdropLandscape reducedMotion={reducedMotion} />
 
       <group position={[0, -0.45, 0]}>
         <mesh geometry={dioramaGeo.mound} receiveShadow>
@@ -4004,7 +4431,13 @@ function PetScene({
           [0.92, 0.015, 0.42],
           [-0.78, 0.015, -0.74],
           [0.68, 0.012, -0.82],
-        ].map(([fx, fy, fz], idx) => (
+        ]
+          .filter(
+            ([fx, , fz]) =>
+              Math.hypot(fx - BOWL_HOME_POS[0], fz - BOWL_HOME_POS[1]) >=
+              BOWL_CLEAR_RADIUS
+          )
+          .map(([fx, fy, fz], idx) => (
           <group key={idx} position={[fx, fy, fz]}>
             <mesh>
               <sphereGeometry args={[0.022, 10, 10]} />
@@ -4091,12 +4524,14 @@ function PetScene({
         <LandingDustPuff dustRef={dustBurstRef} />
         <SleepZzz activeRef={sleepingFlagRef} />
 
-        {/* Plato editorial elevado con comida por especie siempre visible */}
+        {/* Plato editorial elevado sobre losa biselada con dieta por especie */}
         <PetBowlWithDiet
           species={species}
           bowlGeometry={dioramaGeo.bowl}
+          matGeometry={dioramaGeo.bowlMat}
           bowlRef={bowlRef}
           foodClusterRef={foodClusterRef}
+          foodPieceRefs={foodPieceRefs}
         />
 
         {/* Pelota física de juguete 3D */}

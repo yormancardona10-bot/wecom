@@ -1,7 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
-import { registerSW } from 'virtual:pwa-register';
 import { useCatalogProducts } from './hooks/useCatalogProducts';
 import { useAuthSession } from './hooks/useAuthSession';
 import { filterCatalogProducts, useStore } from './hooks/useStore';
@@ -21,6 +20,11 @@ import { resolveSkuDeepLink } from './utils/promoAudioSynth';
 import { runViewTransition } from './utils/viewTransition';
 import { haptics } from './utils/haptics';
 import { tabSyncBus } from './utils/tabSyncBus';
+import {
+  loadRecentlyViewedIds,
+  RECENTLY_VIEWED_EVENT,
+  RECENTLY_VIEWED_STORAGE_KEY,
+} from './utils/recentlyViewed';
 import { toggleFavoriteInDb } from './utils/watchlist';
 import { SlimRail } from './components/SlimRail';
 import { CompactHeader } from './components/CompactHeader';
@@ -28,14 +32,37 @@ import { AnnouncementMarquee } from './components/AnnouncementMarquee';
 import { useTabTitleReengagement } from './hooks/useTabTitleReengagement';
 import { EditorialColumnsGrid } from './components/EditorialColumnsGrid';
 import { OfflineStatusBanner } from './components/PWAInstallButton';
-import { LiveSocialProofToast } from './components/LiveSocialProofToast';
-import { CompareTray } from './components/CompareTray';
-import { PerfDiagnosticsOverlay } from './components/PerfDiagnosticsOverlay';
 import {
   EditorialToastViewport,
   pushEditorialToast,
 } from './components/ui/EditorialToast';
 import type { HelpConciergeTab } from './components/HelpConciergeDrawer';
+
+const CompareTray = lazy(() =>
+  import('./components/CompareTray').then((m) => ({
+    default: m.CompareTray,
+  }))
+);
+const QuickCompareBar = lazy(() =>
+  import('./components/QuickCompareBar').then((m) => ({
+    default: m.QuickCompareBar,
+  }))
+);
+const RecentlyViewedRail = lazy(() =>
+  import('./components/RecentlyViewedRail').then((m) => ({
+    default: m.RecentlyViewedRail,
+  }))
+);
+const LiveSocialProofToast = lazy(() =>
+  import('./components/LiveSocialProofToast').then((m) => ({
+    default: m.LiveSocialProofToast,
+  }))
+);
+const PerfDiagnosticsOverlay = lazy(() =>
+  import('./components/PerfDiagnosticsOverlay').then((m) => ({
+    default: m.PerfDiagnosticsOverlay,
+  }))
+);
 
 const VelozaFlashGrid = lazy(() =>
   import('./components/VelozaFlashGrid').then((m) => ({
@@ -52,9 +79,9 @@ const DashboardView = lazy(() =>
     default: m.DashboardView,
   }))
 );
-const CommandPaletteModal = lazy(() =>
-  import('./components/CommandPaletteModal').then((m) => ({
-    default: m.CommandPaletteModal,
+const SearchCommandOverlay = lazy(() =>
+  import('./components/SearchCommandOverlay').then((m) => ({
+    default: m.SearchCommandOverlay,
   }))
 );
 const GamificationHubModal = lazy(() =>
@@ -148,9 +175,9 @@ function EditorialViewFallback() {
     <div
       aria-busy="true"
       aria-label="Cargando vista WECOM"
-      className="flex-1 min-h-[65vh] bg-[#FFFFFF] border-t border-[#1C1917]/[0.08] flex items-center justify-center px-6"
+      className="flex-1 min-h-[65vh] bg-[#FFFFFF] border-t border-[#E5E7EB] flex items-center justify-center px-6"
     >
-      <div className="px-4 py-2 border border-[#1C1917]/15 rounded-md font-mono text-[11px] uppercase tracking-widest text-[#57534E]">
+      <div className="px-4 py-2 border border-[#E5E7EB] rounded-md font-mono text-[11px] uppercase tracking-widest text-[#525252]">
         Cargando vista editorial...
       </div>
     </div>
@@ -159,7 +186,12 @@ function EditorialViewFallback() {
 
 type ViewMode =
   | { kind: 'store' }
-  | { kind: 'immersion'; categoryId: CategoryId; productId?: string }
+  | {
+      kind: 'immersion';
+      categoryId: CategoryId;
+      productId?: string;
+      variantId?: string;
+    }
   | { kind: 'dashboard' }
   | { kind: 'merchant' }
   | { kind: 'storefront'; storeId: OfficialStoreId | string }
@@ -215,6 +247,24 @@ export default function App() {
     null
   );
   const [skuHandled, setSkuHandled] = useState(false);
+  const [socialProofReady, setSocialProofReady] = useState(false);
+  const [hasRecentlyViewed, setHasRecentlyViewed] = useState<boolean>(
+    () => loadRecentlyViewedIds().length > 0
+  );
+
+  useEffect(() => {
+    const syncRecent = () =>
+      setHasRecentlyViewed(loadRecentlyViewedIds().length > 0);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === RECENTLY_VIEWED_STORAGE_KEY) syncRecent();
+    };
+    window.addEventListener(RECENTLY_VIEWED_EVENT, syncRecent);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(RECENTLY_VIEWED_EVENT, syncRecent);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const dbFavorites = useLiveQuery(() => wecomDb.favorites.toArray(), [], []);
   const dbOrders = useLiveQuery(() => wecomDb.orders.toArray(), [], []);
@@ -278,9 +328,15 @@ export default function App() {
   };
 
   const handleApplyCoupon = (rawCode: string) => {
+    const normalized = rawCode.trim().toUpperCase();
     const res = store.validateAndApplyCoupon(rawCode);
+    if (res.ok && normalized) {
+      tabSyncBus.emit('CACHE_UPDATED', {
+        meta: { domain: 'coupon', couponCode: normalized },
+      });
+    }
     pushEditorialToast({
-      title: res.ok ? `Cupón ${rawCode.trim().toUpperCase()}` : 'Cupón no válido',
+      title: res.ok ? `Cupón ${normalized}` : 'Cupón no válido',
       description: res.message,
       tone: res.ok ? 'success' : 'warning',
     });
@@ -317,9 +373,8 @@ export default function App() {
     setIsCartOpen(true);
   };
 
-  // Seed IndexedDB local, restaurar tema visual y registrar Service Worker PWA
+  // Seed IndexedDB local diferido tras el primer pintado, restaurar tema visual y registrar Service Worker PWA solo en producción
   useEffect(() => {
-    void ensureCatalogSeeded();
     try {
       if (window.localStorage.getItem('wecom_surface_theme') === 'arena') {
         document.documentElement.setAttribute('data-theme', 'arena');
@@ -329,11 +384,56 @@ export default function App() {
     } catch {
       // Ignorar si localStorage no está disponible
     }
-    try {
-      registerSW({ immediate: true });
-    } catch {
-      // Ignorar si el navegador bloquea Service Workers en modo privado
+
+    const isDevPreviewHost =
+      typeof window !== 'undefined' &&
+      window.location.hostname.startsWith('ais-dev-');
+
+    if (import.meta.env.PROD && !isDevPreviewHost) {
+      void import('virtual:pwa-register')
+        .then(({ registerSW }) => {
+          registerSW({ immediate: true });
+        })
+        .catch(() => {
+          // Ignorar si el navegador bloquea Service Workers en modo privado
+        });
+    } else if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => {
+          // Ignorar errores de limpieza en modo privado
+        });
     }
+
+    let idleHandle: number | null = null;
+    let timerHandle: number | null = null;
+    const runSeed = () => {
+      void ensureCatalogSeeded();
+    };
+    const winWithIdle = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof winWithIdle.requestIdleCallback === 'function') {
+      idleHandle = winWithIdle.requestIdleCallback(runSeed, { timeout: 900 });
+    } else {
+      timerHandle = window.setTimeout(runSeed, 120);
+    }
+
+    const socialTimer = window.setTimeout(() => {
+      setSocialProofReady(true);
+    }, 2200);
+
+    return () => {
+      window.clearTimeout(socialTimer);
+      if (idleHandle !== null && typeof winWithIdle.cancelIdleCallback === 'function') {
+        winWithIdle.cancelIdleCallback(idleHandle);
+      }
+      if (timerHandle !== null) {
+        window.clearTimeout(timerHandle);
+      }
+    };
   }, []);
 
   // Deep-link automático por parámetro ?sku=<id> desde Flyers QR / Reels compartidos
@@ -408,9 +508,12 @@ export default function App() {
 
   const openCategoryImmersion = (
     categoryId: CategoryId,
-    productId?: string
+    productId?: string,
+    variantId?: string
   ) => {
-    setView({ kind: 'immersion', categoryId, productId });
+    runViewTransition(() => {
+      setView({ kind: 'immersion', categoryId, productId, variantId });
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -506,6 +609,7 @@ export default function App() {
                 quickFilter={quickFilter}
                 selectedStoreId={selectedStoreId}
                 isCategoryContext={view.kind === 'immersion' || isFilteredMode}
+                catalogProducts={catalogProducts}
                 points={gamify.points}
                 pendingRewardsCount={
                   (!gamify.hasSpunWheelToday ? 1 : 0) +
@@ -524,6 +628,9 @@ export default function App() {
                 onGoHome={resetToEditorialHome}
                 onOpenToolsMenu={() => setIsToolsMenuOpen((prev) => !prev)}
                 onSelectCategory={(catId) => openCategoryImmersion(catId)}
+                onSelectFeaturedProduct={(catId, prodId) =>
+                  openCategoryImmersion(catId, prodId)
+                }
                 onOpenOfficialStores={() => setIsOfficialStoresOpen(true)}
                 onOpenSearchPalette={() => setIsSearchPaletteOpen(true)}
                 onSelectSearchTerm={(term) => {
@@ -666,9 +773,11 @@ export default function App() {
                   <CategoryImmersionView
                     categoryId={view.categoryId}
                     initialProductId={view.productId}
+                    initialVariantId={view.variantId}
                     catalogProducts={catalogProducts}
                     wishlist={activeWishlistIds}
                     compareIds={store.compareIds}
+                    activeCouponCode={store.activeCoupon?.code ?? null}
                     getRemainingStock={store.getRemainingStock}
                     getActivePriceLock={store.getActivePriceLock}
                     onLockPrice={handleLockPrice}
@@ -682,14 +791,24 @@ export default function App() {
                       setMessagesStoreId(storeId);
                       setIsMessagesOpen(true);
                     }}
-                    onBack={() => setView({ kind: 'store' })}
+                    onOpenStorefront={(storeId) =>
+                      runViewTransition(() =>
+                        setView({ kind: 'storefront', storeId })
+                      )
+                    }
+                    onOpenRewardsHub={() => setIsRewardsHubOpen(true)}
+                    onApplyCoupon={handleApplyCoupon}
+                    onBack={() =>
+                      runViewTransition(() => setView({ kind: 'store' }))
+                    }
                     onAddToCart={store.addToCart}
                     onToggleWishlist={handleToggleFavorite}
                     onOpenCart={() => setIsCartOpen(true)}
                   />
                 </Suspense>
               ) : isFilteredMode ? (
-                <Suspense fallback={<EditorialViewFallback />}>
+                <>
+                  <Suspense fallback={<EditorialViewFallback />}>
                     <VelozaFlashGrid
                       products={filteredProducts}
                       catalogProducts={catalogProducts}
@@ -709,8 +828,8 @@ export default function App() {
                             ? (getOfficialStoreById(selectedStoreId)?.name ?? 'Tienda Oficial')
                             : FILTER_TITLES[quickFilter]
                       }
-                      onSelectProduct={(catId, prodId) =>
-                        openCategoryImmersion(catId, prodId || undefined)
+                      onSelectProduct={(catId, prodId, varId) =>
+                        openCategoryImmersion(catId, prodId || undefined, varId)
                       }
                       onQuickAdd={(prodId, varId) => {
                         store.addToCart(prodId, varId, 1);
@@ -737,26 +856,49 @@ export default function App() {
                       onResetToEditorial={resetToEditorialHome}
                     />
                   </Suspense>
+                  {hasRecentlyViewed && (
+                    <Suspense fallback={null}>
+                      <RecentlyViewedRail
+                        catalogProducts={catalogProducts}
+                        onSelectProduct={(catId, prodId) =>
+                          openCategoryImmersion(catId, prodId)
+                        }
+                      />
+                    </Suspense>
+                  )}
+                </>
               ) : (
-                <EditorialColumnsGrid
-                  page={editorialPage}
-                  catalogProducts={catalogProducts}
-                  onPageChange={(nextPage) => {
-                    if (nextPage === editorialPage) return;
-                    haptics.tick();
-                    runViewTransition(() => setEditorialPage(nextPage));
-                  }}
-                  onExploreCategory={(catId, prodId) =>
-                    openCategoryImmersion(catId, prodId)
-                  }
-                />
+                <>
+                  <EditorialColumnsGrid
+                    page={editorialPage}
+                    catalogProducts={catalogProducts}
+                    onPageChange={(nextPage) => {
+                      if (nextPage === editorialPage) return;
+                      haptics.tick();
+                      setEditorialPage(nextPage);
+                    }}
+                    onExploreCategory={(catId, prodId, varId) =>
+                      openCategoryImmersion(catId, prodId, varId)
+                    }
+                  />
+                  {hasRecentlyViewed && (
+                    <Suspense fallback={null}>
+                      <RecentlyViewedRail
+                        catalogProducts={catalogProducts}
+                        onSelectProduct={(catId, prodId) =>
+                          openCategoryImmersion(catId, prodId)
+                        }
+                      />
+                    </Suspense>
+                  )}
+                </>
               )}
             </main>
 
-            {/* Command Palette (Ctrl+K) */}
+            {/* Buscador Predictivo Instantáneo + Voz es-CO (Ctrl+K) */}
             {isSearchPaletteOpen && (
               <Suspense fallback={null}>
-                <CommandPaletteModal
+                <SearchCommandOverlay
                   isOpen={isSearchPaletteOpen}
                   catalogProducts={catalogProducts}
                   recentSearches={gamify.recentSearches}
@@ -916,14 +1058,24 @@ export default function App() {
               </Suspense>
             )}
 
-            {/* Bandeja + Tabla Comparadora Editorial 1px */}
-            {view.kind !== 'merchant' && (
-              <CompareTray
-                products={compareProducts}
-                onOpenCompare={() => setIsCompareOpen(true)}
-                onRemoveProduct={store.toggleCompare}
-                onClear={store.clearCompare}
-              />
+            {/* Bandeja (1 pieza) + Barra Flotante Blanca Comparador Rápido (2–3 piezas) */}
+            {view.kind !== 'merchant' && compareProducts.length > 0 && (
+              <Suspense fallback={null}>
+                {compareProducts.length === 1 && (
+                  <CompareTray
+                    products={compareProducts}
+                    onOpenCompare={() => setIsCompareOpen(true)}
+                    onRemoveProduct={store.toggleCompare}
+                    onClear={store.clearCompare}
+                  />
+                )}
+                <QuickCompareBar
+                  products={compareProducts}
+                  onOpenCompare={() => setIsCompareOpen(true)}
+                  onRemoveProduct={store.toggleCompare}
+                  onClear={store.clearCompare}
+                />
+              </Suspense>
             )}
 
             {isCompareOpen && (
@@ -1047,13 +1199,15 @@ export default function App() {
             )}
 
             {/* Prueba Social Discreta */}
-            {view.kind !== 'merchant' && (
-              <LiveSocialProofToast
-                paused={view.kind === 'immersion'}
-                onSelectEvent={(catId, prodId) =>
-                  openCategoryImmersion(catId, prodId)
-                }
-              />
+            {view.kind !== 'merchant' && socialProofReady && (
+              <Suspense fallback={null}>
+                <LiveSocialProofToast
+                  paused={view.kind === 'immersion'}
+                  onSelectEvent={(catId, prodId) =>
+                    openCategoryImmersion(catId, prodId)
+                  }
+                />
+              </Suspense>
             )}
 
             {/* Bus Unificado de Notificaciones Editoriales */}
@@ -1063,7 +1217,12 @@ export default function App() {
             <OfflineStatusBanner />
 
             {/* Diagnóstico ?perf=1 */}
-            <PerfDiagnosticsOverlay />
+            {typeof window !== 'undefined' &&
+              new URLSearchParams(window.location.search).get('perf') === '1' && (
+                <Suspense fallback={null}>
+                  <PerfDiagnosticsOverlay />
+                </Suspense>
+              )}
 
             {/* Centro de Mensajería Directa con Filtro DLP */}
             {isMessagesOpen && (

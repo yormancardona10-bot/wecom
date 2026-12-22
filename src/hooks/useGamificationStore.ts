@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import confetti from 'canvas-confetti';
 import { trackEvent } from '../utils/analytics';
 import { sanitizePlainText } from '../utils/securitySanitizer';
 import { tabSyncBus } from '../utils/tabSyncBus';
@@ -116,15 +115,26 @@ function loadGamificationState(): GamificationState {
 
 export function fireEditorialConfetti() {
   if (typeof window === 'undefined') return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return;
+  }
 
-  confetti({
-    particleCount: 55,
-    spread: 68,
-    origin: { y: 0.72 },
-    colors: ['#C84B28', '#2F5E4E', '#C49A45', '#F5F1E8'],
-    disableForReducedMotion: true,
-  });
+  void import('canvas-confetti')
+    .then(({ default: confetti }) => {
+      confetti({
+        particleCount: 55,
+        spread: 68,
+        origin: { y: 0.72 },
+        colors: ['#C84B28', '#2F5E4E', '#C49A45', '#F5F1E8'],
+        disableForReducedMotion: true,
+      });
+    })
+    .catch(() => {
+      // Ignorar si confetti no carga
+    });
 }
 
 export function useGamificationStore() {

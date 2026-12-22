@@ -224,6 +224,14 @@ export default function ProductStage3D({
     setActivePreset('three-quarter');
     setAutoRotate(!reducedMotion);
     setActiveHotspotId(null);
+    activePointersRef.current.clear();
+    draggingRef.current = false;
+    pinchDistanceRef.current = null;
+    return () => {
+      activePointersRef.current.clear();
+      draggingRef.current = false;
+      pinchDistanceRef.current = null;
+    };
   }, [product.id, reducedMotion]);
 
   // Cierre limpio del hotspot con Escape (en captura para no cerrar la ficha padre) o clic fuera

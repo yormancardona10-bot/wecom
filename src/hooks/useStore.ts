@@ -23,6 +23,7 @@ import {
 import { calculateCheckoutShipping } from '../utils/checkout';
 import { calculateCartTotals } from '../utils/pricing';
 import { generateDeterministicPin } from '../utils/qrSvg';
+import { tabSyncBus } from '../utils/tabSyncBus';
 
 interface PersistedState {
   cart: CartItem[];
@@ -120,7 +121,8 @@ type StoreAction =
   | { type: 'UPDATE_PROFILE'; userName: string; userCity: string }
   | { type: 'LOCK_PRICE'; token: PriceLockToken }
   | { type: 'TOGGLE_COMPARE'; productId: string }
-  | { type: 'CLEAR_COMPARE' };
+  | { type: 'CLEAR_COMPARE' }
+  | { type: 'HYDRATE_STATE'; next: PersistedState };
 
 function storeReducer(state: PersistedState, action: StoreAction): PersistedState {
   switch (action.type) {
@@ -244,6 +246,9 @@ function storeReducer(state: PersistedState, action: StoreAction): PersistedStat
     case 'CLEAR_COMPARE':
       return { ...state, compareIds: [] };
 
+    case 'HYDRATE_STATE':
+      return action.next;
+
     default:
       return state;
   }
@@ -268,6 +273,40 @@ export function useStore(catalogProducts: Product[] = PRODUCTS) {
       // Ignore storage errors cleanly
     }
   }, [state]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) {
+        dispatch({ type: 'HYDRATE_STATE', next: loadInitialState() });
+      }
+    };
+    const unsubscribe = tabSyncBus.subscribe((event) => {
+      if (event.type !== 'CACHE_UPDATED') return;
+      const domain = event.meta?.domain;
+      if (domain === 'cart') {
+        dispatch({ type: 'HYDRATE_STATE', next: loadInitialState() });
+        return;
+      }
+      if (
+        domain === 'coupon' ||
+        (domain === 'gamification' && event.meta?.action === 'apply')
+      ) {
+        const rawCoupon =
+          (typeof event.meta?.couponCode === 'string' && event.meta.couponCode) ||
+          (typeof event.meta?.coupon === 'string' && event.meta.coupon) ||
+          '';
+        const code = rawCoupon.trim().toUpperCase();
+        if (code && COUPONS[code]) {
+          dispatch({ type: 'APPLY_COUPON', code: COUPONS[code].code });
+        }
+      }
+    });
+    window.addEventListener('storage', onStorage);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const productMap = useMemo(() => {
     const map = new Map<string, Product>();

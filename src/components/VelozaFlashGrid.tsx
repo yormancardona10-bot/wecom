@@ -26,6 +26,7 @@ import {
 } from '../utils/catalogFormatters';
 import { haptics } from '../utils/haptics';
 import { prefetchProductImage } from '../utils/prefetch';
+import { recolorProductCanvas } from '../utils/recolorProductCanvas';
 import { getRecommendedProducts } from '../utils/recommender';
 import {
   applySubfilterAndSort,
@@ -57,7 +58,11 @@ interface VelozaFlashGridProps {
   onOpenOfficialStores?: () => void;
   onToggleCompare?: (productId: string) => void;
   onToggleWishlist?: (product: Product) => void;
-  onSelectProduct: (categoryId: CategoryId, productId: string) => void;
+  onSelectProduct: (
+    categoryId: CategoryId,
+    productId: string,
+    variantId?: string
+  ) => void;
   onQuickAdd: (productId: string, variantId: string) => void;
   onAddToCart?: (productId: string, variantId: string, quantity: number) => void;
   onResetToEditorial: () => void;
@@ -92,6 +97,22 @@ export function VelozaFlashGrid({
   const [page, setPage] = useState(1);
   const [internalSubfilter, setInternalSubfilter] = useState<SubfilterId>('all');
   const [internalSortBy, setInternalSortBy] = useState<SortOptionId>('curated');
+  const [selectedVariantByProduct, setSelectedVariantByProduct] = useState<
+    Record<string, string>
+  >({});
+  const [recoloredPreviews, setRecoloredPreviews] = useState<
+    Record<string, string>
+  >({});
+
+  const canHoverDesktop = useMemo(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return false;
+    }
+    return window.matchMedia('(hover: hover)').matches;
+  }, []);
 
   const activeSubfilter = controlledSubfilter ?? internalSubfilter;
   const sortBy = controlledSortBy ?? internalSortBy;
@@ -125,7 +146,10 @@ export function VelozaFlashGrid({
     [products, effectiveSubfilter, sortBy, priceRange]
   );
 
-  const totalPages = Math.max(1, Math.ceil(refinedProducts.length / ITEMS_PER_PAGE));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(refinedProducts.length / ITEMS_PER_PAGE)
+  );
 
   useEffect(() => {
     setPage(1);
@@ -151,11 +175,44 @@ export function VelozaFlashGrid({
 
   const activeStore = getOfficialStoreById(selectedStoreId);
 
-  const handleQuickAdd = (product: Product) => {
-    const firstVar = product.variants[0];
-    if (!firstVar) return;
+  const handleSelectSwatch = (product: Product, variantId: string) => {
+    haptics.tick();
+    setSelectedVariantByProduct((prev) => ({
+      ...prev,
+      [product.id]: variantId,
+    }));
+
+    const targetVar = product.variants.find((v) => v.id === variantId);
+    const primaryHex = product.variants[0]?.colorHex;
+    const previewKey = `${product.id}:${variantId}`;
+    if (
+      targetVar?.colorHex &&
+      primaryHex &&
+      targetVar.colorHex.toLowerCase() !== primaryHex.toLowerCase() &&
+      !recoloredPreviews[previewKey]
+    ) {
+      void recolorProductCanvas(product.image, targetVar.colorHex)
+        .then((recolored) => {
+          if (recolored && recolored !== product.image) {
+            setRecoloredPreviews((prev) => ({
+              ...prev,
+              [previewKey]: recolored,
+            }));
+          }
+        })
+        .catch(() => {
+          // Mantener imagen base si canvas no recolora
+        });
+    }
+  };
+
+  const handleQuickAdd = (product: Product, chosenVariantId?: string) => {
+    const targetVar =
+      product.variants.find((v) => v.id === chosenVariantId) ??
+      product.variants[0];
+    if (!targetVar) return;
     haptics.success();
-    onQuickAdd(product.id, firstVar.id);
+    onQuickAdd(product.id, targetVar.id);
     setAddedId(product.id);
     if (addedTimerRef.current !== null) {
       window.clearTimeout(addedTimerRef.current);
@@ -175,7 +232,7 @@ export function VelozaFlashGrid({
   };
 
   return (
-    <div className="px-4 sm:px-8 py-4 sm:py-6 space-y-5 max-w-[1440px] mx-auto w-full">
+    <div className="px-4 sm:px-8 py-4 sm:py-6 space-y-5 max-w-[1440px] mx-auto w-full bg-[#FFFFFF]">
       {/* Cabecera Compacta sin banners redundantes para mostrar productos desde el primer pantallazo */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -188,9 +245,9 @@ export function VelozaFlashGrid({
             >
               <span>← Vista 4 Columnas</span>
             </ActionButton>
-            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#1A1816] truncate">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#111827] truncate">
               {activeLabel}{' '}
-              <span className="font-mono text-sm sm:text-base font-medium text-[#1A1816]/55 tabular-nums">
+              <span className="font-mono text-sm sm:text-base font-medium text-[#525252] tabular-nums">
                 ({refinedProducts.length})
               </span>
             </h1>
@@ -221,7 +278,7 @@ export function VelozaFlashGrid({
             {totalPages > 1 && (
               <nav
                 aria-label="Paginación de catálogo"
-                className="inline-flex items-center gap-1.5 self-start sm:self-auto bg-[#FFFFFF] border border-[#1A1816]/15 rounded-2xl p-1.5 shadow-[0_6px_18px_-8px_rgba(26,24,22,0.12)]"
+                className="inline-flex items-center gap-1.5 self-start sm:self-auto bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-1.5 shadow-[0_6px_18px_-8px_rgba(17,24,39,0.10)]"
               >
                 <ActionButton
                   variant="ghost"
@@ -229,33 +286,36 @@ export function VelozaFlashGrid({
                   disabled={page <= 1}
                   onClick={() => changePage(page - 1)}
                   aria-label="Página anterior"
-                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#FFFFFF] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#111827] hover:bg-[#111827] hover:text-[#FFFFFF] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#111827]"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </ActionButton>
-                <div className="flex items-center gap-2.5 px-3.5 min-h-[38px] rounded-xl bg-white border border-[#1A1816]/10">
-                  <span className="font-mono text-xs font-bold tracking-[0.1em] text-[#1A1816] tabular-nums">
+                <div className="flex items-center gap-2.5 px-3.5 min-h-[38px] rounded-xl bg-[#F7F7F7] border border-[#E5E7EB]">
+                  <span className="font-mono text-xs font-bold tracking-[0.1em] text-[#111827] tabular-nums">
                     {String(page).padStart(2, '0')}
-                    <span className="mx-1 text-[#1A1816]/35 font-normal">/</span>
-                    <span className="text-[#57534E] font-medium">
+                    <span className="mx-1 text-[#525252]/50 font-normal">/</span>
+                    <span className="text-[#525252] font-medium">
                       {String(totalPages).padStart(2, '0')}
                     </span>
                   </span>
                   <div className="hidden sm:flex items-center gap-1" aria-hidden="true">
-                    {Array.from({ length: Math.min(totalPages, 5) }, (_, idx) => {
-                      const dotPage = idx + 1;
-                      const active = dotPage === page;
-                      return (
-                        <span
-                          key={dotPage}
-                          className={`h-1.5 rounded-full transition-all duration-200 ${
-                            active
-                              ? 'w-5 bg-[#C49A45]'
-                              : 'w-1.5 bg-[#1A1816]/18'
-                          }`}
-                        />
-                      );
-                    })}
+                    {Array.from(
+                      { length: Math.min(totalPages, 5) },
+                      (_, idx) => {
+                        const dotPage = idx + 1;
+                        const active = dotPage === page;
+                        return (
+                          <span
+                            key={dotPage}
+                            className={`h-1.5 rounded-full transition-all duration-200 ${
+                              active
+                                ? 'w-5 bg-[#C49A45]'
+                                : 'w-1.5 bg-[#111827]/20'
+                            }`}
+                          />
+                        );
+                      }
+                    )}
                   </div>
                 </div>
                 <ActionButton
@@ -264,7 +324,7 @@ export function VelozaFlashGrid({
                   disabled={page >= totalPages}
                   onClick={() => changePage(page + 1)}
                   aria-label="Página siguiente"
-                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#1A1816] hover:bg-[#1A1816] hover:text-[#FFFFFF] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#1A1816]"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-xl text-[#111827] hover:bg-[#111827] hover:text-[#FFFFFF] hover:no-underline disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#111827]"
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </ActionButton>
@@ -284,13 +344,13 @@ export function VelozaFlashGrid({
         )}
       </div>
 
-      {/* Grilla Paginada de Productos (Directo en el primer pantallazo) */}
+      {/* Grilla Paginada de Productos */}
       {refinedProducts.length === 0 ? (
-        <div className="py-16 px-6 text-center bg-white/70 border border-[#1C1917]/10 rounded-2xl space-y-3">
-          <p className="text-lg font-semibold text-[#1C1917]">
+        <div className="py-16 px-6 text-center bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl space-y-3">
+          <p className="text-lg font-semibold text-[#111827]">
             No encontramos productos para esa búsqueda
           </p>
-          <p className="text-sm text-[#57534E]">
+          <p className="text-sm text-[#525252]">
             Prueba con términos como &ldquo;Reloj&rdquo;, &ldquo;Audífonos&rdquo; o regresa a las 8 colecciones.
           </p>
           <ActionButton variant="primary" onClick={onResetToEditorial}>
@@ -307,6 +367,25 @@ export function VelozaFlashGrid({
               const statusBadge = getCardStatusBadge(product, {
                 isOfficialFastDispatch: officialStore.dispatchSla === '24-48h',
               });
+              const chosenVariantId =
+                selectedVariantByProduct[product.id] ??
+                product.variants[0]?.id ??
+                '';
+              const activeVariant =
+                product.variants.find((v) => v.id === chosenVariantId) ??
+                product.variants[0];
+              const previewSrc =
+                recoloredPreviews[`${product.id}:${chosenVariantId}`] ??
+                product.image;
+              const secondaryHoverSrc = canHoverDesktop
+                ? product.galleryViews?.find(
+                    (v) => v.image && v.image !== previewSrc
+                  )?.image ?? null
+                : null;
+              const unitPrice =
+                product.price + (activeVariant?.priceDelta ?? 0);
+              const unitOriginal =
+                product.originalPrice + (activeVariant?.priceDelta ?? 0);
               const isAdded = addedId === product.id;
               const isCompared = compareIds.includes(product.id);
               const isSaved = wishlist.includes(product.id);
@@ -315,23 +394,59 @@ export function VelozaFlashGrid({
                 <article
                   key={product.id}
                   onMouseEnter={() => prefetchProductImage(product.image)}
-                  className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#111827]/30 hover:shadow-md rounded-2xl overflow-hidden flex flex-col justify-between group hover:-translate-y-0.5 transition-all duration-150"
+                  onClick={(e) => {
+                    const target = e.target as HTMLElement | null;
+                    if (
+                      target?.closest(
+                        'button, a, input, select, textarea, [role="group"]'
+                      )
+                    ) {
+                      return;
+                    }
+                    haptics.tap();
+                    onSelectProduct(
+                      product.categoryId,
+                      product.id,
+                      chosenVariantId || undefined
+                    );
+                  }}
+                  className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#111827]/35 hover:shadow-md rounded-2xl overflow-hidden flex flex-col justify-between group hover:-translate-y-0.5 transition-all duration-150 cursor-pointer"
                 >
                   <m.div
                     layoutId={`product-card-${product.id}`}
-                    transition={{ type: 'spring', stiffness: 320, damping: 30, mass: 0.8 }}
-                    onClick={() => {
-                      haptics.tap();
-                      onSelectProduct(product.categoryId, product.id);
+                    transition={{
+                      type: 'spring',
+                      stiffness: 320,
+                      damping: 30,
+                      mass: 0.8,
                     }}
-                    className="aspect-square bg-[#F7F7F7] relative overflow-hidden cursor-pointer"
+                    className="aspect-square bg-[#F7F7F7] relative overflow-hidden"
                   >
+                    {/* Shimmer placeholder suave para CLS ~ 0 */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-r from-[#F7F7F7] via-[#EFEFEF] to-[#F7F7F7] animate-pulse motion-reduce:animate-none"
+                    />
+
                     <ResilientImage
-                      src={product.image}
+                      src={previewSrc}
                       alt={product.imageAlt}
                       fallbackTitle={cleanTitle}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      loading="lazy"
+                      decoding="async"
+                      className="relative z-[1] w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                     />
+
+                    {secondaryHoverSrc && (
+                      <img
+                        src={secondaryHoverSrc}
+                        alt=""
+                        aria-hidden="true"
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 z-[2] w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
+                      />
+                    )}
 
                     <button
                       type="button"
@@ -347,7 +462,7 @@ export function VelozaFlashGrid({
                       <span>Vista rápida</span>
                     </button>
 
-                    <div className="absolute top-3 left-3 flex items-center gap-1.5 pointer-events-none">
+                    <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 pointer-events-none">
                       <span className="px-2.5 py-0.5 rounded-full bg-[#C84B28] text-[#FFFFFF] text-[11px] font-bold tabular-nums">
                         -{product.discountPercent}%
                       </span>
@@ -361,13 +476,12 @@ export function VelozaFlashGrid({
 
                     {(onToggleWishlist || onToggleCompare) && (
                       <div
-                        className="absolute top-2.5 right-2.5 flex items-center gap-2.5 z-10"
+                        className="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-10"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {onToggleCompare && (
-                          <ActionButton
-                            variant="ghost"
-                            size="icon"
+                          <button
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               haptics.tick();
@@ -375,15 +489,23 @@ export function VelozaFlashGrid({
                             }}
                             aria-pressed={isCompared}
                             aria-label={`Comparar ${product.shortLabel}`}
-                            title={isCompared ? 'En tabla comparadora' : '± Comparar'}
-                            className={`rounded-full backdrop-blur-sm border ${
+                            title={
+                              isCompared ? 'En comparador' : 'Comparar producto'
+                            }
+                            className={`h-8 px-2.5 rounded-full backdrop-blur-sm border text-[10px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
                               isCompared
-                                ? 'bg-[#1A1816] text-[#FFFFFF] border-[#1A1816] hover:bg-[#1A1816]'
-                                : 'bg-[#FFFFFF]/90 text-[#1A1816] border-[#1A1816]/12 hover:bg-[#FFFFFF] hover:border-[#1A1816]/35'
+                                ? 'bg-[#111827] text-[#FFFFFF] border-[#111827]'
+                                : 'bg-[#FFFFFF]/92 text-[#111827] border-[#E5E7EB] hover:border-[#111827]'
                             }`}
                           >
-                            <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
-                          </ActionButton>
+                            <ArrowLeftRight
+                              className="w-3 h-3 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span className="hidden sm:inline">
+                              {isCompared ? 'En comparador' : 'Comparar'}
+                            </span>
+                          </button>
                         )}
 
                         {onToggleWishlist && (
@@ -398,14 +520,14 @@ export function VelozaFlashGrid({
                             aria-pressed={isSaved}
                             aria-label={`Guardar ${product.shortLabel} en Favoritos`}
                             title="Guardar en Favoritos"
-                            className={`rounded-full backdrop-blur-sm border ${
+                            className={`w-8 h-8 rounded-full backdrop-blur-sm border ${
                               isSaved
-                                ? 'bg-[#1A1816] text-[#FB7185] border-[#1A1816] hover:bg-[#1A1816]'
-                                : 'bg-[#FFFFFF]/90 text-[#1A1816] border-[#1A1816]/12 hover:bg-[#FFFFFF] hover:border-[#1A1816]/35'
+                                ? 'bg-[#111827] text-[#FB7185] border-[#111827] hover:bg-[#111827]'
+                                : 'bg-[#FFFFFF]/92 text-[#111827] border-[#E5E7EB] hover:bg-[#FFFFFF] hover:border-[#111827]'
                             }`}
                           >
                             <Heart
-                              className={`w-4 h-4 ${isSaved ? 'fill-[#FB7185]' : ''}`}
+                              className={`w-3.5 h-3.5 ${isSaved ? 'fill-[#FB7185]' : ''}`}
                               aria-hidden="true"
                             />
                           </ActionButton>
@@ -430,14 +552,59 @@ export function VelozaFlashGrid({
                         </span>
                       </p>
 
-                      <h3
-                        onClick={() =>
-                          onSelectProduct(product.categoryId, product.id)
-                        }
-                        className="text-sm font-semibold text-[#111827] leading-snug line-clamp-2 min-h-[2.5rem] cursor-pointer hover:underline"
-                      >
+                      <h3 className="text-sm font-semibold text-[#111827] leading-snug line-clamp-2 min-h-[2.5rem] group-hover:underline">
                         {cleanTitle}
                       </h3>
+
+                      {/* Swatches compactos interactivos de variante / color */}
+                      {product.variants.length > 0 && (
+                        <div
+                          className="flex items-center gap-1.5 pt-0.5"
+                          role="group"
+                          aria-label={`Opciones de color o variante para ${product.shortLabel}`}
+                        >
+                          {product.variants.slice(0, 4).map((variant) => {
+                            const selected = variant.id === activeVariant?.id;
+                            return (
+                              <button
+                                key={variant.id}
+                                type="button"
+                                aria-pressed={selected}
+                                aria-label={`Seleccionar variante ${variant.label} de ${product.shortLabel}`}
+                                title={variant.label}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectSwatch(product, variant.id);
+                                }}
+                                className={`w-6 h-6 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
+                                  selected
+                                    ? 'border-[#111827] ring-1 ring-[#111827] ring-offset-1'
+                                    : 'border-[#E5E7EB] hover:border-[#111827]/60'
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="w-4 h-4 rounded-full border border-black/10"
+                                  style={{
+                                    backgroundColor:
+                                      variant.colorHex ?? '#D1D5DB',
+                                  }}
+                                />
+                              </button>
+                            );
+                          })}
+                          {product.variants.length > 4 && (
+                            <span className="font-mono text-[10px] text-[#525252] tabular-nums">
+                              +{product.variants.length - 4}
+                            </span>
+                          )}
+                          {activeVariant && (
+                            <span className="text-[11px] text-[#525252] truncate ml-0.5">
+                              {activeVariant.label}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       <div className="flex items-center gap-2 text-[11px] text-[#525252] tabular-nums">
                         {statusBadge.kind === 'rating' ? (
@@ -467,21 +634,22 @@ export function VelozaFlashGrid({
                           </span>
                         )}
 
-                        {statusBadge.kind === 'rating' && product.price < 50000 && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-[#FDECE8] text-[#C84B28] font-mono text-[10px] font-bold">
-                            &lt; $50K
-                          </span>
-                        )}
+                        {statusBadge.kind === 'rating' &&
+                          unitPrice < 50000 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#FDECE8] text-[#C84B28] font-mono text-[10px] font-bold">
+                              &lt; $50K
+                            </span>
+                          )}
                       </div>
                     </div>
 
                     <div className="pt-2 border-t border-[#E5E7EB] space-y-2.5">
                       <div className="flex items-baseline gap-2 tabular-nums">
                         <span className="text-lg font-bold text-[#111827]">
-                          {formatCOP(product.price)}
+                          {formatCOP(unitPrice)}
                         </span>
                         <span className="text-xs text-[#525252] line-through">
-                          {formatCOP(product.originalPrice)}
+                          {formatCOP(unitOriginal)}
                         </span>
                       </div>
 
@@ -489,17 +657,20 @@ export function VelozaFlashGrid({
                         variant="primary"
                         size="md"
                         fullWidth
-                        onClick={() => handleQuickAdd(product)}
-                        className={
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleQuickAdd(product, chosenVariantId);
+                        }}
+                        className={`min-h-[44px] ${
                           isAdded
-                            ? 'bg-[#1E3528] border-[#1E3528] hover:bg-[#1E3528]'
+                            ? 'bg-[#045743] border-[#045743] hover:bg-[#045743]'
                             : ''
-                        }
+                        }`}
                       >
                         {isAdded ? (
                           <>
                             <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Listo en tu bolsa</span>
+                            <span>✓ Agregado</span>
                           </>
                         ) : (
                           <>
@@ -537,13 +708,16 @@ export function VelozaFlashGrid({
 
       {/* Recomendaciones curadas debajo de la grilla principal */}
       {recommended.length > 0 && (
-        <div className="space-y-2.5 pt-4 border-t border-[#1C1917]/10">
+        <div className="space-y-2.5 pt-4 border-t border-[#E5E7EB]">
           <div className="flex items-center justify-between">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#57534E] inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#525252] inline-flex items-center gap-1.5">
+              <Sparkles
+                className="w-3.5 h-3.5 text-[#C84B28]"
+                aria-hidden="true"
+              />
               <span>Curado para tu mirada</span>
             </p>
-            <span className="font-mono text-[10px] text-[#57534E]">
+            <span className="font-mono text-[10px] text-[#525252]">
               100% local · COP
             </span>
           </div>
@@ -564,6 +738,8 @@ export function VelozaFlashGrid({
                     src={product.image}
                     alt={product.name}
                     fallbackTitle={product.shortLabel}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 </div>
@@ -571,7 +747,7 @@ export function VelozaFlashGrid({
                   <p className="font-mono text-[10px] text-[#045743] truncate">
                     {reason}
                   </p>
-                  <p className="text-xs font-semibold text-[#1C1917] truncate">
+                  <p className="text-xs font-semibold text-[#111827] truncate">
                     {product.shortLabel}
                   </p>
                   <p className="text-xs font-bold text-[#C84B28] tabular-nums">

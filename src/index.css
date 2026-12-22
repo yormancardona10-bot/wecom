@@ -149,7 +149,6 @@
     filter 280ms cubic-bezier(0.16, 1, 0.3, 1),
     opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform, opacity, filter;
 }
 
 .editorial-column:hover .editorial-preview-card,
@@ -158,6 +157,7 @@
   filter: blur(0px);
   opacity: 1;
   transform: scale(1) rotate(-3deg);
+  will-change: transform, opacity, filter;
 }
 
 @media (hover: none) {

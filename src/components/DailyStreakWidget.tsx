@@ -273,7 +273,7 @@ export function DailyStreakWidget({
                   setSpecies(opt.id);
                   setPetName(opt.defaultName);
                 }}
-                className={`min-h-[40px] sm:min-h-[36px] px-3 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] sm:min-h-[38px] px-3 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   species === opt.id
                     ? 'bg-[#111827] text-[#FFFFFF] border-[#111827]'
                     : 'bg-[#F7F7F7] text-[#525252] border-[#E5E7EB] hover:text-[#111827]'
@@ -339,11 +339,11 @@ export function DailyStreakWidget({
         {/* Indicadores Hambre, Ánimo, Energía & Racha */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 px-1">
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#525252]">
               <span>Hambre</span>
-              <span className="font-mono font-bold text-[#1A1816] tabular-nums">{hungerPct}%</span>
+              <span className="font-mono font-bold text-[#111827] tabular-nums">{hungerPct}%</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#F3F4F6] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#C84B28] transition-all duration-300"
                 style={{ width: `${hungerPct}%` }}
@@ -352,11 +352,11 @@ export function DailyStreakWidget({
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#525252]">
               <span>Ánimo</span>
-              <span className="font-mono font-bold text-[#1A1816] tabular-nums">{moodPct}%</span>
+              <span className="font-mono font-bold text-[#111827] tabular-nums">{moodPct}%</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#F3F4F6] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#045743] transition-all duration-300"
                 style={{ width: `${moodPct}%` }}
@@ -365,11 +365,11 @@ export function DailyStreakWidget({
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#525252]">
               <span>Energía</span>
-              <span className="font-mono font-bold text-[#1A1816] tabular-nums">{energyPct}%</span>
+              <span className="font-mono font-bold text-[#111827] tabular-nums">{energyPct}%</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#F3F4F6] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#C49A45] transition-all duration-300"
                 style={{ width: `${energyPct}%` }}
@@ -378,15 +378,15 @@ export function DailyStreakWidget({
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#525252]">
               <span>Racha</span>
-              <span className="font-mono font-bold text-[#1A1816] tabular-nums">
+              <span className="font-mono font-bold text-[#111827] tabular-nums">
                 Día {streakCount}/7
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#ECE6DA] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#F3F4F6] overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#1A1816] transition-all duration-300"
+                className="h-full rounded-full bg-[#111827] transition-all duration-300"
                 style={{ width: `${streakPct}%` }}
               />
             </div>
@@ -399,7 +399,7 @@ export function DailyStreakWidget({
             variant={pettedToday ? 'secondary' : 'primary'}
             size="sm"
             onClick={() => dispatchAction('pet')}
-            className="min-h-[42px]"
+            className="min-h-[44px]"
           >
             <Heart className="w-3.5 h-3.5" aria-hidden="true" />
             Acariciar
@@ -408,7 +408,7 @@ export function DailyStreakWidget({
             variant={fedToday ? 'secondary' : 'primary'}
             size="sm"
             onClick={() => dispatchAction('feed')}
-            className="min-h-[42px]"
+            className="min-h-[44px]"
           >
             <Utensils className="w-3.5 h-3.5" aria-hidden="true" />
             {fedToday ? 'Servido ✓' : 'Alimentar'}
@@ -417,7 +417,7 @@ export function DailyStreakWidget({
             variant="secondary"
             size="sm"
             onClick={() => dispatchAction('play')}
-            className="min-h-[42px]"
+            className="min-h-[44px]"
           >
             <CircleDot className="w-3.5 h-3.5 text-[#045743]" aria-hidden="true" />
             Jugar
@@ -426,7 +426,7 @@ export function DailyStreakWidget({
             variant="secondary"
             size="sm"
             onClick={() => dispatchAction('trick')}
-            className="min-h-[42px]"
+            className="min-h-[44px]"
           >
             <Zap className="w-3.5 h-3.5 text-[#C84B28]" aria-hidden="true" />
             Truco
@@ -435,7 +435,7 @@ export function DailyStreakWidget({
             variant={resting ? 'primary' : 'secondary'}
             size="sm"
             onClick={() => dispatchAction('rest')}
-            className="min-h-[42px] col-span-2 sm:col-span-1"
+            className="min-h-[44px] col-span-2 sm:col-span-1"
           >
             <Moon className="w-3.5 h-3.5" aria-hidden="true" />
             {resting ? 'Despertar' : 'Descansar'}
@@ -455,7 +455,7 @@ export function DailyStreakWidget({
       <div className="relative pt-1">
         <div
           aria-hidden="true"
-          className="hidden sm:block absolute top-1/2 left-6 right-6 h-px bg-[#1C1917]/15 -translate-y-1/2"
+          className="hidden sm:block absolute top-1/2 left-6 right-6 h-px bg-[#E5E7EB] -translate-y-1/2"
         />
 
         <div className="relative z-10 grid grid-cols-2 sm:grid-cols-7 gap-2">
@@ -470,12 +470,12 @@ export function DailyStreakWidget({
                 key={item.day}
                 className={`p-2 rounded-xl border text-center flex flex-col items-center justify-between gap-1.5 min-h-[84px] transition-colors ${
                   completed
-                    ? 'bg-[#2F5E4E] text-white border-[#2F5E4E]'
+                    ? 'bg-[#045743] text-[#FFFFFF] border-[#045743]'
                     : isCurrent
                       ? 'bg-[#FDECE8] text-[#C84B28] border-[#C84B28] ring-2 ring-[#C84B28]/35'
                       : item.highlight
-                        ? 'bg-white text-[#1A1816] border-[#C84B28]/40'
-                        : 'bg-white text-[#57534E] border-[#1C1917]/12'
+                        ? 'bg-[#FFFFFF] text-[#111827] border-[#C84B28]/40'
+                        : 'bg-[#FFFFFF] text-[#525252] border-[#E5E7EB]'
                 }`}
               >
                 <span className="text-[10px] font-mono font-semibold">
@@ -485,7 +485,7 @@ export function DailyStreakWidget({
                 {completed ? (
                   <Check className="w-4 h-4" aria-hidden="true" />
                 ) : item.kind === 'shipping' ? (
-                  <Truck className="w-4 h-4 text-[#2F5E4E]" aria-hidden="true" />
+                  <Truck className="w-4 h-4 text-[#045743]" aria-hidden="true" />
                 ) : item.highlight ? (
                   <Gift className="w-4 h-4 text-[#C84B28]" aria-hidden="true" />
                 ) : (
@@ -502,7 +502,7 @@ export function DailyStreakWidget({
       </div>
 
       {feedback && (
-        <div className="p-3.5 rounded-xl bg-[#2F5E4E]/10 border border-[#2F5E4E]/25 text-xs text-[#2F5E4E] flex items-center justify-between gap-2">
+        <div className="p-3.5 rounded-xl bg-[#045743]/10 border border-[#045743]/25 text-xs text-[#045743] flex items-center justify-between gap-2">
           <span>
             ¡Recompensa reclamada! Ganaste{' '}
             <strong>+{feedback.points} pts</strong>
@@ -515,7 +515,7 @@ export function DailyStreakWidget({
               variant="secondary"
               size="sm"
               onClick={() => onApplyCoupon(feedback.coupon!)}
-              className="border-[#2F5E4E]/35 text-[#2F5E4E] hover:bg-[#2F5E4E]/15"
+              className="min-h-[44px] border-[#045743]/35 text-[#045743] hover:bg-[#045743]/15"
             >
               Aplicar
             </ActionButton>
@@ -535,7 +535,7 @@ export function DailyStreakWidget({
             ? 'Recompensa de hoy reclamada · Vuelve mañana'
             : 'Reclamar recompensa de hoy'}
         </KineticRewardButton>
-        <p className="text-center font-mono text-[10px] text-[#57534E]">
+        <p className="text-center font-mono text-[10px] text-[#525252]">
           {hasCheckedInToday
             ? `Si regresas mañana avanzarás al Día ${nextDayNumber} (${nextDayPreview}).`
             : `Al reclamar hoy aseguras ${nextDayPreview} sin perder tu avance.`}

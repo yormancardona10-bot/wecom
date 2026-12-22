@@ -5,7 +5,9 @@ export type PetTextureSpecies = 'caballo' | 'gato' | 'perro' | 'conejo';
 export interface PBRTextureSet {
   map: THREE.CanvasTexture;
   normalMap: THREE.CanvasTexture;
+  bumpMap?: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
+  roughnessRange?: [number, number];
   dispose: () => void;
 }
 
@@ -216,7 +218,8 @@ export function createFurTextures(
     hCtx.fillStyle = '#7C7C7C';
     hCtx.fillRect(0, 0, size, size);
 
-    rCtx.fillStyle = `rgb(${pal.roughBase},${pal.roughBase},${pal.roughBase})`;
+    const clampedBase = Math.max(184, Math.min(235, pal.roughBase));
+    rCtx.fillStyle = `rgb(${clampedBase},${clampedBase},${clampedBase})`;
     rCtx.fillRect(0, 0, size, size);
 
     // Nubes tonales orgánicas sutiles y cálidas (sin manchas duras)
@@ -290,12 +293,11 @@ export function createFurTextures(
       hCtx.lineTo(x + dx, y + dy);
       hCtx.stroke();
 
-      // Variación micro-rugosa mate-seda sin brillo plástico
-      const rVal = clampByte(
-        isHorse
-          ? pal.roughBase + (rand() - 0.5) * 26
-          : pal.roughBase + (rand() - 0.5) * 64
-      );
+      // Variación micro-rugosa mate-seda estricta en rango 0.72-0.92 (184..235)
+      const rawRVal = isHorse
+        ? pal.roughBase + (rand() - 0.5) * 26
+        : pal.roughBase + (rand() - 0.5) * 44;
+      const rVal = Math.max(184, Math.min(235, clampByte(rawRVal)));
       rCtx.strokeStyle = `rgb(${rVal},${rVal},${rVal})`;
       rCtx.globalAlpha = isHorse ? 0.36 : 0.45;
       rCtx.lineWidth = isHorse ? 0.8 : 1.3;
@@ -322,6 +324,13 @@ export function createFurTextures(
     8
   );
 
+  const bumpMap = new THREE.CanvasTexture(heightCanvas);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 8;
+  bumpMap.needsUpdate = true;
+
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.colorSpace = THREE.NoColorSpace;
   roughnessMap.wrapS = THREE.RepeatWrapping;
@@ -332,13 +341,90 @@ export function createFurTextures(
   return {
     map,
     normalMap,
+    bumpMap,
     roughnessMap,
+    roughnessRange: [0.72, 0.92],
     dispose: () => {
       map.dispose();
       normalMap.dispose();
+      bumpMap.dispose();
       roughnessMap.dispose();
     },
   };
+}
+
+const furTextureCache = new Map<PetTextureSpecies, PBRTextureSet>();
+const eyeIrisTextureCache = new Map<PetTextureSpecies, THREE.CanvasTexture>();
+const noseTextureCache = new Map<PetTextureSpecies, PBRTextureSet>();
+
+export function getCachedFurTextures(species: PetTextureSpecies): PBRTextureSet {
+  const existing = furTextureCache.get(species);
+  if (existing) return existing;
+
+  const built = createFurTextures(species);
+  const rawDispose = built.dispose;
+  const cached: PBRTextureSet = {
+    ...built,
+    dispose: () => {
+      if (furTextureCache.get(species) === cached) {
+        furTextureCache.delete(species);
+      }
+      rawDispose();
+    },
+  };
+  furTextureCache.set(species, cached);
+  return cached;
+}
+
+export function getCachedEyeIrisTexture(species: PetTextureSpecies): THREE.CanvasTexture {
+  const existing = eyeIrisTextureCache.get(species);
+  if (existing) return existing;
+  const tex = createEyeIrisTexture(species);
+  const rawDispose = tex.dispose.bind(tex);
+  tex.dispose = () => {
+    if (eyeIrisTextureCache.get(species) === tex) {
+      eyeIrisTextureCache.delete(species);
+    }
+    rawDispose();
+  };
+  eyeIrisTextureCache.set(species, tex);
+  return tex;
+}
+
+export function getCachedNoseTextures(species: PetTextureSpecies): PBRTextureSet {
+  const existing = noseTextureCache.get(species);
+  if (existing) return existing;
+  const built = createNoseTextures(species);
+  const rawDispose = built.dispose;
+  const cached: PBRTextureSet = {
+    ...built,
+    dispose: () => {
+      if (noseTextureCache.get(species) === cached) {
+        noseTextureCache.delete(species);
+      }
+      rawDispose();
+    },
+  };
+  noseTextureCache.set(species, cached);
+  return cached;
+}
+
+export function disposeCachedPetTextures(species?: PetTextureSpecies): void {
+  if (species) {
+    furTextureCache.get(species)?.dispose();
+    eyeIrisTextureCache.get(species)?.dispose();
+    noseTextureCache.get(species)?.dispose();
+    return;
+  }
+  for (const key of Array.from(furTextureCache.keys())) {
+    furTextureCache.get(key)?.dispose();
+  }
+  for (const key of Array.from(eyeIrisTextureCache.keys())) {
+    eyeIrisTextureCache.get(key)?.dispose();
+  }
+  for (const key of Array.from(noseTextureCache.keys())) {
+    noseTextureCache.get(key)?.dispose();
+  }
 }
 
 /**

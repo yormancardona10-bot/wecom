@@ -151,6 +151,20 @@ function WebGLContextListener({
   return null;
 }
 
+export function resolveAdaptiveDpr(
+  viewportWidth?: number,
+  devicePixelRatio?: number
+): number {
+  const vw =
+    viewportWidth ??
+    (typeof window !== 'undefined' ? window.innerWidth : 1024);
+  const ratio =
+    devicePixelRatio ??
+    (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+  const maxAllowed = vw < 640 ? 1.75 : 2;
+  return Math.max(1, Math.min(ratio, maxAllowed));
+}
+
 export function Scene3DContainer({
   cameraPosition = [0, 1.45, 5.0],
   fov = 38,
@@ -164,11 +178,40 @@ export function Scene3DContainer({
   const prefersReducedMotion = usePrefersReducedMotion();
   const [webglAvailable] = useState<boolean>(() => canCreateWebGLContext());
   const [contextLost, setContextLost] = useState(false);
+  const [isPageHidden, setIsPageHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+  const [adaptiveDpr, setAdaptiveDpr] = useState<number>(() =>
+    resolveAdaptiveDpr()
+  );
+
+  useEffect(() => {
+    const onResize = () => {
+      setAdaptiveDpr(resolveAdaptiveDpr());
+    };
+    const onVisibility = () => {
+      setIsPageHidden(document.hidden);
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', onResize, { passive: true });
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', onResize);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+    };
+  }, []);
 
   const fallbackUI = reducedMotionFallback ?? (
-    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#F5F1E8] text-[#1A1816]">
+    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#F7F7F7] text-[#111827]">
       <p className="text-sm font-semibold">Vista 3D simplificada</p>
-      <p className="text-xs text-[#57534E] mt-1">
+      <p className="text-xs text-[#525252] mt-1">
         WebGL no está disponible en este dispositivo o fue bloqueado por el navegador.
       </p>
     </div>
@@ -179,7 +222,7 @@ export function Scene3DContainer({
 
   return (
     <div
-      className={`h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#1A1816]/10 overflow-hidden relative bg-[#F5F1E8] select-none ${className}`}
+      className={`h-[330px] sm:h-[390px] w-full rounded-2xl border border-[#E5E7EB] overflow-hidden relative bg-[#F7F7F7] select-none touch-none ${className}`}
     >
       {shouldShowFallback ? (
         fallbackUI
@@ -187,7 +230,8 @@ export function Scene3DContainer({
         <WebGLErrorBoundary fallback={fallbackUI}>
           <Canvas
             shadows
-            dpr={[1, 2]}
+            dpr={adaptiveDpr}
+            frameloop={isPageHidden ? 'never' : 'always'}
             camera={{ position: cameraPosition, fov, near: 0.1, far: 100 }}
             gl={{
               antialias: true,
@@ -206,8 +250,8 @@ export function Scene3DContainer({
             />
             {!customLighting && (
               <>
-                <color attach="background" args={['#F5F1E8']} />
-                <fog attach="fog" args={['#F5F1E8', 8, 18]} />
+                <color attach="background" args={['#F7F7F7']} />
+                <fog attach="fog" args={['#F7F7F7', 8, 18]} />
                 <ambientLight color="#FFF8EE" intensity={0.85} />
                 <directionalLight
                   position={[3.5, 6, 4.5]}
@@ -224,11 +268,11 @@ export function Scene3DContainer({
             <Suspense fallback={null}>{children}</Suspense>
           </Canvas>
           {contextLost && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#F5F1E8]/95 text-center p-4">
-              <p className="text-xs font-semibold text-[#1A1816]">
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#FFFFFF]/95 text-center p-4">
+              <p className="text-xs font-semibold text-[#111827]">
                 Restaurando escena 3D…
               </p>
-              <p className="text-[11px] text-[#57534E] mt-1">
+              <p className="text-[11px] text-[#525252] mt-1">
                 Tu progreso y premios siguen intactos.
               </p>
             </div>

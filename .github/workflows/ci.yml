@@ -32,4 +32,13 @@ jobs:
         run: npm ci
 
       - name: Typecheck, test, and build
+        env:
+          VITE_BASE_PATH: ${{ endsWith(github.event.repository.name, '.github.io') && '/' || format('/{0}/', github.event.repository.name) }}
         run: npm run check
+
+      - name: Upload build preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wecom-dist-${{ github.ref_name }}
+          path: dist
+          retention-days: 7

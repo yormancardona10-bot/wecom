@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { ChevronLeft, ChevronRight, ScanEye, ZoomIn } from 'lucide-react';
 import type { ProductDerivedView } from '../types/store';
 import { haptics } from '../utils/haptics';
@@ -20,6 +27,8 @@ export interface EditorialProductShowroomProps {
   swatches?: EditorialProductShowroomSwatch[];
   activeSwatchId?: string;
   onSelectSwatch?: (id: string) => void;
+  heroTransitionName?: string;
+  stageFooter?: ReactNode;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -74,6 +83,8 @@ export function EditorialProductShowroom({
   swatches,
   activeSwatchId,
   onSelectSwatch,
+  heroTransitionName,
+  stageFooter,
 }: EditorialProductShowroomProps) {
   const reducedMotion = usePrefersReducedMotion();
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -329,7 +340,10 @@ export function EditorialProductShowroom({
             onPointerMove={handleStagePointerMove}
             onPointerDown={handleStagePointerDown}
             onPointerUp={handleStagePointerUp}
-            style={{ touchAction: compareActive ? 'none' : 'pan-y pinch-zoom' }}
+            style={{
+              touchAction: compareActive ? 'none' : 'pan-y pinch-zoom',
+              viewTransitionName: heroTransitionName,
+            }}
             aria-label={`Escenario de producto ${productName}`}
           >
             <div className="absolute inset-0" style={parallaxStyle}>
@@ -559,10 +573,10 @@ export function EditorialProductShowroom({
                               </div>
                             </div>
                           </div>
-                          <div className="absolute top-3 left-3 px-2 py-1 bg-[#F5F1E8]/90 border border-[#1A1816]/10 text-[9px] font-mono uppercase tracking-[0.1em] text-[#1A1816]">
+                          <div className="absolute top-3 left-3 px-2 py-1 bg-[#FFFFFF]/92 border border-[#1A1816]/10 text-[9px] font-mono uppercase tracking-[0.1em] text-[#1A1816]">
                             Macro
                           </div>
-                          <div className="absolute top-3 right-3 px-2 py-1 bg-[#F5F1E8]/90 border border-[#1A1816]/10 text-[9px] font-mono uppercase tracking-[0.1em] text-[#1A1816]">
+                          <div className="absolute top-3 right-3 px-2 py-1 bg-[#FFFFFF]/92 border border-[#1A1816]/10 text-[9px] font-mono uppercase tracking-[0.1em] text-[#1A1816]">
                             Base
                           </div>
                         </>
@@ -693,7 +707,18 @@ export function EditorialProductShowroom({
             })}
           </div>
         )}
+        {/* Barra discreta inferior del showroom (p.ej. 2D/3D y Probar en vivo) */}
+        {stageFooter && (
+          <div className="px-3 py-2 border-t border-[#E5E5E5] bg-[#FFFFFF]">
+            {stageFooter}
+          </div>
+        )}
       </div>
+      {stageFooter && (
+        <div className="hidden lg:block px-3 py-2 border-x border-b border-[#E5E5E5] bg-[#FFFFFF]">
+          {stageFooter}
+        </div>
+      )}
     </div>
   );
 }

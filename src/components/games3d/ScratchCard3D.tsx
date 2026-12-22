@@ -12,7 +12,7 @@ import { ModuleErrorBoundary } from '../ModuleErrorBoundary';
 import { ActionButton } from '../ui/ActionButton';
 import { KineticRewardButton } from '../ui/KineticRewardButton';
 import { createProceduralPBR, StudioLighting } from './pbrKit';
-import { Scene3DContainer } from './Scene3DContainer';
+import { Scene3DContainer, usePrefersReducedMotion } from './Scene3DContainer';
 import { createLabelTexture } from './textTexture';
 
 interface ShavingParticle {
@@ -139,6 +139,180 @@ function createLightSweepTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export const BOUTIQUE_SCRATCH_BACKDROP = {
+  archCount: 3,
+  brassHex: '#C49A45',
+  wallHex: '#F9F7F3',
+  shelfGlowHex: '#FFF1D0',
+  bokehCount: 16,
+} as const;
+
+function BoutiqueLuminosaBackdrop() {
+  const reducedMotion = usePrefersReducedMotion();
+  const bokehRef = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  const bokehGeo = useMemo(() => new THREE.CircleGeometry(0.14, 18), []);
+  const bokehMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#FFE9B5',
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      }),
+    []
+  );
+
+  const bokehSeeds = useMemo(
+    () =>
+      Array.from({ length: BOUTIQUE_SCRATCH_BACKDROP.bokehCount }, (_, idx) => ({
+        x: ((idx * 67) % 62) / 10 - 3.1,
+        y: ((idx * 43) % 30) / 10 - 1.1,
+        z: -1.42 - (idx % 3) * 0.08,
+        scale: 0.55 + (idx % 4) * 0.28,
+        speed: 0.24 + (idx % 5) * 0.07,
+      })),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      bokehGeo.dispose();
+      bokehMat.dispose();
+    };
+  }, [bokehGeo, bokehMat]);
+
+  useFrame((state) => {
+    const inst = bokehRef.current;
+    if (!inst) return;
+    const t = state.clock.elapsedTime;
+    for (let i = 0; i < bokehSeeds.length; i++) {
+      const b = bokehSeeds[i];
+      const dy = reducedMotion ? 0 : Math.sin(t * b.speed + i) * 0.14;
+      dummy.position.set(b.x, b.y + dy, b.z);
+      dummy.scale.setScalar(b.scale);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <group position={[0, 0, -0.35]}>
+      {/* Pared clara de galería luminosa */}
+      <mesh position={[0, 0.45, -1.85]} receiveShadow>
+        <planeGeometry args={[11, 6.2]} />
+        <meshStandardMaterial
+          color={BOUTIQUE_SCRATCH_BACKDROP.wallHex}
+          roughness={0.86}
+          metalness={0.02}
+        />
+      </mesh>
+
+      {/* Tres arcos arquitectónicos con filete de latón #C49A45 */}
+      {([-2.35, 0, 2.35] as const).map((ax, idx) => (
+        <group key={`arch-${idx}`} position={[ax, 0.35, -1.78]}>
+          <mesh>
+            <planeGeometry args={[1.68, 2.6]} />
+            <meshStandardMaterial color="#EFECE5" roughness={0.82} />
+          </mesh>
+          <mesh position={[0, 1.3, 0]}>
+            <circleGeometry args={[0.84, 28, 0, Math.PI]} />
+            <meshStandardMaterial color="#EFECE5" roughness={0.82} />
+          </mesh>
+          <mesh position={[0, 1.3, 0.015]}>
+            <ringGeometry args={[0.82, 0.86, 32, 1, 0, Math.PI]} />
+            <meshStandardMaterial
+              color={BOUTIQUE_SCRATCH_BACKDROP.brassHex}
+              metalness={0.86}
+              roughness={0.24}
+            />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Repisas laterales retroiluminadas con siluetas de productos */}
+      {([-2.35, 2.35] as const).map((sx, sideIdx) => (
+        <group key={`shelf-${sideIdx}`} position={[sx, 0.2, -1.62]}>
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[1.28, 0.055, 0.24]} />
+            <meshStandardMaterial color="#E6DEC8" roughness={0.55} />
+          </mesh>
+          <mesh position={[0, 0.04, -0.09]}>
+            <boxGeometry args={[1.22, 0.02, 0.02]} />
+            <meshStandardMaterial
+              color={BOUTIQUE_SCRATCH_BACKDROP.shelfGlowHex}
+              emissive={BOUTIQUE_SCRATCH_BACKDROP.shelfGlowHex}
+              emissiveIntensity={1.25}
+            />
+          </mesh>
+          {/* Silueta de frasco / bolso boutique */}
+          <mesh position={[-0.28, 0.24, 0]} castShadow>
+            <cylinderGeometry args={[0.11, 0.14, 0.36, 16]} />
+            <meshStandardMaterial color="#D6CFC2" roughness={0.42} metalness={0.18} />
+          </mesh>
+          <mesh position={[0.24, 0.21, 0]} castShadow>
+            <boxGeometry args={[0.28, 0.3, 0.14]} />
+            <meshStandardMaterial color="#C8BFB0" roughness={0.48} metalness={0.12} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Lámparas colgantes de latón #C49A45 con difusor cálido */}
+      {([-1.85, 1.85] as const).map((lx, idx) => (
+        <group key={`lamp-${idx}`} position={[lx, 1.82, -1.1]}>
+          <mesh position={[0, 0.35, 0]}>
+            <cylinderGeometry args={[0.012, 0.012, 0.7, 10]} />
+            <meshStandardMaterial
+              color={BOUTIQUE_SCRATCH_BACKDROP.brassHex}
+              metalness={0.9}
+              roughness={0.2}
+            />
+          </mesh>
+          <mesh>
+            <coneGeometry args={[0.22, 0.24, 24, 1, true]} />
+            <meshStandardMaterial
+              color={BOUTIQUE_SCRATCH_BACKDROP.brassHex}
+              metalness={0.88}
+              roughness={0.22}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          <mesh position={[0, -0.06, 0]}>
+            <sphereGeometry args={[0.085, 14, 14]} />
+            <meshStandardMaterial
+              color="#FFF6DF"
+              emissive="#FFE7A8"
+              emissiveIntensity={1.6}
+            />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Mostrador de apoyo luminoso con filo de latón */}
+      <mesh position={[0, -1.42, -0.3]} receiveShadow>
+        <boxGeometry args={[8.5, 0.28, 2.4]} />
+        <meshStandardMaterial color="#F1EDE4" roughness={0.48} metalness={0.04} />
+      </mesh>
+      <mesh position={[0, -1.29, 0.89]}>
+        <boxGeometry args={[8.5, 0.025, 0.03]} />
+        <meshStandardMaterial
+          color={BOUTIQUE_SCRATCH_BACKDROP.brassHex}
+          metalness={0.86}
+          roughness={0.22}
+        />
+      </mesh>
+
+      {/* Bokeh suave instanciado */}
+      <instancedMesh
+        ref={bokehRef}
+        args={[bokehGeo, bokehMat, bokehSeeds.length]}
+      />
+    </group>
+  );
+}
+
 interface ScratchSceneProps {
   revealed: boolean;
   prizeCode: string;
@@ -152,6 +326,7 @@ function ScratchScene({
   onProgress,
   onReveal,
 }: ScratchSceneProps) {
+  const reducedMotion = usePrefersReducedMotion();
   const cardGroupRef = useRef<THREE.Group>(null);
   const coinRef = useRef<THREE.Group>(null);
   const sweepMeshRef = useRef<THREE.Mesh>(null);
@@ -163,6 +338,7 @@ function ScratchScene({
   const particlesRef = useRef<ShavingParticle[]>([]);
   const particleMeshesRef = useRef<Array<THREE.Mesh | null>>([]);
   const lastUvRef = useRef<{ x: number; y: number } | null>(null);
+  const lastPctSampleRef = useRef(0);
   const spinCelebrationRef = useRef(0);
   const sweepProgressRef = useRef(-1);
 
@@ -284,10 +460,10 @@ function ScratchScene({
 
   useEffect(() => {
     if (revealed) {
-      spinCelebrationRef.current = Math.PI * 2;
-      sweepProgressRef.current = 0;
+      spinCelebrationRef.current = reducedMotion ? 0 : Math.PI * 2;
+      sweepProgressRef.current = reducedMotion ? -1 : 0;
     }
-  }, [revealed]);
+  }, [revealed, reducedMotion]);
 
   const computeScratchedPct = () => {
     if (!ctx) return 0;
@@ -374,11 +550,14 @@ function ScratchScene({
       soundFx.playTick();
     }
 
-    const pct = computeScratchedPct();
-    onProgress(pct);
-    if (pct >= 55) {
-      isScratchingRef.current = false;
-      onReveal();
+    if (now - lastPctSampleRef.current >= 55) {
+      lastPctSampleRef.current = now;
+      const pct = computeScratchedPct();
+      onProgress(pct);
+      if (pct >= 55) {
+        isScratchingRef.current = false;
+        onReveal();
+      }
     }
   };
 
@@ -387,13 +566,15 @@ function ScratchScene({
     const card = cardGroupRef.current;
 
     if (card) {
-      if (spinCelebrationRef.current > 0.01) {
+      if (spinCelebrationRef.current > 0.01 && !reducedMotion) {
         const step = spinCelebrationRef.current * dt * 6;
         spinCelebrationRef.current -= step;
         card.rotation.y += step;
       } else {
-        const targetRotX = isScratchingRef.current ? 0 : pointerTiltRef.current.y * 0.2;
-        const targetRotY = isScratchingRef.current ? 0 : pointerTiltRef.current.x * 0.24;
+        const targetRotX =
+          isScratchingRef.current || reducedMotion ? 0 : pointerTiltRef.current.y * 0.2;
+        const targetRotY =
+          isScratchingRef.current || reducedMotion ? 0 : pointerTiltRef.current.x * 0.24;
         card.rotation.x = THREE.MathUtils.lerp(card.rotation.x, targetRotX, dt * 6);
         card.rotation.y = THREE.MathUtils.lerp(card.rotation.y, targetRotY, dt * 6);
       }
@@ -479,7 +660,10 @@ function ScratchScene({
 
   return (
     <>
+      <color attach="background" args={['#F7F5F0']} />
+      <fog attach="fog" args={['#F7F5F0', 6.5, 13.5]} />
       <StudioLighting contactShadowY={-1.26} contactShadowScale={5.4} />
+      <BoutiqueLuminosaBackdrop />
 
       <group>
         <group ref={cardGroupRef}>
@@ -546,6 +730,11 @@ function ScratchScene({
               onPointerUp={(e) => {
                 isScratchingRef.current = false;
                 lastUvRef.current = null;
+                if (!revealed) {
+                  const pct = computeScratchedPct();
+                  onProgress(pct);
+                  if (pct >= 55) onReveal();
+                }
                 try {
                   (e.nativeEvent?.target as Element | undefined)?.releasePointerCapture?.(
                     e.pointerId
@@ -653,7 +842,16 @@ export function ScratchCard3D({
   const [practiceKey, setPracticeKey] = useState(0);
   const [copied, setCopied] = useState(false);
   const rewardedOnceRef = useRef(hasScratchedToday);
+  const copiedTimerRef = useRef<number | null>(null);
   const safeLast = sanitizePlainText(lastScratchPrize ?? '', 24).toUpperCase();
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
   const prizeCode =
     safeLast && safeLast.includes('VELOZA')
       ? 'WECOM25'
@@ -699,7 +897,10 @@ export function ScratchCard3D({
     }
     haptics.tick();
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => setCopied(false), 1600);
   };
 
   const progressRatio = Math.min(100, Math.round((scratchPct / 55) * 100));
