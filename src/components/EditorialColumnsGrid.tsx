@@ -330,6 +330,22 @@ export function EditorialColumnsGrid({
           </button>
         </div>
       </aside>
+
+      {page === 2 && (
+        <div className="flex justify-center py-6">
+          <button
+            type="button"
+            onClick={() => {
+              haptics.tick();
+              onPageChange(1);
+            }}
+            className="inline-flex items-center gap-2 rounded-full border border-[#1C1917]/15 px-5 py-3 text-sm font-medium text-[#1C1917] transition-colors hover:bg-[#1C1917]/5"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            Volver a colecciones 01–04
+          </button>
+        </div>
+      )}
     </div>
   );
 }
